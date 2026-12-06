@@ -99,3 +99,21 @@ def quiet_with(**fields):
             return [response(done)]
         return [response(*bump_as_of(files, own, end), stop="tool_use"), response(done)]
     return script
+
+
+def role_of(kwargs) -> str:
+    return _ROLE.search(kwargs["system"][0]["text"]).group(1)
+
+
+def is_first_turn(kwargs) -> bool:
+    return sum(1 for m in kwargs["messages"] if m["role"] == "assistant") == 1
+
+
+def first_user_text(client, role: str, tick: int = 1) -> str:
+    firsts = [c for c in client.calls if is_first_turn(c) and role_of(c) == role]
+    return firsts[tick - 1]["messages"][0]["content"]
+
+
+def quiet_all() -> dict:
+    from chronicler.roles import DOMAIN_ROLES
+    return {r: quiet_with() for r in DOMAIN_ROLES}
