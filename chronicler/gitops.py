@@ -45,9 +45,10 @@ def _git(cwd, *args, env_overrides=None, check=True, input=None) -> str:
     if env_overrides:
         env.update(env_overrides)
     cmd = ["git", "-c", f"user.name={IDENTITY_NAME}", "-c", f"user.email={IDENTITY_EMAIL}",
-           "-c", "core.quotepath=false", *map(str, args)]
+           "-c", "core.quotepath=false", "-c", "commit.gpgsign=false",
+           "-c", "core.autocrlf=false", *map(str, args)]
     p = subprocess.run(cmd, cwd=str(cwd), env=env, capture_output=True, text=True,
-                       encoding="utf-8", input=input)
+                       encoding="utf-8", errors="replace", input=input)
     if check and p.returncode != 0:
         raise GitError(f"git {' '.join(map(str, args))} failed ({p.returncode}): {p.stderr.strip()}")
     return p.stdout
@@ -63,7 +64,7 @@ def _nul_list(out: str) -> list[str]:
 
 class Repo:
     def __init__(self, main: Path, agent: Path, branch: str = "master", remote: str = "origin"):
-        self.main = Path(main)
+        self.main = Path(main).absolute()
         self.agent = Path(agent).absolute()
         self.branch = branch
         self.remote = remote
@@ -121,7 +122,13 @@ class Repo:
     def _call_ref(self, name: str) -> str:
         return f"call/{name}"
 
+    def _check_agent(self) -> None:
+        top = _git(self.agent, "rev-parse", "--show-toplevel").strip()
+        if Path(top).resolve() != self.agent.resolve():
+            raise GitError(f"agent folder {self.agent} is not its own worktree (git sees {top})")
+
     def start_call(self, name: str) -> str:
+        self._check_agent()
         self._a("reset", "--hard", "-q")
         self._a("clean", "-fdxq")
         self._a("checkout", "-q", "-B", self._call_ref(name), self.branch)
@@ -148,18 +155,25 @@ class Repo:
             changes = [(s, p) for s, p in changes if p in wanted]
         present = [p for s, p in changes if s != "D"]
         deleted = [p for s, p in changes if s == "D"]
-        if present:
-            self._m("--literal-pathspecs", "checkout", "--pathspec-from-file=-",
-                    "--pathspec-file-nul", ref, input=_nul_join(present))
-        if deleted:
-            self._m("--literal-pathspecs", "rm", "-q", "--pathspec-from-file=-",
-                    "--pathspec-file-nul", input=_nul_join(deleted))
-        if not self._m("diff", "--cached", "--name-only").strip():
-            return None
-        self._m("commit", "-q", "-m", subject)
+        try:
+            # Deletions first, so a file replaced by a directory of the same name works.
+            if deleted:
+                self._m("--literal-pathspecs", "rm", "-q", "--pathspec-from-file=-",
+                        "--pathspec-file-nul", input=_nul_join(deleted))
+            if present:
+                self._m("--literal-pathspecs", "checkout", "--pathspec-from-file=-",
+                        "--pathspec-file-nul", ref, input=_nul_join(present))
+            if not self._m("diff", "--cached", "--name-only").strip():
+                return None
+            self._m("commit", "-q", "-m", subject)
+        except GitError:
+            # main must be clean at merge time, so a hard reset restores exactly that state.
+            self._m("reset", "--hard", "-q", "HEAD", check=False)
+            raise
         return self.head()
 
     def _park_agent(self) -> None:
+        self._check_agent()
         self._a("reset", "--hard", "-q")
         self._a("clean", "-fdxq")
         self._a("checkout", "-q", "--detach", self.branch)
@@ -198,9 +212,8 @@ class Repo:
         self._m("push", "-q", self.remote, f"refs/tags/P-{n:04d}")
 
     def fetch(self) -> None:
-        # --prune-tags removes local tags that no longer exist on the remote; this is why
-        # rewound/ and abandoned/ tags are pushed when created.
-        self._m("fetch", "-q", "--prune", "--prune-tags", "--tags", self.remote)
+        # Branches are pruned; tags are only added, so local-only tags (never reused numbers) survive.
+        self._m("fetch", "-q", "--prune", "--tags", self.remote)
 
     # ---- guard ----------------------------------------------------------
     def _foreign_commits(self, base: str) -> list[str]:
@@ -229,7 +242,6 @@ class Repo:
                 self.commit_main("Chronicler: unfinished work")
                 abandoned = f"abandoned/{self.head()[:8]}"
                 self._m("tag", abandoned)
-                self._m("push", "-q", self.remote, f"refs/tags/{abandoned}")
                 self.reset_main(tag)
         remote = self._m("rev-parse", "--verify", "-q",
                          f"{self.remote}/{self.branch}^{{commit}}", check=False).strip()

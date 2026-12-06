@@ -66,3 +66,54 @@ def test_prompts_and_rewind(repo):
     assert (r.number, r.back_to, r.commits) == (2, "P-0001", 1)
     assert repo.live_prompts() == [1] and repo.next_prompt() == 3 and repo.head() == repo.head("P-0001")
     assert repo.guard().ok                              # remote was force-pushed too
+
+
+def _git_out(repo, *a):
+    return subprocess.run(["git", *a], cwd=repo.main, check=True, capture_output=True, text=True).stdout.strip()
+
+def test_unpushed_tag_and_special_tags_survive_guard(repo):
+    write_text(repo.main / W / "state.yaml", "date: 110-01-01\n"); repo.commit_main("tick")
+    repo.tag_prompt(2)                                   # not pushed
+    assert repo.guard().ok
+    assert repo.live_prompts() == [1, 2] and repo.next_prompt() == 3
+    repo.push_prompt(2)
+    write_text(repo.main / W / "state.yaml", "date: 120-01-01\n"); repo.commit_main("tick2")
+    g = repo.guard()                                     # abandons tick2
+    assert g.abandoned
+    repo.rewind()
+    repo.guard()
+    tags = _git_out(repo, "tag", "--list").split()
+    assert "rewound/P-0002" in tags and g.abandoned in tags and repo.next_prompt() == 3
+
+def test_file_becomes_directory_and_only_with_deletion(repo):
+    repo.start_call("c1")
+    (repo.agent / W / "world_notes.md").unlink()
+    write_text(repo.agent / W / "world_notes.md" / "y.md", "y")
+    write_text(repo.agent / W / "other.md", "o")
+    repo.commit_call("swap")
+    assert repo.merge_call("c1", "s")
+    assert (repo.main / W / "world_notes.md" / "y.md").exists()
+    repo.finish_call("c1")
+    repo.start_call("c2")
+    (repo.agent / W / "factions" / "velm.md").unlink()
+    write_text(repo.agent / W / "factions" / "z.md", "z")
+    repo.commit_call("c2")
+    repo.merge_call("c2", "s", only=[f"{W}/factions/velm.md"])
+    assert not (repo.main / W / "factions" / "velm.md").exists()
+    assert not (repo.main / W / "factions" / "z.md").exists()
+
+def test_committer_identity_and_blocked_changes_nothing(repo):
+    write_text(repo.main / "k.txt", "k"); repo.commit_main("c")
+    assert _git_out(repo, "log", "-1", "--format=%ce") == "chronicler@local"
+    assert _git_out(repo, "log", "-1", "--format=%ae") == "chronicler@local"
+    subprocess.run(["git", "commit", "--allow-empty", "-m", "hand"], cwd=repo.main, check=True)
+    head, tags = _git_out(repo, "rev-parse", "HEAD"), _git_out(repo, "tag", "--list")
+    assert not repo.guard().ok
+    assert _git_out(repo, "rev-parse", "HEAD") == head and _git_out(repo, "tag", "--list") == tags
+
+def test_agent_folder_must_be_own_worktree(repo, tmp_path):
+    from chronicler.gitops import Repo
+    bad = Repo(repo.main, repo.main / "not-a-worktree")
+    (repo.main / "not-a-worktree").mkdir()
+    with pytest.raises(GitError):
+        bad.start_call("x")
