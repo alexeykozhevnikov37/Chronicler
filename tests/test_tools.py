@@ -1,0 +1,51 @@
+import pytest
+from chronicler.tools import *
+from chronicler.config import Limits
+
+def box(world, role="factions", mode="tick", own=("factions/karth.md",)):
+    return ToolBox(role, world, minimal_set(role, list(own), []), mode, Limits())
+
+def test_minimal_set(world):
+    m = minimal_set("factions", ["factions/karth.md"], ["population/karth-city.md"])
+    assert m[:3] == ["world.yaml", "canon/general.md", "canon/factions.md"]
+    assert "technology/conflicts.yaml" in m and m[-2:] == ["factions/karth.md", "population/karth-city.md"]
+    assert minimal_set("continuity", [], [], ["factions"]) == [
+        "world.yaml", "canon/general.md", "technology/general.yaml", "canon/factions.md", "technology/factions.yaml"]
+
+def test_reads_are_logged_once_beyond_minimal(world):
+    b = box(world)
+    files = b.read_necessary_files()
+    assert "Karth" in files["factions/karth.md"] and files["technology/culture.yaml"] == ""
+    b.read_file("factions/karth.md")
+    assert b.read_log == []
+    b.read_file("factions/velm.md"); b.read_file("population/karth-city.md"); b.read_file("factions\\velm.md")
+    assert b.read_log == [ReadEntry("factions/velm.md", "own"), ReadEntry("population/karth-city.md", "foreign")]
+
+def test_refusals(world):
+    b = box(world)
+    for bad in ("../../outside.txt", "C:\\Windows\\win.ini", "/etc/passwd", "state.yaml", "factions/missing.md"):
+        with pytest.raises(ToolError):
+            b.read_file(bad)
+    for bad in ("population/karth-city.md", "world.yaml", "../x.md", "canon/factions.md"):
+        with pytest.raises(ToolError):
+            b.write_file(bad, "x")
+    assert b.written == [] and b.read_log == []
+
+def test_agent_sees_its_own_writes(world):
+    b = box(world)
+    b.write_file("factions/new-state.md", "hello")
+    assert b.read_file("factions/new-state.md") == "hello" and b.written == ["factions/new-state.md"]
+
+def test_write_limits(world):
+    b = box(world, mode="revision")
+    for n in ("a", "b", "c"):
+        b.write_file(f"factions/{n}.md", "x")
+    b.write_file("factions/a.md", "again")
+    with pytest.raises(ToolError, match="3"):
+        b.write_file("factions/d.md", "x")
+    with pytest.raises(ToolError):
+        box(world, role="continuity", mode="preflight").write_file("canon/general.md", "x")
+
+def test_schemas():
+    assert [t["name"] for t in TOOL_SCHEMAS] == ["read_necessary_files", "read_file", "write_file"]
+    assert TOOL_SCHEMAS[2]["input_schema"]["required"] == ["path", "content"]
