@@ -35,7 +35,7 @@ def world(tmp_path):
     }))
     write_text(w / "world_notes.md", "")
     write_text(w / "state.yaml", dump_yaml({
-        "date": "100-01-01", "era_capsule": "", "last_tick_digest": "",
+        "date": "100-01-01", "open_threads": "", "last_tick_digest": "",
         "narration": "", "texture_pool": [], "schedule": [], "paused": None,
         "counters": {"tick": 1, "decree": 1, "inquiry": 1},
     }))

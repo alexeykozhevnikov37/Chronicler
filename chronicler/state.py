@@ -16,7 +16,7 @@ def _default_counters() -> dict[str, int]:
 @dataclass
 class State:
     date: str = ""
-    era_capsule: str = ""
+    open_threads: str = ""
     last_tick_digest: str = ""
     narration: str = ""
     texture_pool: list[dict] = field(default_factory=list)
@@ -52,7 +52,7 @@ class State:
 def load_state(world: Path) -> State:
     data = load_yaml(read_text(Path(world) / "state.yaml")) or {}
     s = State()
-    for key in ("date", "era_capsule", "last_tick_digest", "narration"):
+    for key in ("date", "open_threads", "last_tick_digest", "narration"):
         if data.get(key) is not None:
             setattr(s, key, str(data[key]))
     s.texture_pool = list(data.get("texture_pool") or [])
@@ -64,7 +64,7 @@ def load_state(world: Path) -> State:
 
 def save_state(world: Path, s: State) -> None:
     write_text(Path(world) / "state.yaml", dump_yaml({
-        "date": s.date, "era_capsule": s.era_capsule, "last_tick_digest": s.last_tick_digest,
+        "date": s.date, "open_threads": s.open_threads, "last_tick_digest": s.last_tick_digest,
         "narration": s.narration, "texture_pool": s.texture_pool, "schedule": s.schedule,
         "paused": s.paused, "counters": s.counters,
     }))

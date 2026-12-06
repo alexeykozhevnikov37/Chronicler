@@ -5,8 +5,10 @@ from chronicler.config import Limits
 def test_counters_and_roundtrip(world):
     s = load_state(world)
     assert s.date == "100-01-01" and s.take("tick") == 1 and s.take("tick") == 2
+    s.open_threads = "the comet question"
     save_state(world, s)
-    assert load_state(world).counters["tick"] == 3
+    s2 = load_state(world)
+    assert s2.counters["tick"] == 3 and s2.open_threads == "the comet question"
 
 def test_schedule_due(world):
     s = load_state(world)
