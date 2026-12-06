@@ -66,3 +66,9 @@ def test_missing_fields_status_links_and_body_words():
     msgs = " | ".join(validate_entity(e, "factions/karth.md", Limits()))
     for part in ("status", "region", "link", "body"):
         assert part in msgs
+
+
+@pytest.mark.parametrize("field", ["aliases", "links", "refs", "ongoing"])
+def test_non_list_collection_field_is_an_error(field):
+    with pytest.raises(EntityError, match=field):
+        parse_entity(f"---\nid: a\nname: A\n{field}: 5\n---\n", "factions/a.md")

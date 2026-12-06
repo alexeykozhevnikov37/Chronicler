@@ -176,7 +176,7 @@ def _rule_entity(ctx: _Ctx) -> list[LintError]:
 
 
 def _keys(ids_names) -> set[str]:
-    return {str(k).casefold() for k in ids_names if k}
+    return {str(k).casefold() for k in ids_names if k is not None and k != ""}
 
 
 def _rule_duplicate(ctx: _Ctx) -> list[LintError]:
@@ -209,7 +209,9 @@ def _rule_link(ctx: _Ctx) -> list[LintError]:
         for i, link in enumerate(e.links):
             if not isinstance(link, dict) or not link.get("to"):
                 continue  # reported by the entity rule
-            if link["to"] not in valid:
+            if not isinstance(link["to"], str):
+                out.append(LintError(p, "link", f"{p}: link {i} has a 'to' that is not a text id"))
+            elif link["to"] not in valid:
                 out.append(LintError(p, "link",
                     f"{p}: link {i} points to '{link['to']}', which is not an active entity or created in this call"))
     return out
@@ -223,7 +225,10 @@ def _rule_as_of(ctx: _Ctx) -> list[LintError]:
     for p in ctx.dossier_own:
         try:
             e = parse_entity(read_text(ctx.after / p), p)
-        except _READ_ERRORS:
+        except FileNotFoundError:
+            continue
+        except _READ_ERRORS as err:
+            out.append(LintError(p, "as_of", f"{p}: cannot read as_of: {err}"))
             continue
         if e.as_of != end:
             out.append(LintError(p, "as_of", f"{p}: as_of is {e.as_of!r}, expected the period end {end}"))

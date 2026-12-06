@@ -65,6 +65,8 @@ def parse_entity(text: str, path: str) -> Entity:
     for k in ("aliases", "links", "refs", "ongoing"):
         if known.get(k) is None:
             known[k] = []
+        elif not isinstance(known[k], list):
+            raise EntityError(path, f"field '{k}' must be a list")
     known.setdefault("fate", None)
     for k in ("id", "name", "type", "status", "region", "summary", "as_of"):
         known.setdefault(k, "")

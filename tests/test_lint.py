@@ -89,3 +89,28 @@ def test_deleted_canon_and_unparseable_tech_and_explore_tech(world, tmp_path):
     after2 = setup(world, tmp_path / "2")
     write_text(after2 / "technology" / "factions.yaml", read_text(after2 / "technology" / "factions.yaml"))
     assert "explore" in rules(run(world, after2, ["technology/factions.yaml"], mode="explore"))
+
+
+def test_malformed_structures_do_not_crash(world, tmp_path):
+    after = setup(world, tmp_path)
+    base = "---\nid: {i}\nname: {i}\ntype: t\nstatus: active\nregion: r\nsummary: s\nas_of: 110-01-01\n{extra}---\n"
+    probes = {"p1": "links: 5\n", "p2": "ongoing: 5\n", "p3": "aliases: 5\n",
+              "p4": "links: [{to: [a], rel: x, since: 100-01-01}]\n"}
+    for i, extra in probes.items():
+        write_text(after / "factions" / f"{i}.md", base.format(i=i, extra=extra))
+    paths = [f"factions/{i}.md" for i in probes]
+    errs = run(world, after, paths)
+    assert {e.path for e in errs} == set(paths)
+    assert rules(errs) <= {"parse", "link", "entity"}
+
+def test_non_string_link_target_is_a_link_error(world, tmp_path):
+    after = setup(world, tmp_path)
+    edit(after, "factions/karth.md", links=[{"to": ["a"], "rel": "x", "since": "100-01-01"}], as_of="110-01-01")
+    errs = run(world, after, ["factions/karth.md"])
+    assert [e.rule for e in errs] == ["link"]
+
+def test_unparseable_dossier_file_is_an_as_of_error(world, tmp_path):
+    after = setup(world, tmp_path)
+    write_text(after / "factions" / "velm.md", "garbage")
+    errs = run(world, after, [], own=["factions/velm.md"])
+    assert [(e.path, e.rule) for e in errs] == [("factions/velm.md", "as_of")]
