@@ -39,3 +39,13 @@ def test_continuity_reads_all_technology_and_canon():
     assert can_read("continuity", "technology/conflicts.yaml") and can_read("continuity", "canon/conflicts.md")
     assert can_read("conflict", "canon/conflicts.md") and not can_read("conflict", "canon/economy.md")
     assert not can_read("economy", "technology/x/y.yaml")
+
+
+def test_normalize_rejects_windows_names():
+    for bad in ("factions/CON.md", "factions/nul.md", "factions/aux.md", "factions/Com1.md",
+                "factions/lpt9.txt.md", "factions/k*.md", "factions/a?.md", 'factions/a"b.md',
+                "factions/a<b>.md", "factions/a|b.md", "factions/a:b.md", "factions/a\x01.md",
+                "factions/a.md.", "factions/a.md ", "con/x.md"):
+        with pytest.raises(PathError):
+            normalize_path(bad)
+    assert normalize_path("factions/console.md") == "factions/console.md"

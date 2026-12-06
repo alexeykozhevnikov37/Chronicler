@@ -4,6 +4,9 @@ import re
 from chronicler.roles import DOMAIN_ROLES, FOLDER, TECH_FILE, TECH_READ
 
 _FOLDERS = frozenset(FOLDER.values())
+_BAD_CHARS = frozenset('<>:"|?*')
+_RESERVED = frozenset({"CON", "PRN", "AUX", "NUL"}
+                      | {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)})
 _DRIVE = re.compile(r"^[A-Za-z]:")
 
 
@@ -34,6 +37,12 @@ def normalize_path(path: str) -> str:
             raise PathError(f"path {path!r} contains '..'")
         if seg == ".":
             raise PathError(f"path {path!r} contains '.' segment")
+        if any(c in _BAD_CHARS or ord(c) < 0x20 for c in seg):
+            raise PathError(f"path {path!r} contains a character not allowed in file names")
+        if seg[-1] in ". ":
+            raise PathError(f"path {path!r} has a segment ending in a dot or space")
+        if seg.split(".", 1)[0].upper() in _RESERVED:
+            raise PathError(f"path {path!r} uses a reserved device name")
     return p
 
 

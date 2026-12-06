@@ -44,12 +44,12 @@ class ToolBox:
         self.read_log: list[ReadEntry] = []
         self.written: list[str] = []
 
-    def _resolve(self, path: str, check) -> tuple[str, Path]:
+    def _resolve(self, path: str, check=None) -> tuple[str, Path]:
         try:
             p = normalize_path(path)
         except PathError as e:
             raise ToolError(str(e)) from e
-        if not check(self.role, p):
+        if check is not None and not check(self.role, p):
             raise ToolError(f"path {p!r} is not allowed for role {self.role}")
         full = (self.world / p).resolve()
         if not full.is_relative_to(self.world.resolve()):
@@ -59,15 +59,22 @@ class ToolBox:
     def read_necessary_files(self) -> dict[str, str]:
         out = {}
         for p in self.minimal:
-            f = self.world / p
-            out[p] = read_text(f) if f.is_file() else ""
+            # A minimal path that is malformed or escapes the world reads as missing ("").
+            try:
+                _, f = self._resolve(p)
+                out[p] = read_text(f) if f.is_file() else ""
+            except (ToolError, OSError, UnicodeDecodeError):
+                out[p] = ""
         return out
 
     def read_file(self, path: str) -> str:
         p, full = self._resolve(path, can_read)
         if not full.is_file():
             raise ToolError(f"file {p!r} does not exist")
-        text = read_text(full)
+        try:
+            text = read_text(full)
+        except (OSError, UnicodeDecodeError) as e:
+            raise ToolError(f"cannot read {p!r}: {e}") from e
         if p not in self.minimal and all(e.path != p for e in self.read_log):
             self.read_log.append(ReadEntry(p, classify(self.role, p)))
         return text
@@ -79,7 +86,10 @@ class ToolBox:
         cap = {"revision": self.limits.revision_files, "explore": self.limits.explore_files}.get(self.mode)
         if cap is not None and p not in self.written and len(self.written) >= cap:
             raise ToolError(f"cannot write {p!r}: at most {cap} distinct files may be written in {self.mode} mode")
-        write_text(full, content)
+        try:
+            write_text(full, content)
+        except OSError as e:
+            raise ToolError(f"cannot write {p!r}: {e}") from e
         if p not in self.written:
             self.written.append(p)
 

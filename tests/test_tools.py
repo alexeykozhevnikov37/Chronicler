@@ -1,3 +1,4 @@
+import os
 import pytest
 from chronicler.tools import *
 from chronicler.config import Limits
@@ -49,3 +50,34 @@ def test_write_limits(world):
 def test_schemas():
     assert [t["name"] for t in TOOL_SCHEMAS] == ["read_necessary_files", "read_file", "write_file"]
     assert TOOL_SCHEMAS[2]["input_schema"]["required"] == ["path", "content"]
+
+
+def test_windows_names_and_nothing_written(world):
+    b = box(world, mode="revision")
+    for bad in ("factions/CON.md", "factions/NUL.md", "factions/aux.md", "factions/k*.md"):
+        with pytest.raises(ToolError):
+            b.write_file(bad, "x")
+        with pytest.raises(ToolError):
+            b.read_file(bad)
+    assert b.written == [] and "CON.md" not in os.listdir(world / "factions")
+    with pytest.raises(ToolError):
+        b.write_file("population/karth-city.md", "x")
+    assert b.written == [] and not (world / "population" / "karth-city.md").exists()
+
+
+def test_os_errors_wrapped(world):
+    b = box(world, mode="revision")
+    (world / "factions" / "dir.md").mkdir()
+    (world / "factions" / "bad.md").write_bytes(b"\xff\xfe\x00\xff")
+    for path in ("factions/dir.md", "factions/bad.md"):
+        with pytest.raises(ToolError):
+            b.read_file(path)
+    with pytest.raises(ToolError):
+        b.write_file("factions/dir.md", "x")
+    assert b.written == []
+
+
+def test_read_necessary_skips_bad_minimal_paths(world):
+    b = ToolBox("factions", world, ["../x", "factions/CON.md", "factions/karth.md"], "tick", Limits())
+    files = b.read_necessary_files()
+    assert files["../x"] == "" and files["factions/CON.md"] == "" and "Karth" in files["factions/karth.md"]
