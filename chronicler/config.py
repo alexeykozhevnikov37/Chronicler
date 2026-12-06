@@ -3,6 +3,8 @@ import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
+from chronicler.roles import DOMAIN_ROLES, ROLES
+
 
 @dataclass(frozen=True)
 class Limits:
@@ -31,6 +33,19 @@ class Limits:
     explore_files: int = 5
     max_turns: int = 50
     recent_change_ticks: int = 3
+    max_tokens: int = 16000
+    calls_per_tick: int = 16
+    report_corrections: int = 1
+    lint_revisions: int = 1
+
+
+DEFAULT_MODELS: dict[str, str] = {
+    **{r: "claude-haiku-5-5" for r in DOMAIN_ROLES},
+    "continuity": "claude-sonnet-5-5",
+    "chronicler": "claude-sonnet-5-5",
+}
+
+_MODEL_KEYS = frozenset(ROLES) | {"chronicler"}
 
 
 @dataclass(frozen=True)
@@ -40,7 +55,9 @@ class AppConfig:
     world: str
     branch: str = "master"
     remote: str = "origin"
-    models: dict[str, str] = field(default_factory=dict)
+    models: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_MODELS))
+    effort: dict[str, str] = field(default_factory=dict)
+    prompts_dir: Path = Path("prompts")
     limits: Limits = field(default_factory=Limits)
 
     @property
@@ -60,4 +77,13 @@ def load_config(path: Path) -> AppConfig:
     for k in ("branch", "remote"):
         if k in app:
             kwargs[k] = app[k]
-    return AppConfig(models=dict(data.get("models", {})), limits=Limits(**lim), **kwargs)
+    if "prompts_dir" in app:
+        kwargs["prompts_dir"] = Path(app["prompts_dir"])
+    models = dict(data.get("models", {}))
+    effort = dict(data.get("effort", {}))
+    for table in (models, effort):
+        for key in table:
+            if key not in _MODEL_KEYS:
+                raise ValueError(f"unknown role: {key}")
+    return AppConfig(models={**DEFAULT_MODELS, **models}, effort=effort,
+                     limits=Limits(**lim), **kwargs)

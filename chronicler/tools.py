@@ -45,6 +45,7 @@ class ToolBox:
         self.limits = limits
         self.read_log: list[ReadEntry] = []
         self.written: list[str] = []
+        self._capped: list[str] = []
 
     def _resolve(self, path: str, check=None) -> tuple[str, Path]:
         try:
@@ -57,6 +58,10 @@ class ToolBox:
         if not full.is_relative_to(self.world.resolve()):
             raise ToolError(f"path {p!r} resolves outside the world folder")
         return p, full
+
+    def begin_revision(self) -> None:
+        self.mode = "revision"
+        self._capped = []
 
     def read_necessary_files(self) -> dict[str, str]:
         out = {}
@@ -86,7 +91,7 @@ class ToolBox:
             raise ToolError("writes are not allowed in preflight mode")
         p, full = self._resolve(path, can_write)
         cap = {"revision": self.limits.revision_files, "explore": self.limits.explore_files}.get(self.mode)
-        if cap is not None and p not in self.written and len(self.written) >= cap:
+        if cap is not None and p not in self._capped and len(self._capped) >= cap:
             raise ToolError(f"cannot write {p!r}: at most {cap} distinct files may be written in {self.mode} mode")
         if not isinstance(content, str):
             raise ToolError(f"cannot write {p!r}: content must be a string")
@@ -94,8 +99,18 @@ class ToolBox:
             write_text(full, content)
         except (OSError, ValueError) as e:
             raise ToolError(f"cannot write {p!r}: {e}") from e
+        if p not in self._capped:
+            self._capped.append(p)
         if p not in self.written:
             self.written.append(p)
+
+
+def render_minimal(files: dict[str, str]) -> str:
+    out = []
+    for path, text in files.items():
+        text = text or "(empty)"
+        out.append(f"=== {path} ===\n{text}" + ("" if text.endswith("\n") else "\n"))
+    return "".join(out)
 
 
 TOOL_SCHEMAS: list[dict] = [

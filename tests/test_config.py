@@ -35,3 +35,27 @@ def test_textio_yaml_keeps_dates_as_strings():
 
 def test_world_fixture(world):
     assert (world / "factions" / "karth.md").exists()
+
+
+def test_new_limits_and_config(tmp_path):
+    from chronicler.config import Limits, load_config
+    l = Limits()
+    assert (l.max_tokens, l.calls_per_tick, l.report_corrections, l.lint_revisions) == (16000, 16, 1, 1)
+    p = tmp_path / "c.toml"
+    p.write_text('[app]\nrepo="r"\nagent="a"\nworld="t"\nprompts_dir="p"\n[effort]\neconomy="low"\n')
+    c = load_config(p)
+    assert c.prompts_dir.name == "p" and c.effort == {"economy": "low"}
+
+
+def test_default_models_and_overrides(tmp_path):
+    from chronicler.config import AppConfig, load_config
+    m = AppConfig(repo=tmp_path, agent=tmp_path, world="t").models
+    assert m["economy"] == m["conflict"] == "claude-haiku-5-5"
+    assert m["continuity"] == m["chronicler"] == "claude-sonnet-5-5"
+    p = tmp_path / "c.toml"
+    p.write_text('[app]\nrepo="r"\nagent="a"\nworld="t"\n[models]\neconomy="claude-sonnet-5-5"\n')
+    c = load_config(p)
+    assert c.models["economy"] == "claude-sonnet-5-5" and c.models["factions"] == "claude-haiku-5-5"
+    p.write_text('[app]\nrepo="r"\nagent="a"\nworld="t"\n[models]\nbard="x"\n')
+    with pytest.raises(ValueError, match="bard"):
+        load_config(p)

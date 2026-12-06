@@ -85,3 +85,19 @@ def test_read_necessary_skips_bad_minimal_paths(world):
     b = ToolBox("factions", world, ["../x", "factions/CON.md", "factions/karth.md"], "tick", Limits())
     files = b.read_necessary_files()
     assert files["../x"] == "" and files["factions/CON.md"] == "" and "Karth" in files["factions/karth.md"]
+
+
+def test_begin_revision_resets_cap_only(world):
+    b = ToolBox("factions", world, [], "tick", Limits())
+    for n in range(4):
+        b.write_file(f"factions/x{n}.md", "x\n")
+    b.begin_revision()
+    for n in range(3):
+        b.write_file(f"factions/y{n}.md", "y\n")
+    with pytest.raises(ToolError):
+        b.write_file("factions/y3.md", "y\n")
+    assert len(b.written) == 7
+
+
+def test_render_minimal():
+    assert render_minimal({"a.md": "x", "b.md": ""}) == "=== a.md ===\nx\n=== b.md ===\n(empty)\n"

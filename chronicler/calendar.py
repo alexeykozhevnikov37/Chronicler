@@ -114,7 +114,11 @@ class Calendar:
 def split_ticks(cal: Calendar, start: WorldDate, span: Span, max_years: int) -> list[Period]:
     if span.is_zero:
         return []
-    total = cal.days_between(start, cal.add(start, span))
+    return split_until(cal, start, cal.add(start, span), max_years)
+
+
+def split_until(cal: Calendar, start: WorldDate, end: WorldDate, max_years: int) -> list[Period]:
+    total = cal.days_between(start, end)
     if total <= 0:
         return []
     n = max(1, math.ceil(total / (max_years * cal.year_days)))

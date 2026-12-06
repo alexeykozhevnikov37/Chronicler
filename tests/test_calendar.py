@@ -48,3 +48,10 @@ def test_from_world_and_season(world):
     assert cal.year_days == 360
     assert cal.season_of(WorldDate(100, 5, 1)) == "Summer"
     assert cal.valid(WorldDate(100, 12, 30)) and not cal.valid(WorldDate(100, 12, 31))
+
+
+def test_split_until_matches_split_ticks():
+    cal = Calendar([(f"M{i:02d}", 30) for i in range(1, 13)], [])
+    s = WorldDate(100, 1, 1)
+    assert split_until(cal, s, cal.add(s, Span(years=50)), 20) == split_ticks(cal, s, Span(years=50), 20)
+    assert len(split_until(cal, s, WorldDate(110, 1, 1), 5)) == 2
