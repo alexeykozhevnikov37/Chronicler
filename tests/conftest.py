@@ -1,0 +1,70 @@
+import pytest
+
+from chronicler.textio import dump_yaml, write_text
+
+
+def _entity(fm: dict, body: str) -> str:
+    return "---\n" + dump_yaml(fm) + "---\n" + body
+
+
+def _ent(id, name, type_, region, summary, links, ongoing, aliases=(), body=""):
+    return _entity(
+        {
+            "id": id, "name": name, "aliases": list(aliases), "type": type_,
+            "status": "active", "region": region, "summary": summary,
+            "links": links, "refs": [], "ongoing": ongoing, "as_of": "100-01-01",
+        },
+        body or f"{name} stands as it has for years.\n\n## Recent\n- Nothing of note. (e-0)\n",
+    )
+
+
+@pytest.fixture
+def world(tmp_path):
+    w = tmp_path / "worlds" / "testia"
+    months = [{"name": f"M{i:02d}", "days": 30} for i in range(1, 13)]
+    seasons = [
+        {"name": n, "months": [f"M{i:02d}" for i in range(s, s + 3)]}
+        for n, s in (("Spring", 1), ("Summer", 4), ("Autumn", 7), ("Winter", 10))
+    ]
+    write_text(w / "world.yaml", dump_yaml({
+        "name": "Testia", "tone": "plain", "style": "chronicle", "magic": "low",
+        "start_date": "100-01-01",
+        "calendar": {"months": months, "seasons": seasons},
+        "time_scale_limits": {"min": "1d", "max": "100y"},
+        "special_rules": [],
+    }))
+    write_text(w / "world_notes.md", "")
+    write_text(w / "state.yaml", dump_yaml({
+        "date": "100-01-01", "era_capsule": "", "last_tick_digest": "",
+        "narration": "", "texture_pool": [], "schedule": [], "paused": None,
+        "counters": {"tick": 1, "decree": 1, "inquiry": 1},
+    }))
+    write_text(w / "inbox.yaml", "[]\n")
+    write_text(w / "canon" / "general.md",
+        "# General canon\n\n## World\n"
+        "- [c-1] (about: karth) Grain is the wealth of the lowlands. (source: genesis)\n\n"
+        "## Boundaries\n"
+        "- [b-1] (about: velm) TRIPWIRE: who rules the highlands is unknown. (source: genesis)\n\n"
+        "## Decrees\n"
+        "- [d-1] (about: karth) Tithes are paid in grain. (source: D-1)\n")
+    write_text(w / "canon" / "factions.md",
+        "# Factions canon\n\n- [f-1] (about: karth) Karth is ruled by a council. (source: genesis)\n")
+    write_text(w / "technology" / "general.yaml", dump_yaml([
+        {"id": "t-bronze", "name": "Bronze", "status": "common", "known_by": ["karth"],
+         "since": "0-01-01", "requires": [], "notes": "Basic alloy."}]))
+    write_text(w / "technology" / "factions.yaml", dump_yaml([
+        {"id": "t-council", "name": "Council rule", "status": "common", "known_by": ["karth"],
+         "since": "0-01-01", "requires": [], "notes": "Rule by elders."}]))
+    write_text(w / "factions" / "karth.md", _ent(
+        "karth", "Karth", "state", "lowlands", "A grain kingdom of the lowlands.",
+        [{"to": "karth-city", "rel": "capital", "since": "90-01-01"}], [],
+        aliases=["The Grain Kingdom"]))
+    write_text(w / "factions" / "velm.md", _ent(
+        "velm", "Velm", "state", "highlands", "A mountain hold.", [], []))
+    write_text(w / "population" / "karth-city.md", _ent(
+        "karth-city", "Karth City", "city", "lowlands", "About 20,000 people.", [], []))
+    write_text(w / "conflicts" / "border-feud.md", _ent(
+        "border-feud", "Border Feud", "feud", "lowlands", "Raids on the border.",
+        [{"to": "karth", "rel": "party", "since": "99-01-01"}],
+        [{"what": "raids", "since": "99-01-01"}]))
+    return w
