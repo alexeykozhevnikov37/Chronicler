@@ -1,0 +1,101 @@
+import pytest
+
+from chronicler.call import CallContext, commit_subject, run_agent_call
+from chronicler.calendar import Calendar, Period, WorldDate
+from chronicler.config import AppConfig, DEFAULT_MODELS
+from chronicler.entity import dump_entity, parse_entity
+from chronicler.index import build_index
+from chronicler.inbox import Inbox
+from chronicler.roles import ROLES
+from chronicler.runner import CallFailed
+from chronicler.state import State
+from tests.fakes import (FakeClient, bump_as_of, quiet_with, report_text, response,
+                         scripted_agent, text, tool)
+
+W = "worlds/testia"
+
+
+@pytest.fixture
+def ctx(repo, tmp_path):
+    prompts = tmp_path / "prompts"
+    prompts.mkdir()
+    for r in ROLES:
+        (prompts / f"{r.capitalize()}-system-prompt.md").write_text(f"ROLE={r}\n", encoding="utf-8")
+    cfg = AppConfig(repo=repo.main, agent=repo.agent, world="testia", prompts_dir=prompts,
+                    models=dict(DEFAULT_MODELS))
+    cal = Calendar([(f"M{i:02d}", 30) for i in range(1, 13)], [])
+    return CallContext(cfg=cfg, repo=repo, client=None, cal=cal, tick=1,
+                       period=Period(WorldDate(100, 1, 1), WorldDate(110, 1, 1)),
+                       index=build_index(repo.main / W), inbox=Inbox(), state=State())
+
+
+def test_call_merges_and_files(ctx):
+    ctx.ran[:] = ["environment", "population"]
+    ctx.client = FakeClient(scripted_agent({"factions": quiet_with(
+        inbox_out=[{"to": "Population", "kind": "effect", "about": ["karth-city"], "when": "105-01-01",
+                    "urgent": False, "text": "Levy of 500 men."}],
+        schedule=[{"date": "112-01-01", "about": ["karth"], "what": "Council elections."}])}))
+    rec = run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
+    assert rec.merged == ["factions/karth.md"] and ctx.repo.call_branches() == []
+    assert ctx.repo._m("log", "-1", "--format=%s").startswith("[testia] T1 110-01-01 | Factions:")
+    assert ctx.inbox.pending_for("population")[0].text == "Levy of 500 men."
+    assert ctx.state.schedule[0]["by"] == "factions" and ctx.index.active["karth"].as_of == "110-01-01"
+    assert ctx.ran[-1] == "factions"
+    assert rec.report["inbox_out"][0]["to"] == "population" and rec.turns == 2
+
+
+def test_invalid_report_gets_one_correction(ctx):
+    ctx.client = FakeClient(scripted_agent({"factions": lambda f, kw: [
+        response(text("events: [")), response(text(report_text()))]}))
+    run_agent_call(ctx, "factions", {"mode": "tick"}, [], [])
+    assert "Your report is invalid" in ctx.client.calls[1]["messages"][-1]["content"]
+
+
+def test_failed_call_leaves_master_and_folder_clean(ctx):
+    head = ctx.repo.head()
+    ctx.client = FakeClient(scripted_agent({"factions": lambda f, kw: [
+        response(*bump_as_of(f, ["factions/karth.md"], "110-01-01"), stop="tool_use"),
+        response(text("bad")), response(text("still bad"))]}))
+    with pytest.raises(CallFailed) as e:
+        run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
+    assert e.value.reason == "invalid_report"
+    assert ctx.repo.head() == head and ctx.repo.call_branches() == []
+    assert not ctx.repo._a("status", "--porcelain").strip()
+
+
+def _write(files, path, summary):
+    e = parse_entity(files[path], path)
+    e.as_of = "110-01-01"
+    e.summary = summary
+    return tool("write_file", {"path": path, "content": dump_entity(e)}, "w" + path)
+
+
+def test_lint_revision_fixes(ctx):
+    def script(files, kw):
+        return [response(_write(files, "factions/karth.md", "x" * 300), stop="tool_use"),
+                response(text(report_text())),
+                response(_write(files, "factions/karth.md", "A grain kingdom."), stop="tool_use"),
+                response(text(report_text()))]
+    ctx.client = FakeClient(scripted_agent({"factions": script}))
+    rec = run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
+    assert rec.merged == ["factions/karth.md"] and rec.notes == []
+    assert "The lint found these errors" in ctx.client.calls[-2]["messages"][-1]["content"]
+
+
+def test_lint_fails_twice_merges_passing_only(ctx):
+    def script(files, kw):
+        both = lambda: response(_write(files, "factions/karth.md", "x" * 300),
+                                *bump_as_of(files, ["factions/velm.md"], "110-01-01"), stop="tool_use")
+        return [both(), response(text(report_text())), both(), response(text(report_text()))]
+    ctx.client = FakeClient(scripted_agent({"factions": script}))
+    own = ["factions/karth.md", "factions/velm.md"]
+    rec = run_agent_call(ctx, "factions", {"mode": "tick"}, own, [])
+    assert rec.merged == ["factions/velm.md"] and "merged only passing files" in rec.notes[0]
+    assert ctx.index.active["karth"].as_of == "100-01-01" and ctx.index.active["velm"].as_of == "110-01-01"
+
+
+def test_commit_subject():
+    ev = [{"importance": 2, "summary": "a"}, {"importance": 5, "summary": "Grain crisis in Karth."}]
+    assert commit_subject("valdoria", 37, "431-06-30", "economy", ev) == \
+        "[valdoria] T37 431-06-30 | Economy: Grain crisis in Karth."
+    assert commit_subject("v", 1, "1-01-01", "culture", []).endswith("Culture & Religion: quiet period.")

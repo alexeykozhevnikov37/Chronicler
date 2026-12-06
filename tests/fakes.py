@@ -1,5 +1,10 @@
 import copy
+import re
 from types import SimpleNamespace
+
+from chronicler.entity import dump_entity, parse_entity
+from chronicler.roles import owner_of
+from chronicler.textio import dump_yaml, load_yaml
 
 
 def text(s):
@@ -33,3 +38,64 @@ class FakeClient:
         r = self.responder[self._next]
         self._next += 1
         return r
+
+
+DEFAULT_END = "110-01-01"
+_ROLE = re.compile(r"ROLE=(\w+)")
+_FILE = re.compile(r"^=== (.*) ===\n", re.MULTILINE)
+_FENCE = re.compile(r"```yaml\n(.*?)```", re.DOTALL)
+
+
+def parse_minimal(rendered: str) -> dict[str, str]:
+    """Inverse of `render_minimal`."""
+    parts = _FILE.split(rendered)
+    return {parts[i]: ("" if parts[i + 1].strip() == "(empty)" else parts[i + 1])
+            for i in range(1, len(parts) - 1, 2)}
+
+
+def brief_of(kwargs) -> dict:
+    m = _FENCE.search(kwargs["messages"][0]["content"])
+    return (load_yaml(m.group(1)) if m else None) or {}
+
+
+def scripted_agent(script):
+    """A responder for FakeClient. `script[role](files, kwargs)` returns every response of one call."""
+    def respond(kwargs):
+        system = kwargs["system"][0]["text"]
+        role = _ROLE.search(system).group(1)
+        messages = kwargs["messages"]
+        files = parse_minimal(messages[2]["content"][0]["content"])
+        k = sum(1 for m in messages if m["role"] == "assistant") - 1
+        return script[role](files, kwargs)[k]
+    return respond
+
+
+def bump_as_of(files, paths, end):
+    blocks = []
+    for i, p in enumerate(paths):
+        e = parse_entity(files[p], p)
+        e.as_of = end
+        blocks.append(tool("write_file", {"path": p, "content": dump_entity(e)}, f"w{i}"))
+    return blocks
+
+
+def report_text(**fields) -> str:
+    data = {"events": [], "inbox_done": [], "inbox_out": [], "schedule": [],
+            "shared_proposals": [], "inquiries": [], "log": ""}
+    data.update(fields)
+    return "```yaml\n" + dump_yaml(data) + "```\n"
+
+
+def quiet_with(**fields):
+    def script(files, kwargs):
+        brief = brief_of(kwargs)
+        role = _ROLE.search(kwargs["system"][0]["text"]).group(1)
+        own = [i["path"] for i in (brief.get("dossier") or {}).get("own", [])]
+        if not own:
+            own = [p for p in files if owner_of(p) == role]
+        end = (brief.get("period") or {}).get("to", DEFAULT_END)
+        done = text(report_text(**fields))
+        if not own:
+            return [response(done)]
+        return [response(*bump_as_of(files, own, end), stop="tool_use"), response(done)]
+    return script
