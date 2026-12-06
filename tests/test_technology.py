@@ -23,3 +23,8 @@ def test_tech_dupes_and_cap():
     assert any("duplicate" in m for m in validate_tech(es, Limits()))
     many = [TechEntry(f"t{i}", "n", "common", [], "1-01-01", [], "", []) for i in range(21)]
     assert any("20" in m for m in validate_tech(many, Limits()))
+
+def test_tech_scalar_lists_rejected():
+    for k in ("known_by", "requires", "absorbs"):
+        with pytest.raises(ValueError):
+            parse_tech("- {id: a, name: A, status: common, since: 1-01-01, %s: karth}\n" % k)

@@ -37,12 +37,17 @@ def _parse_line(raw: str) -> CanonLine | None:
     m = _LINE_RE.match(raw)
     if not m:
         return None
+    if m.group(5) is not None:
+        try:
+            parse_date(m.group(5).strip())
+        except ValueError:
+            return None
     text = m.group(3).strip()
     tripwire = None
     if _TRIPWIRE in text:
         tripwire = text.split(_TRIPWIRE, 1)[1].strip()
     about = [a.strip() for a in m.group(2).split(",") if a.strip()]
-    return CanonLine(m.group(1), about, text, m.group(4).strip(), m.group(5), tripwire, len(raw))
+    return CanonLine(m.group(1), about, text, m.group(4).strip(), (m.group(5).strip() if m.group(5) else None), tripwire, len(raw))
 
 
 def parse_canon(text: str, general: bool) -> CanonFile:

@@ -34,6 +34,10 @@ def parse_tech(text: str) -> list[TechEntry]:
             raise ValueError(f"technology entry {i} is not a mapping")
         if not e.get("id"):
             raise ValueError(f"technology entry {i} has no id")
+        for key in ("known_by", "requires", "absorbs"):
+            v = e.get(key)
+            if v is not None and not isinstance(v, list):
+                raise ValueError(f"technology entry '{e['id']}': {key} must be a list")
         out.append(TechEntry(
             id=str(e["id"]), name=str(e.get("name", "")), status=str(e.get("status", "")),
             known_by=list(e.get("known_by") or []), since=str(e.get("since", "")),

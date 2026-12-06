@@ -34,3 +34,8 @@ def test_extras():
     a = parse_canon("- [c-1] (about: ) x (source: s)\n", False)
     b = parse_canon("- [c-1] (about: ) y (source: s)\n- [c-2] (about: ) z (source: s)\n", False)
     assert duplicate_ids({"a": a, "b": b}) == ["c-1"]
+
+def test_bad_until_is_format_error():
+    f = parse_canon("- [c-1] (about: ) x (source: s) [until: soon]\n", False)
+    assert f.errors and not f.all_lines()
+    assert expired(f, WorldDate(1, 1, 1)) == []
