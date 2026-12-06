@@ -1,0 +1,104 @@
+"""inbox.yaml: requests between agents (§7.6) and follow-up selection (§10.3)."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from chronicler.config import Limits
+from chronicler.roles import ROLES
+from chronicler.textio import dump_yaml, load_yaml, read_text, write_text
+
+KINDS = ("effect", "due", "unlink")
+RESULTS = ("done", "rejected")
+
+
+@dataclass
+class InboxItem:
+    id: str
+    from_: str
+    to: str
+    kind: str
+    about: list[str]
+    when: str
+    source: str
+    urgent: bool
+    text: str
+    created_tick: int
+    status: str = "pending"
+    note: str = ""
+
+
+@dataclass
+class Inbox:
+    items: list[InboxItem] = field(default_factory=list)
+
+    def add(self, tick: int, from_: str, to: str, kind: str, about: list[str],
+            when: str, source: str, urgent: bool, text: str) -> InboxItem:
+        if kind not in KINDS:
+            raise ValueError(f"unknown inbox kind: {kind}")
+        if to not in ROLES:
+            raise ValueError(f"unknown target role: {to}")
+        if kind == "effect":
+            if from_ not in ROLES:
+                raise ValueError(f"unknown source role: {from_}")
+            if to == "continuity" or ROLES.index(to) >= ROLES.index(from_):
+                raise ValueError(f"{from_} cannot send a request to {to}")
+        elif from_ not in ROLES and from_ not in ("schedule", "archive"):
+            raise ValueError(f"unknown source: {from_}")
+        prefix = f"req-T{tick}-"
+        used = [int(i.id[len(prefix):]) for i in self.items
+                if i.id.startswith(prefix) and i.id[len(prefix):].isdigit()]
+        item = InboxItem(f"{prefix}{max(used, default=0) + 1}", from_, to, kind, list(about),
+                         when, source, bool(urgent), text, tick)
+        self.items.append(item)
+        return item
+
+    def pending_for(self, role: str) -> list[InboxItem]:
+        return [i for i in self.items if i.status == "pending" and i.to == role]
+
+    def answer(self, id: str, result: str, note: str) -> None:
+        if result not in RESULTS:
+            raise ValueError(f"result must be done or rejected: {result}")
+        for i in self.items:
+            if i.id == id:
+                i.status, i.note = result, note
+                return
+        raise KeyError(id)
+
+    def urgent_for_followup(self, already_ran: list[str], importance: dict[str, int],
+                            max_calls: int = 3) -> list[InboxItem]:
+        best: dict[str, InboxItem] = {}
+        for i in self.items:
+            if i.status != "pending" or not i.urgent or i.to not in already_ran:
+                continue
+            cur = best.get(i.to)
+            if cur is None or importance.get(i.id, 0) > importance.get(cur.id, 0):
+                best[i.to] = i
+        ranked = sorted(best.values(), key=lambda i: -importance.get(i.id, 0))
+        return ranked[:max_calls]
+
+    def overdue(self, tick: int, limits: Limits) -> list[InboxItem]:
+        return [i for i in self.items
+                if i.status == "pending" and tick - i.created_tick >= limits.request_ticks]
+
+
+def load_inbox(world: Path) -> Inbox:
+    data = load_yaml(read_text(Path(world) / "inbox.yaml")) or []
+    return Inbox([
+        InboxItem(
+            id=str(d["id"]), from_=str(d["from"]), to=str(d["to"]), kind=str(d["kind"]),
+            about=list(d.get("about") or []), when=str(d.get("when", "")),
+            source=str(d.get("source", "")), urgent=bool(d.get("urgent", False)),
+            text=str(d.get("text", "")), created_tick=int(d["created_tick"]),
+            status=str(d.get("status", "pending")), note=str(d.get("note", "")),
+        ) for d in data
+    ])
+
+
+def save_inbox(world: Path, inbox: Inbox) -> None:
+    rows = [{
+        "id": i.id, "from": i.from_, "to": i.to, "kind": i.kind, "about": i.about,
+        "when": i.when, "source": i.source, "urgent": i.urgent, "text": i.text,
+        "created_tick": i.created_tick,
+    } for i in inbox.items if i.status == "pending"]
+    write_text(Path(world) / "inbox.yaml", dump_yaml(rows))
