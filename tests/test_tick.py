@@ -91,7 +91,13 @@ def test_one_step_one_tick(app):
     assert subjects[0] == "[testia] T1 110-01-01 | end of tick"
 
 
+def _no_calls(app):
+    """Tick-boundary and start-phase tests need no agent calls."""
+    app.cfg = replace(app.cfg, limits=replace(app.cfg.limits, calls_per_tick=0))
+
+
 def test_span_split_and_war(app):
+    _no_calls(app)
     app.client = FakeClient(scripted_agent(quiet_all()))
     assert len(run_step(app, Span(years=30)).ticks) == 2
     add_war_entity(app)
@@ -143,6 +149,7 @@ def test_request_and_due_cross_ticks(app):
 
 
 def test_unlink_not_duplicated(app):
+    _no_calls(app)
     end_entity(app, "velm")
     link(app, "karth", "velm")
     app.client = FakeClient(scripted_agent(quiet_all()))
@@ -156,12 +163,25 @@ def test_ceiling_and_refusals(app):
     app.cfg = replace(app.cfg, limits=replace(app.cfg.limits, calls_per_tick=3))
     app.client = FakeClient(scripted_agent(quiet_all()))
     rec = run_step(app, Span(years=1)).ticks[0]
-    assert len(rec.calls) == 3 and rec.notes
+    assert len(rec.calls) == 3
+    assert rec.notes == ["call ceiling of 3 reached; agents from economy on did not run"]
     head = app.repo.head()
     with pytest.raises(StepError):
         run_step(app, Span(years=101))
     with pytest.raises(StepError):
         run_step(app, Span())
+    assert app.repo.head() == head
+
+
+def test_missing_time_scale_limits_is_a_step_error(app):
+    wy = app.main_world / "world.yaml"
+    data = load_yaml(read_text(wy))
+    data.pop("time_scale_limits", None)
+    write_text(wy, dump_yaml(data))
+    _publish(app)
+    head = app.repo.head()
+    with pytest.raises(StepError, match="time_scale_limits.min or time_scale_limits.max"):
+        run_step(app, Span(years=1))
     assert app.repo.head() == head
 
 

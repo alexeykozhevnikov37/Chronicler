@@ -1,6 +1,6 @@
 import pytest
 
-from chronicler.call import CallContext, commit_subject, run_agent_call
+from chronicler.call import CallContext, NOTE_REVISION_INVALID, commit_subject, run_agent_call
 from chronicler.calendar import Calendar, Period, WorldDate
 from chronicler.config import AppConfig, DEFAULT_MODELS
 from chronicler.entity import dump_entity, parse_entity
@@ -80,6 +80,20 @@ def test_lint_revision_fixes(ctx):
     rec = run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
     assert rec.merged == ["factions/karth.md"] and rec.notes == []
     assert "The lint found these errors" in ctx.client.calls[-2]["messages"][-1]["content"]
+
+
+def test_invalid_report_after_lint_revision_keeps_earlier_report(ctx):
+    def script(files, kw):
+        return [response(_write(files, "factions/karth.md", "x" * 300), stop="tool_use"),
+                response(text(report_text())),
+                response(_write(files, "factions/karth.md", "A grain kingdom."), stop="tool_use"),
+                response(text("events: [")),
+                response(text("still events: ["))]
+    ctx.client = FakeClient(scripted_agent({"factions": script}))
+    rec = run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
+    assert rec.notes == [NOTE_REVISION_INVALID]
+    assert rec.report["events"] == [] and rec.merged == ["factions/karth.md"]
+    assert ctx.index.active["karth"].summary == "A grain kingdom."
 
 
 def test_lint_fails_twice_merges_passing_only(ctx):

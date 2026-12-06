@@ -158,6 +158,9 @@ def run_step(app: App, span: Span) -> StepResult:
         start = parse_date(state.date)
         end = cal.add(start, span)
         tsl = wy.get("time_scale_limits") or {}
+        missing = [k for k in ("min", "max") if k not in tsl]
+        if missing:
+            raise StepError("world.yaml has no time_scale_limits." + " or time_scale_limits.".join(missing))
         lo, hi = (parse_span(str(tsl[k]))[0] for k in ("min", "max"))
         if span.is_zero or not within_limits(cal, start, span, lo, hi):
             raise StepError(f"the span is zero or outside the time scale limits "
