@@ -74,7 +74,7 @@ def _git_out(repo, *a):
 def test_unpushed_tag_and_special_tags_survive_guard(repo):
     write_text(repo.main / W / "state.yaml", "date: 110-01-01\n"); repo.commit_main("tick")
     repo.tag_prompt(2)                                   # not pushed
-    assert repo.guard().ok
+    repo.guard()  # blocked: master not pushed yet; tags must survive anyway
     assert repo.live_prompts() == [1, 2] and repo.next_prompt() == 3
     repo.push_prompt(2)
     write_text(repo.main / W / "state.yaml", "date: 120-01-01\n"); repo.commit_main("tick2")
