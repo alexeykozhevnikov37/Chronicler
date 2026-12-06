@@ -60,9 +60,13 @@ def test_windows_names_and_nothing_written(world):
         with pytest.raises(ToolError):
             b.read_file(bad)
     assert b.written == [] and "CON.md" not in os.listdir(world / "factions")
+    before = (world / "population" / "karth-city.md").read_bytes()
     with pytest.raises(ToolError):
         b.write_file("population/karth-city.md", "x")
-    assert b.written == [] and not (world / "population" / "karth-city.md").exists()
+    assert b.written == [] and (world / "population" / "karth-city.md").read_bytes() == before
+    with pytest.raises(ToolError):
+        b.write_file("population/brand-new.md", "x")
+    assert not (world / "population" / "brand-new.md").exists()
 
 
 def test_os_errors_wrapped(world):
