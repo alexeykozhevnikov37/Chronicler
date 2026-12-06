@@ -30,7 +30,7 @@ def test_write_policy_and_classify():
 
 
 def test_normalize_extra_rejections():
-    for bad in ("C:x", "//server/share", "\\server\share", "a//b", "a/./b", "a\0b"):
+    for bad in ("C:x", "//server/share", r"\\server\share", "a//b", "a/./b", "a\0b"):
         with pytest.raises(PathError):
             normalize_path(bad)
 
