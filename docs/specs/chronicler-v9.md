@@ -146,7 +146,7 @@ worlds/<world>/
   environment/ arcana/ population/ economy/ culture/ factions/ conflicts/
     <entity>.md                 current state of one entity
   _archive/<domain>/            files of ended entities
-  chronicle/                    P-NNNN-<date>.md (one per step), eras/era-NN.md
+  chronicle/                    P-NNNN-<date>.md (one per step)
   ticks/                        NNNN.md (one per tick), P-NNNN-<kind>.md (zero-time passes)
 ```
 
@@ -309,7 +309,7 @@ Reading a later agent's file means reading last tick's state.
 | Field | Content | Updated |
 |---|---|---|
 | `date` | Current in-world date | End of each tick |
-| `era_capsule` | About 80 words: era name, dominant dynamics, open threads | End of each tick |
+| `open_threads` | About 80 words: matters still unresolved | End of each tick |
 | `last_tick_digest` | About 150 words on the last tick | End of each tick |
 | `narration` | Density and tone adjustments from the user | On request |
 | `texture_pool` | Up to 10 unused minor events with their event ids. An item leaves when used or after 10 ticks. | End of each tick |
@@ -342,7 +342,7 @@ Rules:
 
 `ticks/NNNN.md` for a tick, `ticks/P-NNNN-<kind>.md` for a zero-time pass. A record holds:
 
-- a header: period, era capsule, last tick digest, call counter;
+- a header: period, open threads, last tick digest, call counter;
 - for each call: its brief, the files in its minimal set, its read log, the files it wrote, its report and its token usage;
 - a read table for the pass: per agent, the size of the minimal set and the list of extra reads;
 - the Chronicler's notes and Continuity's verdict.
@@ -351,7 +351,7 @@ It is written before the audit. Nothing reads old records by default; Recall sea
 
 ### 7.8 Chronicle
 
-One entry per step, named by the prompt that completed it. Its frontmatter lists the prompts and ticks covered and `facts_used`; the app checks that every id resolves. An era digest of about 500 words is written when the era changes. The Chronicler model is given the last two entries and the latest digest.
+One entry per step, named by the prompt that completed it. Its frontmatter lists the prompts and ticks covered and `facts_used`; the app checks that every id resolves. The Chronicler model is given the last two entries.
 
 ### 7.9 `world_notes.md`
 
@@ -375,7 +375,7 @@ Notes that pin aspects the user has told the Chronicler: how new things are to b
 | `period` | Date range, or none for a zero-time call |
 | `mandatory` | Items the agent must apply, each with id, text, `about`, and the canon lines it replaces |
 | `inbox` | All pending items addressed to this agent |
-| `era_capsule`, `last_tick_digest` | From `state.yaml` |
+| `open_threads`, `last_tick_digest` | From `state.yaml` |
 | `world_notes` | The whole of `world_notes.md` |
 | `upstream_events` | Events from earlier agents this tick, at most 12 lines |
 | `dossier.own` | Paths of own entity files, at most 12, each with a reason |
@@ -577,7 +577,7 @@ A call that fails outright is handled by §10.10.
 
 Span grammar: one or more of `<n>y`, `<n>m`, `<n>d`, in that order, without spaces, case-insensitive. A span outside `time_scale_limits` is refused; nothing runs.
 
-**Intake** is one Chronicler model call with a structured answer: the skill; for a decree its kind (instant, timed, permanent), `until`, `about`, and for a zero-time decree the owners in scope; and the span when the user typed none. One input may hold both a note and something else ("advance 10 years, and from now on name towns in the old tongue"); intake then returns both, and the note is written first. It is given `world.yaml`, `world_notes.md`, `state.yaml`, `canon/general.md`, the last two chronicle entries and the latest era digest.
+**Intake** is one Chronicler model call with a structured answer: the skill; for a decree its kind (instant, timed, permanent), `until`, `about`, and for a zero-time decree the owners in scope; and the span when the user typed none. One input may hold both a note and something else ("advance 10 years, and from now on name towns in the old tongue"); intake then returns both, and the note is written first. It is given `world.yaml`, `world_notes.md`, `state.yaml`, `canon/general.md` and the last two chronicle entries.
 
 ### 10.3 Step
 
@@ -591,9 +591,9 @@ For each tick:
 2. **Agents 1–7 in order.** For each: build the dossier and the brief, run the call (§10.1), then have the Chronicler model compare the report with the open boundaries, and pause if one is crossed (§10.9).
 3. **Follow-up round.** The app collects the urgent requests addressed to agents that have already run and serves at most 3, one per agent, highest importance first, each as a `revision` call. Requests raised in a follow-up are ordinary. Unserved urgent requests wait for the next tick.
 4. **Audit.** Build the packet, call Continuity, merge its branch, record the verdict and apply it (§9.1).
-5. **End.** The Chronicler model writes the tick digest and era capsule and picks texture; the app advances `date`, ages the texture pool and commits.
+5. **End.** The Chronicler model writes the tick digest and open threads and picks texture; the app advances `date`, ages the texture pool and commits.
 
-After the last tick: the Chronicler model writes the chronicle entry and, if the era changed, an era digest; the app checks `facts_used`, pushes, tags `P-NNNN` and shows the narrative.
+After the last tick: the Chronicler model writes the chronicle entry; the app checks `facts_used`, pushes, tags `P-NNNN` and shows the narrative.
 
 Call limits, enforced by the app:
 
@@ -769,7 +769,7 @@ W = writes, R = always given or in the minimal set, r = may read through `read_f
 | Foreign entity files | Their owner | R | r (Recall) | R (dossier paths), r (others) | r |
 | `_archive/` | App | W | — | — | r (revival) |
 | `ticks/` | App | W | r (Recall, on request) | — | — (extract in the packet) |
-| `chronicle/` | App, text by the Chronicler model | W | R (last 2 and digest) | — | — |
+| `chronicle/` | App, text by the Chronicler model | W | R (last 2) | — | — |
 | `master`, tags | App | W | — | — | — |
 | Call branches | App | Creates, commits, merges, deletes | — | Files only, through `write_file` | Files only, through `write_file` |
 
@@ -789,7 +789,7 @@ At Genesis the Chronicler model also writes the first version of `world.yaml`, c
 | Reads beyond the minimal set | Unlimited, all logged |
 | Model turns per call | 50, then the call is stopped |
 | `upstream_events` | 12 lines |
-| Tick digest / era capsule / era digest | About 150 / 80 / 500 words |
+| Tick digest / open threads | About 150 / 80 words |
 | Canon | See §7.3 |
 | Technology file | About 20 entries |
 | World notes | 30 notes, 200 characters each |
@@ -826,8 +826,8 @@ Model calls. This list is closed: anything not on it is code.
 | Audit, preflight | Continuity | §9 |
 | Intake of free text, including the span when none was typed | Chronicler model | §10.2 |
 | Comparing a report with the open boundaries | Chronicler model | After each domain call |
-| Tick digest, era capsule, era change, texture picks | Chronicler model | End of each tick |
-| Chronicle entry and narrative, era digest | Chronicler model | End of a step |
+| Tick digest, open threads, texture picks | Chronicler model | End of each tick |
+| Chronicle entry and narrative | Chronicler model | End of a step |
 | Recall; choice of Explore path and of the owner for Detail | Chronicler model | §10.6 |
 | Wording of an Inquiry | Chronicler model | §10.9 |
 | Writing `world_notes.md` | Chronicler model | §10.11 |

@@ -31,7 +31,7 @@ Read in this order and stop when the question is answered.
 1. `find`: look the entities up by name or alias. Use the summaries, and the tombstones for anything that has ended.
 2. The entity files the index points to.
 3. `canon/general.md`, then the domain canon file for the kind of fact asked.
-4. `chronicle/`: the era digests first, then the entries they point to.
+4. `chronicle/`: the entries that cover the time asked about.
 5. `ticks/`: only when the user asks how something is known. Search by event id.
 
 Then answer, following "The answer" below. Recall writes nothing to the repository.
