@@ -68,3 +68,30 @@ def world(tmp_path):
         [{"to": "karth", "rel": "party", "since": "99-01-01"}],
         [{"what": "raids", "since": "99-01-01"}]))
     return w
+
+
+@pytest.fixture
+def repo(tmp_path, world, monkeypatch):
+    import shutil
+    import subprocess
+
+    from chronicler.gitops import Repo
+
+    empty = tmp_path / "empty.gitconfig"
+    empty.write_text("")
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
+    for who in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{who}_NAME", "Tester")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "tester@example.com")
+    remote, main, agent = tmp_path / "remote.git", tmp_path / "main", tmp_path / "agent"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "master", str(remote)], check=True)
+    subprocess.run(["git", "clone", "-q", str(remote), str(main)], check=True)
+    subprocess.run(["git", "config", "core.autocrlf", "false"], cwd=main, check=True)
+    shutil.copytree(world, main / "worlds" / "testia")
+    r = Repo(main, agent)
+    r.commit_main("genesis")
+    r.tag_prompt(1)
+    r.push_prompt(1)
+    r.setup_agent_folder()
+    return r
