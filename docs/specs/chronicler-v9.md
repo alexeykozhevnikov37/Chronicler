@@ -60,7 +60,7 @@ Each is a model call with a tool loop (§8.4). They are called one at a time, in
 | 8 | Continuity | `canon/` | `general.yaml` | Nothing in the world. It audits and keeps canon. |
 
 - Arcana is skipped when `magic` is `none`.
-- The model for each role is configuration. Domain agents (1–7) run on a small, fast model. [Open: Continuity's model]
+- The model for each role is configuration. Defaults: domain agents (1–7) on Claude Haiku 5.5 (`claude-haiku-5-5`); Continuity and the Chronicler model on Claude Sonnet 5.5 (`claude-sonnet-5-5`).
 - A sub-agent never calls another agent and never runs git.
 
 Domain boundaries:
@@ -841,7 +841,6 @@ The user's replies to the system's own questions are commands or choices, not te
 
 ## 16. Open decisions
 
-1. **Continuity's model.** The audit is the hardest reasoning in the system. Recommended: the Chronicler's model.
 2. **Late boundary trips.** Resetting the tick to the raising agent's commit is the one exception to fix-forward (§10.9).
 3. **Preflight rulings.** A decree may define what a boundary leaves open, and may introduce a technique outright, without confirmation (§9.2).
 4. **Explore rulings.** History questions never trigger Detail; Recall takes no prompt number; stale files are disclosed (§10.6).
@@ -856,4 +855,4 @@ The user's replies to the system's own questions are commands or choices, not te
 12. **World notes and sub-agents.** The notes are put into every sub-agent brief so that naming wishes reach the agents that create things (§7.9). The alternative is that only the Chronicler model reads them and passes wishes on case by case.
 13. **World notes are not audited.** Ignoring a note is not a violation (§7.9). The alternative is to have Continuity enforce them.
 
-Settled since v8: Genesis (§10.8), and the single Chronicler (the lock file, §10.2).
+Settled since v8: Genesis (§10.8), the single Chronicler (the lock file, §10.2), and the default models (§3.2): Continuity runs on the Chronicler's model, Claude Sonnet 5.5.
