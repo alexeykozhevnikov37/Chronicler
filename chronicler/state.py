@@ -1,4 +1,4 @@
-"""state.yaml: current date, capsules, texture pool, schedule and counters (§7.5)."""
+"""state.yaml: current date, open threads, last tick digest, narration, texture pool, schedule and counters (§7.5)."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field

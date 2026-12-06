@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,6 +13,10 @@ IDENTITY_NAME = "Chronicler"
 IDENTITY_EMAIL = "chronicler@local"
 _PROMPT_TAG = re.compile(r"^P-(\d{4})$")
 _REWOUND_TAG = re.compile(r"^rewound/P-(\d{4})$")
+
+
+_SCRUBBED_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+                 "GIT_COMMON_DIR")
 
 
 class GitError(Exception):
@@ -37,7 +42,7 @@ class RewindResult:
 
 
 def _git(cwd, *args, env_overrides=None, check=True, input=None) -> str:
-    env = dict(os.environ)
+    env = {k: v for k, v in os.environ.items() if k not in _SCRUBBED_ENV}
     env.update({
         "GIT_AUTHOR_NAME": IDENTITY_NAME, "GIT_COMMITTER_NAME": IDENTITY_NAME,
         "GIT_AUTHOR_EMAIL": IDENTITY_EMAIL, "GIT_COMMITTER_EMAIL": IDENTITY_EMAIL,
@@ -87,8 +92,18 @@ class Repo:
         try:
             fd = os.open(str(path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         except FileExistsError:
-            raise LockError(f"another Chronicler process holds {path}") from None
-        os.close(fd)
+            try:
+                info = " ".join(path.read_text(encoding="utf-8", errors="replace").split())
+            except OSError:
+                info = ""
+            raise LockError(
+                f"lock file {path} exists ({info or 'no pid/timestamp recorded'}); another Chronicler "
+                f"process may hold it. If no Chronicler process is running, delete the file.") from None
+        try:
+            stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            os.write(fd, f"pid={os.getpid()}\ncreated={stamp}\n".encode("utf-8"))
+        finally:
+            os.close(fd)
         try:
             yield
         finally:
@@ -142,14 +157,32 @@ class Repo:
                                 self.branch, self._call_ref(name)))
         return [(out[i], out[i + 1]) for i in range(0, len(out) - 1, 2)]
 
-    def changed_files(self, name: str) -> list[str]:
-        return [p for _, p in self._diff(name)]
+    @staticmethod
+    def _prefix(under: str) -> str:
+        return under.strip("/") + "/"
 
-    def merge_call(self, name: str, subject: str, only: list[str] | None = None) -> str | None:
+    def changed_files(self, name: str, under: str | None = None) -> list[str]:
+        paths = [p for _, p in self._diff(name)]
+        if under is None:
+            return paths
+        pre = self._prefix(under)
+        return [p[len(pre):] for p in paths if p.startswith(pre)]
+
+    def changed_outside(self, name: str, under: str) -> list[str]:
+        pre = self._prefix(under)
+        return [p for _, p in self._diff(name) if not p.startswith(pre)]
+
+    def merge_call(self, name: str, subject: str, only: list[str] | None = None,
+                   under: str | None = None) -> str | None:
         ref = self._call_ref(name)
         if self._m("merge-base", self.branch, ref).strip() != self.head(self.branch):
             raise GitError(f"{self.branch} moved since start_call({name!r})")
         changes = self._diff(name)
+        if under is not None:
+            pre = self._prefix(under)
+            changes = [(s, p) for s, p in changes if p.startswith(pre)]
+            if only is not None:
+                only = [pre + o for o in only]
         if only is not None:
             wanted = set(only)
             changes = [(s, p) for s, p in changes if p in wanted]
@@ -226,7 +259,10 @@ class Repo:
         return foreign
 
     def guard(self) -> GuardResult:
-        self.fetch()
+        try:
+            self.fetch()
+        except GitError as e:
+            return GuardResult(False, None, f"fetch failed: {e}")
         self._park_agent()
         for b in self.call_branches():
             self._m("branch", "-D", self._call_ref(b))
@@ -245,6 +281,9 @@ class Repo:
                 self.reset_main(tag)
         remote = self._m("rev-parse", "--verify", "-q",
                          f"{self.remote}/{self.branch}^{{commit}}", check=False).strip()
+        if not remote:
+            return GuardResult(False, abandoned, f"remote branch {self.remote}/{self.branch} not found; "
+                               "push the first prompt before running")
         if remote != self.head():
             return GuardResult(False, abandoned,
                                f"{self.branch} differs from {self.remote}/{self.branch}")

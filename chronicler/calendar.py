@@ -5,8 +5,8 @@ import math
 import re
 from dataclasses import dataclass
 
-_DATE_RE = re.compile(r"^(\d+)-(\d{2})-(\d{2})$")
-_SPAN_RE = re.compile(r"(?:(\d+)y)?(?:(\d+)m)?(?:(\d+)d)?(?=\s|$)", re.IGNORECASE)
+_DATE_RE = re.compile(r"([0-9]+)-([0-9]{2})-([0-9]{2})")
+_SPAN_RE = re.compile(r"(?:([0-9]+)y)?(?:([0-9]+)m)?(?:([0-9]+)d)?(?=\s|$)", re.IGNORECASE)
 
 
 @dataclass(frozen=True, order=True)
@@ -20,7 +20,7 @@ class WorldDate:
 
 
 def parse_date(text: str) -> WorldDate:
-    m = _DATE_RE.match(text) if isinstance(text, str) else None
+    m = _DATE_RE.fullmatch(text) if isinstance(text, str) else None
     if not m:
         raise ValueError(f"not a Y-MM-DD date: {text!r}")
     return WorldDate(int(m.group(1)), int(m.group(2)), int(m.group(3)))

@@ -78,6 +78,9 @@ def build_index(world: Path) -> Index:
         except (EntityError, UnicodeDecodeError) as err:
             ix.errors.append(str(err) if isinstance(err, EntityError) else f"{rel}: {err}")
             continue
+        if e.id in ix.active:
+            ix.errors.append(f"duplicate id {e.id!r}: {rel} ignored, {ix.active[e.id].path} kept")
+            continue
         ix.active[e.id] = Record(e.id, e.name, list(e.aliases), e.type, role, e.status,
                                  e.region, e.summary, list(e.links), list(e.ongoing),
                                  e.as_of, rel)
@@ -86,6 +89,10 @@ def build_index(world: Path) -> Index:
             e = load_entity(f, rel)
         except (EntityError, UnicodeDecodeError) as err:
             ix.errors.append(str(err) if isinstance(err, EntityError) else f"{rel}: {err}")
+            continue
+        if e.id in ix.active or e.id in ix.tombstones:
+            first = ix.active[e.id].path if e.id in ix.active else ix.tombstones[e.id].path
+            ix.errors.append(f"duplicate id {e.id!r}: {rel} ignored, {first} kept")
             continue
         ix.tombstones[e.id] = Tombstone(e.id, e.name, list(e.aliases), e.type, role,
                                         e.region, e.fate, e.summary, e.as_of, rel)
@@ -125,6 +132,8 @@ def archive_sweep(world: Path, index: Index):
                 unlinks.append((owner_of(index.active[b].path), b, rec.id))
             continue
         dest = world / ARCHIVE / rec.path
+        if dest.exists():
+            raise FileExistsError(f"cannot archive {rec.path}: {dest} already exists")
         dest.parent.mkdir(parents=True, exist_ok=True)
         (world / rec.path).rename(dest)
         moved.append(rec.id)
@@ -137,6 +146,8 @@ def restore(world: Path, index: Index, entity_id: str) -> str:
     if tomb is None:
         raise KeyError(entity_id)
     src = world / tomb.path
+    if (world / tomb.path[len(ARCHIVE) + 1:]).exists():
+        raise FileExistsError(f"cannot restore {entity_id}: {tomb.path[len(ARCHIVE) + 1:]} already exists")
     e = load_entity(src, tomb.path)
     e.status = "active"
     e.fate = None

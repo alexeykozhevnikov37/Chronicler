@@ -24,9 +24,9 @@ def read_text(path: Path) -> str:
 
 def write_text(path: Path, text: str) -> None:
     path = Path(path)
+    data = text.encode("utf-8")  # encode first: a bad string must not touch the file system
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
+    path.write_bytes(data)
 
 
 def load_yaml(text: str):

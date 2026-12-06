@@ -4,7 +4,7 @@ from pathlib import Path
 
 from chronicler.config import Limits
 from chronicler.policy import PathError, can_read, can_write, classify, normalize_path
-from chronicler.roles import FOLDER, TECH_FILE, TECH_READ
+from chronicler.roles import DOMAIN_ROLES, FOLDER, TECH_FILE, TECH_READ
 from chronicler.textio import read_text, write_text
 
 
@@ -23,6 +23,8 @@ def minimal_set(role: str, dossier_own: list[str], dossier_foreign: list[str],
     if role == "continuity":
         out = ["world.yaml", "canon/general.md", "technology/general.yaml"]
         for d in changed_domains:
+            if d not in DOMAIN_ROLES:
+                continue
             out.append(f"canon/{FOLDER[d]}.md")
             stem = TECH_FILE[d]
             if stem is not None:
@@ -86,9 +88,11 @@ class ToolBox:
         cap = {"revision": self.limits.revision_files, "explore": self.limits.explore_files}.get(self.mode)
         if cap is not None and p not in self.written and len(self.written) >= cap:
             raise ToolError(f"cannot write {p!r}: at most {cap} distinct files may be written in {self.mode} mode")
+        if not isinstance(content, str):
+            raise ToolError(f"cannot write {p!r}: content must be a string")
         try:
             write_text(full, content)
-        except OSError as e:
+        except (OSError, ValueError) as e:
             raise ToolError(f"cannot write {p!r}: {e}") from e
         if p not in self.written:
             self.written.append(p)
