@@ -1,0 +1,62 @@
+"""Brief for a domain agent (spec §8.1)."""
+from .calendar import Calendar, Period
+from .dossier import Dossier
+from .inbox import InboxItem
+from .index import Index
+from .state import State
+from .textio import dump_yaml
+
+
+def build_brief(*, mode: str, cal: Calendar, period: Period | None, mandatory: list[dict],
+                inbox: list[InboxItem], state: State, world_notes: str, upstream: list[dict],
+                dossier: Dossier, recently_ended: list[dict], revision: list[str] | None = None,
+                question: str | None = None, date: str | None = None) -> dict:
+    brief = {
+        "mode": mode,
+        # Period.start is exclusive; the brief shows the first day inside the period.
+        "period": (None if period is None else
+                   {"from": str(cal.add_days(period.start, 1)), "to": str(period.end)}),
+        "mandatory": mandatory,
+        "inbox": [{"id": i.id, "from": i.from_, "kind": i.kind, "about": i.about,
+                   "when": i.when, "urgent": i.urgent, "text": i.text} for i in inbox],
+        "open_threads": state.open_threads,
+        "last_tick_digest": state.last_tick_digest,
+        "world_notes": world_notes,
+        "upstream_events": [f"{e['id']} ({e['date']}, importance {e['importance']}) {e['summary']}"
+                            for e in upstream],
+        "dossier": {
+            "own": [{"path": i.path, "reason": i.reason} for i in dossier.own],
+            "foreign": {"summaries": dossier.foreign_summaries, "paths": dossier.foreign_paths},
+        },
+        "recently_ended": recently_ended,
+    }
+    if revision is not None:
+        brief["revision"] = revision
+    if question is not None:
+        brief["question"] = question
+    if date is not None:
+        brief["date"] = date
+    return brief
+
+
+def render_brief(brief: dict) -> str:
+    return "Your brief:\n\n```yaml\n" + dump_yaml(brief) + "```\n"
+
+
+def select_recently_ended(index: Index, ended_ids: set[str], role: str,
+                          wanted: set[str]) -> list[dict]:
+    out = []
+    for i in ended_ids:
+        t = index.tombstones.get(i)
+        if t is not None:
+            owner, row = t.owner, {"id": t.id, "name": t.name, "type": t.type,
+                                   "fate": t.fate, "ended": t.ended}
+        else:
+            r = index.active.get(i)
+            if r is None:
+                continue
+            owner, row = r.owner, {"id": r.id, "name": r.name, "type": r.type,
+                                   "fate": None, "ended": r.as_of}
+        if owner == role or i in wanted:
+            out.append(row)
+    return sorted(out, key=lambda x: x["id"])
