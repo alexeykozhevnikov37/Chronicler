@@ -48,6 +48,21 @@ def test_valid_report_normalizes():
     assert r.log == "nothing odd"
 
 
+def test_events_default_lists_and_unhashable_values():
+    d = ok()
+    del d["events"][0]["affects"]
+    r, errs = validate(d)
+    assert errs == [] and r.events[0]["affects"] == [] and r.events[0]["caused_by"] == []
+    d = ok()
+    d["inbox_done"] = [{"id": ["req-T1-1"], "result": "done", "note": ""}]
+    d["inbox_out"] = [{"to": "economy", "kind": "effect", "about": [], "when": "105-01-01",
+                       "urgent": False, "text": "x", "source": {"a": "b"}}]
+    r, errs = validate(d)
+    assert r is None
+    assert any(e.startswith("inbox_done[0].id") for e in errs)
+    assert any(e.startswith("inbox_out[0].source") for e in errs)
+
+
 def test_log_list_joined():
     d = ok()
     d["log"] = ["a", "b"]

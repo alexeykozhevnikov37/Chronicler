@@ -128,7 +128,7 @@ def validate_report(data: dict, *, role: str, tick: int, mode: str, period: Peri
                 errors.append(f"{p}.importance: must be an integer from 1 to 5")
 
     for i, it, p in entries("inbox_done"):
-        if it.get("id") not in pending_ids:
+        if not (isinstance(it.get("id"), str) and it["id"] in pending_ids):
             errors.append(f"{p}.id: {it.get('id')!r} is not a pending request")
         if it.get("result") not in ("done", "rejected"):
             errors.append(f"{p}.result: must be done or rejected")
@@ -150,7 +150,7 @@ def validate_report(data: dict, *, role: str, tick: int, mode: str, period: Peri
             errors.append(f"{p}.urgent: must be true or false")
         need_text(it, "text", p)
         src = it.get("source")
-        if src is not None and src not in event_ids:
+        if src is not None and not (isinstance(src, str) and src in event_ids):
             errors.append(f"{p}.source: {src!r} is not an event of this report")
         out.append({**it, "to": to})
 
@@ -184,6 +184,8 @@ def validate_report(data: dict, *, role: str, tick: int, mode: str, period: Peri
 
     if errors:
         return None, errors
-    return Report(events=items("events"), inbox_done=items("inbox_done"), inbox_out=out,
+    events = [{**e, "caused_by": e.get("caused_by") or [], "affects": e.get("affects") or []}
+              for e in items("events")]
+    return Report(events=events, inbox_done=items("inbox_done"), inbox_out=out,
                   schedule=items("schedule"), shared_proposals=items("shared_proposals"),
                   inquiries=items("inquiries"), log=log), []
