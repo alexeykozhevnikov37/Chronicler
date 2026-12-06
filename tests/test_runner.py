@@ -1,0 +1,100 @@
+from types import SimpleNamespace
+
+import anthropic
+import pytest
+
+from chronicler.config import Limits
+from chronicler.runner import AgentSession, CallFailed
+from chronicler.tools import ToolBox, minimal_set
+from tests.fakes import FakeClient, response, text, tool
+
+
+def box(world, role="factions", mode="tick", own=("factions/karth.md",)):
+    return ToolBox(role, world, minimal_set(role, list(own), []), mode, Limits())
+
+
+def test_inserted_first_call_and_request_shape(world):
+    c = FakeClient([response(text("log: ok"))])
+    s = AgentSession(c, "m", "SYS", box(world), Limits(), effort="low")
+    assert s.start("Your brief") == "log: ok"
+    kw = c.calls[0]
+    assert kw["messages"][1]["content"][0]["name"] == "read_necessary_files"
+    assert kw["messages"][2]["content"][0]["content"].startswith("=== world.yaml ===")
+    assert kw["system"][0]["cache_control"] == {"type": "ephemeral"} and "tool_choice" not in kw
+    assert kw["output_config"] == {"effort": "low"} and kw["max_tokens"] == 16000
+
+
+def test_no_effort_no_output_config(world):
+    c = FakeClient([response(text("log: ok"))])
+    AgentSession(c, "m", "S", box(world), Limits()).start("B")
+    assert "output_config" not in c.calls[0] and c.calls[0]["cache_control"] == {"type": "ephemeral"}
+
+
+def test_inline_minimal(world):
+    c = FakeClient([response(text("log: ok"))])
+    AgentSession(c, "m", "S", box(world), Limits(), inline_minimal=True).start("B")
+    m = c.calls[0]["messages"]
+    assert len(m) == 1 and "=== world.yaml ===" in m[0]["content"]
+
+
+def test_parallel_tools_one_result_message_and_errors(world):
+    c = FakeClient([response(tool("read_file", {"path": "factions/velm.md"}, "a"),
+                             tool("write_file", {"path": "canon/general.md", "content": "x"}, "b"),
+                             stop="tool_use"),
+                    response(text("log: ok"))])
+    s = AgentSession(c, "m", "S", box(world), Limits()); s.start("B")
+    results = c.calls[1]["messages"][-1]["content"]
+    assert [r["tool_use_id"] for r in results] == ["a", "b"]
+    assert not results[0].get("is_error") and results[1]["is_error"]
+
+
+def test_write_result_unknown_tool_and_bad_input(world):
+    c = FakeClient([response(tool("write_file", {"path": "factions/new.md", "content": "x"}, "a"),
+                             tool("nope", {}, "b"),
+                             tool("read_file", {"path": 5}, "c"),
+                             tool("read_file", "str", "d"),
+                             stop="tool_use"),
+                    response(text("log: ok"))])
+    b = box(world); AgentSession(c, "m", "S", b, Limits()).start("B")
+    r = c.calls[1]["messages"][-1]["content"]
+    assert r[0]["content"] == "written factions/new.md" and b.written == ["factions/new.md"]
+    assert all(x["is_error"] for x in r[1:])
+
+
+def test_cut_off_tool_call_runs_nothing(world):
+    c = FakeClient([response(tool("write_file", {"path": "factions/new.md"}, "a"), stop="max_tokens"),
+                    response(text("log: ok"))])
+    b = box(world); AgentSession(c, "m", "S", b, Limits()).start("B")
+    assert b.written == [] and "cut off" in c.calls[1]["messages"][-1]["content"][0]["content"]
+
+
+def test_cut_off_report_asks_again(world):
+    c = FakeClient([response(text("log: par"), stop="max_tokens"), response(text("log: ok"))])
+    assert AgentSession(c, "m", "S", box(world), Limits()).start("B") == "log: ok"
+    assert c.calls[1]["messages"][-1] == {"role": "user", "content": "Your report was cut off. Return the whole report again."}
+
+
+def test_turn_limit_refusal_api(world):
+    loop = lambda kw: response(tool("read_file", {"path": "factions/velm.md"}, "x"), stop="tool_use")
+    with pytest.raises(CallFailed) as e:
+        AgentSession(FakeClient(loop), "m", "S", box(world), Limits(max_turns=3)).start("B")
+    assert e.value.reason == "turn_limit"
+    with pytest.raises(CallFailed) as e:
+        AgentSession(FakeClient([response(stop="refusal")]), "m", "S", box(world), Limits()).start("B")
+    assert e.value.reason == "refusal"
+
+    class Boom(anthropic.APIError):
+        def __init__(self): Exception.__init__(self, "boom")
+
+    def boom(kw): raise Boom()
+    with pytest.raises(CallFailed) as e:
+        AgentSession(FakeClient(boom), "m", "S", box(world), Limits()).start("B")
+    assert e.value.reason == "api" and "boom" in str(e.value)
+
+
+def test_reply_continues_and_usage_sums(world):
+    u = SimpleNamespace(input_tokens=10, output_tokens=5, cache_read_input_tokens=None, cache_creation_input_tokens=2)
+    c = FakeClient([response(text("bad"), usage=u), response(text("log: ok"), usage=u)])
+    s = AgentSession(c, "m", "S", box(world), Limits())
+    s.start("B"); assert s.reply("fix it") == "log: ok"
+    assert (s.usage.input, s.usage.output, s.usage.cache_write, s.turns) == (20, 10, 4, 2)

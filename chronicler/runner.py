@@ -1,0 +1,128 @@
+"""The tool loop that drives one domain-agent conversation (§8.4, §10.1)."""
+from dataclasses import dataclass
+
+import anthropic
+
+from .config import Limits
+from .tools import TOOL_SCHEMAS, ToolBox, ToolError, render_minimal
+
+CUT_OFF_TOOL = ("Your output was cut off before this call was complete. Nothing was run. "
+                "Repeat it, writing fewer files per turn.")
+CUT_OFF_REPORT = "Your report was cut off. Return the whole report again."
+
+
+@dataclass
+class Usage:
+    input: int = 0
+    output: int = 0
+    cache_read: int = 0
+    cache_write: int = 0
+
+    def add(self, u) -> None:
+        def get(name):
+            return getattr(u, name, None) or 0
+        self.input += get("input_tokens")
+        self.output += get("output_tokens")
+        self.cache_read += get("cache_read_input_tokens")
+        self.cache_write += get("cache_creation_input_tokens")
+
+
+class CallFailed(Exception):
+    def __init__(self, reason: str, detail: str = ""):
+        super().__init__(f"{reason}: {detail}" if detail else reason)
+        self.reason = reason
+        self.detail = detail
+
+
+class AgentSession:
+    def __init__(self, client, model: str, system: str, box: ToolBox, limits: Limits,
+                 effort: str | None = None, inline_minimal: bool = False):
+        self.client = client
+        self.model = model
+        self.system = system
+        self.box = box
+        self.limits = limits
+        self.effort = effort
+        self.inline_minimal = inline_minimal
+        self.messages: list = []
+        self.usage = Usage()
+        self.turns = 0
+
+    def start(self, brief_text: str) -> str:
+        rendered = render_minimal(self.box.read_necessary_files())
+        if self.inline_minimal:
+            self.messages.append({"role": "user", "content": f"{brief_text}\n\n{rendered}"})
+        else:
+            self.messages.append({"role": "user", "content": brief_text})
+            self.messages.append({"role": "assistant", "content": [
+                {"type": "tool_use", "id": "toolu_minimal", "name": "read_necessary_files", "input": {}}]})
+            self.messages.append({"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "toolu_minimal", "content": rendered}]})
+        return self._loop()
+
+    def reply(self, text: str) -> str:
+        self.messages.append({"role": "user", "content": text})
+        return self._loop()
+
+    def _request(self):
+        kwargs = dict(
+            model=self.model,
+            system=[{"type": "text", "text": self.system, "cache_control": {"type": "ephemeral"}}],
+            cache_control={"type": "ephemeral"},
+            tools=TOOL_SCHEMAS,
+            max_tokens=self.limits.max_tokens,
+            messages=self.messages,
+        )
+        if self.effort:
+            kwargs["output_config"] = {"effort": self.effort}
+        try:
+            return self.client.messages.create(**kwargs)
+        except anthropic.APIError as e:
+            raise CallFailed("api", str(e)) from e
+
+    def _loop(self) -> str:
+        for _ in range(self.limits.max_turns):
+            response = self._request()
+            self.turns += 1
+            self.usage.add(response.usage)
+            if response.stop_reason == "refusal":
+                raise CallFailed("refusal", "the model declined to answer")
+            self.messages.append({"role": "assistant", "content": response.content})
+            uses = [b for b in response.content if b.type == "tool_use"]
+            cut = response.stop_reason == "max_tokens"
+            if uses:
+                results = [self._answer(b, cut) for b in uses]
+                self.messages.append({"role": "user", "content": results})
+            elif cut:
+                self.messages.append({"role": "user", "content": CUT_OFF_REPORT})
+            else:
+                return "".join(b.text for b in response.content if b.type == "text")
+        raise CallFailed("turn_limit", f"no final answer within {self.limits.max_turns} requests")
+
+    def _answer(self, block, cut: bool) -> dict:
+        result = {"type": "tool_result", "tool_use_id": block.id}
+        if cut:
+            return {**result, "content": CUT_OFF_TOOL, "is_error": True}
+        try:
+            result["content"] = self._run_tool(block.name, block.input)
+        except ToolError as e:
+            return {**result, "content": str(e), "is_error": True}
+        return result
+
+    def _run_tool(self, name: str, args) -> str:
+        if not isinstance(args, dict):
+            raise ToolError(f"Input of {name} must be an object.")
+        if name == "read_necessary_files":
+            return render_minimal(self.box.read_necessary_files())
+        if name == "read_file":
+            path = args.get("path")
+            if not isinstance(path, str):
+                raise ToolError("read_file needs a string 'path'.")
+            return self.box.read_file(path)
+        if name == "write_file":
+            path, content = args.get("path"), args.get("content")
+            if not isinstance(path, str) or not isinstance(content, str):
+                raise ToolError("write_file needs string 'path' and 'content'.")
+            self.box.write_file(path, content)
+            return f"written {path}"
+        raise ToolError(f"Unknown tool: {name}")
