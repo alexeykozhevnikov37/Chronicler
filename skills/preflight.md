@@ -15,7 +15,7 @@ This skill replaces the order of actions in your system prompt for this call. Al
 
 ## What you produce
 
-One report and nothing else. You write no file and make no commit.
+One report and nothing else. You write no file: `write_file` is refused in this call.
 
 The report has `mode: preflight` and one of three statuses:
 
@@ -51,7 +51,7 @@ Check in this order.
 3. For each claim, name the domain that owns that kind of fact. Those are the domains whose canon and technology files you open.
 4. Compare the claims with the five sources above, in order.
 5. Set the status.
-6. Return the report.s
+6. Return the report.
 
 ## Report
 

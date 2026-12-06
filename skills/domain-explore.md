@@ -11,7 +11,7 @@ The user asked a question about the world, and the record does not answer it yet
 
 The Chronicler answers the user only from the repository. So your work is to put the missing detail into your own domain's files. It is not to answer the question yourself.
 
-This skill replaces the order of actions in your system prompt for this call. Everything else in your system prompt still holds: your domain, your paths, your file-keeping rules and your git rules.
+This skill replaces the order of actions in your system prompt for this call. Everything else in your system prompt still holds: your domain, your paths, your file-keeping rules and your tools.
 
 ## What you produce
 
@@ -21,7 +21,7 @@ This skill replaces the order of actions in your system prompt for this call. Ev
    - History: "The door was moved east after the hall burned."
 
    Write the first kind only. Examples in this skill show form, not content.
-3. **One commit on your branch, pushed.**
+3. **Every change written with `write_file`.**
 4. **A report** in your usual format, with `events`, `inbox_out`, `schedule` and `shared_proposals` empty, and a `log` that lists each detail you added with its file.
 
 ## How to write the detail
@@ -39,17 +39,17 @@ Add the least that answers the question and fits `world.yaml`, canon and what yo
 
 - **The files already answer the question:** change nothing, and say in `log` where the answer is.
 - **The answer needs changing more than 5 files:** write the 5 that matter most to the question and name the rest in `log`.
-- **The answer needs a fact another domain owns:** leave that part out, put the entity id in `needs` and say so in `log`.
+- **The answer needs a fact another domain owns:** read the owner's file with `read_file`. If it is not recorded there, leave that part out and say so in `log`.
 - **The answer needs a fact only the user can give** (it touches an open boundary in the general canon file): leave that part out and say so in `log`. Leave `inquiries` empty.
 - **A detail would contradict the record:** the record stands. Choose a detail that fits it.
 
 ## Steps
 
-1. Pull and check out your branch as your system prompt says. Read your standing files and the brief.
+1. Start from the brief and the files the Chronicler gave you, as your system prompt says.
 2. Read the files listed in `dossier.own` and `dossier.foreign`. Note what they already say about the subject of `question`.
 3. Decide the details: the fewest that answer the question.
 4. Write them, following the table above.
-5. Commit once and push your branch.
+5. Check that every change is written with `write_file`.
 6. Return the report.
 
 ## Common mistakes
@@ -60,5 +60,5 @@ Add the least that answers the question and fits `world.yaml`, canon and what yo
 | Explaining how something came to be | Describe how it is on `date`. |
 | Creating a file for every named thing | One file per thing that needs tracking. The rest go in a body. |
 | Updating `as_of` or `## Recent` on an existing file | Leave both. No time passed and nothing changed. |
-| Stating facts outside your domain | Leave them out and use `needs`. |
+| Stating facts outside your domain | Take them from the owner's file, or leave them out. |
 | Advancing a condition, ending an entity or starting something new | Those belong to a tick call. |

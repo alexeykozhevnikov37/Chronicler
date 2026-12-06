@@ -79,7 +79,7 @@ tests/
 
 **Interfaces:**
 - Produces:
-  - `Limits` (frozen dataclass) with these fields and defaults: `tick_years=20`, `war_tick_years=5`, `dossier_candidates=30`, `dossier_own=12`, `dossier_reserved_oldest=2`, `dossier_foreign_paths=4`, `upstream_events=12`, `summary_chars=200`, `body_words=450`, `canon_world=30`, `canon_boundaries=15`, `canon_decrees=20`, `canon_domain=40`, `canon_line_chars=200`, `tech_entries=20`, `notes_max=30`, `note_chars=200`, `texture_pool=10`, `texture_ticks=10`, `request_ticks=3`, `recently_ended_ticks=5`, `revision_files=3`, `explore_files=5`, `max_turns=50`, `recent_change_ticks=3`.
+  - `Limits` (frozen dataclass) with these fields and defaults: `tick_years=20`, `war_tick_years=5`, `dossier_candidates=30`, `dossier_own=12`, `dossier_reserved_oldest=2`, `dossier_foreign_paths=4`, `upstream_events=12`, `summary_chars=200`, `body_words=450`, `canon_world=40`, `canon_boundaries=15`, `canon_decrees=20`, `canon_domain=40`, `canon_line_chars=200`, `tech_entries=20`, `notes_max=30`, `note_chars=200`, `texture_pool=10`, `texture_ticks=10`, `request_ticks=3`, `recently_ended_ticks=5`, `revision_files=3`, `explore_files=5`, `max_turns=50`, `recent_change_ticks=3`.
   - `AppConfig(repo: Path, agent: Path, world: str, branch: str = "master", remote: str = "origin", models: dict[str, str], limits: Limits)` with property `world_rel -> str` returning `f"worlds/{world}"`.
   - `load_config(path: Path) -> AppConfig` reading TOML with tables `[app]` (`repo`, `agent`, `world`, `branch`, `remote`), `[models]`, `[limits]`. Unknown keys in `[limits]` raise `ValueError` naming the key.
   - `roles.ROLES: tuple[str, ...]` (the eight, in order), `roles.DOMAIN_ROLES` (first seven), `roles.FOLDER: dict[str, str]` (`conflict -> "conflicts"`, others identity, none for continuity), `roles.CODE: dict[str, str]` (`env arc pop eco cul fac con`), `roles.TECH_FILE: dict[str, str | None]` (`environment -> None`, `continuity -> "general"`, `conflict -> "conflicts"`), `roles.TECH_READ: dict[str, tuple[str, ...]]` exactly as the §7.4 matrix (file stems), `roles.owner_of(path: str) -> str | None` mapping an entity path to its role.
@@ -318,8 +318,8 @@ def test_expiry_orphans_caps():
     f = parse_canon(G, general=True)
     assert expired(f, WorldDate(121, 1, 1)) == ["d-1"] and expired(f, WorldDate(119, 1, 1)) == []
     assert orphaned(f, {"velm"}) == ["c-1"]
-    many = "## World\n" + "".join(f"- [c-{i}] (about: ) x (source: s)\n" for i in range(31))
-    assert any("30" in m for m in check_caps(parse_canon(many, True), True, Limits()))
+    many = "## World\n" + "".join(f"- [c-{i}] (about: ) x (source: s)\n" for i in range(41))
+    assert any("40" in m for m in check_caps(parse_canon(many, True), True, Limits()))
     long = "- [c-1] (about: ) " + "x" * 200 + " (source: s)\n"
     assert check_caps(parse_canon(long, False), False, Limits())
 ```

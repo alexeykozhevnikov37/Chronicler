@@ -236,7 +236,7 @@ Caps, enforced by the lint on Continuity's branch:
 
 | Part | Cap | At the cap |
 |---|---|---|
-| World-level lines in `general.md` | 30 | Merge or retire in the same call |
+| World-level lines in `general.md` | 40 | Merge or retire in the same call |
 | Open boundaries | 15 | Merge two related boundaries |
 | Standing decrees | 20 | Preflight asks the user which decree to replace |
 | Each domain file | 40 | Merge or retire in the same call |

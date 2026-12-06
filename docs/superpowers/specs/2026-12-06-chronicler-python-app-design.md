@@ -209,7 +209,7 @@ The same applies to a failed audit call. A tick is never merged with an agent mi
 v8 wins, and the prompts are corrected to match. All are configuration values.
 
 - Own dossier: §10.4 gathers up to 30 candidates; the 12 that rank highest are delivered (§8.1). §13's "30 own files" is read as the candidate pool.
-- World-level canon lines: 30 (§7.3). The Continuity prompt's 40 is corrected.
+- World-level canon lines: 40, as the Continuity prompt says. v8 §7.3's 30 was the error. **[decided]**
 
 ### 5.11 Changes to v8 by section
 
