@@ -1,0 +1,37 @@
+from chronicler.calendar import Period, WorldDate
+from chronicler.record import (CallRecord, PassRecord, ids_in, last_reads, read_recent,
+                               write_record)
+from chronicler.runner import Usage
+from chronicler.tools import ReadEntry
+
+
+def test_round_trip_frontmatter(world):
+    rec = PassRecord(4, Period(WorldDate(100, 1, 1), WorldDate(110, 1, 1)), "", "", [
+        CallRecord("T4-1-factions", "factions", "tick", {"mode": "tick"}, ["world.yaml"],
+                   [ReadEntry("population/karth-city.md", "foreign")], ["factions/karth.md"],
+                   {"log": "ok"}, ["factions/karth.md"], Usage(1, 2, 3, 4), 2)],
+        changed=["karth"], ended=["velm"])
+    assert write_record(world, rec) == "ticks/0004.md"
+    got = read_recent(world, 5, 3)
+    assert got[0]["tick"] == 4 and got[0]["reads"] == {"factions": ["population/karth-city.md"]}
+    assert got[0]["period"] == {"start": "100-01-01", "end": "110-01-01"}
+    text = (world / "ticks/0004.md").read_text(encoding="utf-8")
+    for h in ("## T4-1-factions", "### Read log", "## Reads", "## Verdict"):
+        assert h in text
+    assert text.endswith("\n")
+
+
+def test_recent_helpers(world):
+    for t, ch, en in ((1, ["a"], []), (2, ["b"], ["x"]), (3, ["c"], [])):
+        write_record(world, PassRecord(t, Period(WorldDate(100, 1, 1), WorldDate(101, 1, 1)), "", "", [], ch, en))
+    (world / "ticks/0002.md").write_text("---\n: bad\n---\n", encoding="utf-8")
+    r = read_recent(world, 4, 5)
+    assert [x["tick"] for x in r] == [3, 1]
+    assert ids_in(r, "changed", 1) == {"c"} and last_reads(r, "economy") == []
+
+
+def test_unusable_frontmatter_is_skipped(world):
+    for t, text in ((1, "no frontmatter\n"), (2, "---\n- a\n- b\n---\n"), (3, "---\nnever closed\n")):
+        (world / f"ticks/{t:04d}.md").parent.mkdir(exist_ok=True)
+        (world / f"ticks/{t:04d}.md").write_text(text, encoding="utf-8")
+    assert read_recent(world, 4, 5) == []
