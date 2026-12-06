@@ -1,0 +1,25 @@
+from chronicler.state import *
+from chronicler.calendar import Period, WorldDate
+from chronicler.config import Limits
+
+def test_counters_and_roundtrip(world):
+    s = load_state(world)
+    assert s.date == "100-01-01" and s.take("tick") == 1 and s.take("tick") == 2
+    save_state(world, s)
+    assert load_state(world).counters["tick"] == 3
+
+def test_schedule_due(world):
+    s = load_state(world)
+    s.add_schedule([{"date": "105-03-01", "about": ["karth"], "what": "comet"},
+                    {"date": "130-01-01", "about": [], "what": "later"}], by="environment")
+    due = s.pop_due(Period(WorldDate(100, 1, 1), WorldDate(110, 1, 1)))
+    assert [d["what"] for d in due] == ["comet"] and due[0]["by"] == "environment"
+    assert [e["what"] for e in s.schedule] == ["later"]
+
+def test_texture(world):
+    s = load_state(world)
+    s.texture_pool = [{"event": f"e{i}", "text": "t", "added_tick": i} for i in range(1, 15)]
+    s.age_texture(tick=14, limits=Limits())
+    assert len(s.texture_pool) == 10 and s.texture_pool[0]["added_tick"] == 5
+    s.use_texture(["e14"])
+    assert all(t["event"] != "e14" for t in s.texture_pool)
