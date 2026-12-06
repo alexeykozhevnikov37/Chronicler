@@ -1,0 +1,324 @@
+"""Lint for agent calls (spec 10.1 step 6): checks the files an agent changed."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+from .calendar import Period, parse_date
+from .canon import CanonFile, check_caps, duplicate_ids, parse_canon
+from .config import Limits
+from .entity import Entity, EntityError, parse_entity, validate_entity
+from .index import Index
+from .policy import PathError, can_write, classify, normalize_path
+from .roles import DOMAIN_ROLES
+from .technology import TechEntry, parse_tech, validate_tech
+from .textio import read_text
+
+_READ_ERRORS = (EntityError, ValueError, yaml.YAMLError, UnicodeDecodeError, OSError)
+
+
+@dataclass
+class LintError:
+    path: str
+    rule: str
+    message: str
+
+
+@dataclass
+class _Ctx:
+    role: str
+    mode: str
+    before: Path
+    after: Path
+    changed: list[str]
+    index: Index
+    limits: Limits
+    period: Period | None
+    dossier_own: list[str]
+    eligible: list[str] = field(default_factory=list)
+    path_errors: list[LintError] = field(default_factory=list)
+    kind: dict[str, str] = field(default_factory=dict)  # eligible path -> entity|canon|technology
+    created: set[str] = field(default_factory=set)
+    deleted: set[str] = field(default_factory=set)
+    entities: dict[str, Entity] = field(default_factory=dict)       # parsed after-entities
+    before_entities: dict[str, Entity] = field(default_factory=dict)
+    parse_errors: list[LintError] = field(default_factory=list)
+    tech_after: dict[str, list[TechEntry]] = field(default_factory=dict)
+    tech_before: dict[str, list[TechEntry]] = field(default_factory=dict)
+    canon_after: dict[str, CanonFile] = field(default_factory=dict)  # all canon files in after
+
+    def paths(self, kind: str):
+        return [p for p in self.eligible if self.kind[p] == kind]
+
+
+def _read(root: Path, path: str):
+    f = root / path
+    return read_text(f) if f.is_file() else None
+
+
+def _kind_of(role: str, path: str) -> str | None:
+    cls = classify(role, path)
+    if cls == "own":
+        return "entity"
+    if cls in ("canon", "technology"):
+        return cls
+    return None
+
+
+def _perr(ctx: _Ctx, path: str, what: str) -> None:
+    ctx.parse_errors.append(LintError(path, "parse", f"{path}: {what}"))
+
+
+def _build(ctx: _Ctx) -> _Ctx:
+    seen: set[str] = set()
+    for path in ctx.changed:
+        if path in seen:
+            continue
+        seen.add(path)
+        try:
+            ok = normalize_path(path) == path and can_write(ctx.role, path)
+        except PathError:
+            ok = False
+        kind = _kind_of(ctx.role, path) if ok else None
+        if not ok or kind is None:
+            ctx.path_errors.append(LintError(
+                path, "path", f"{path}: role '{ctx.role}' may not change this path"))
+            continue
+        ctx.eligible.append(path)
+        ctx.kind[path] = kind
+    for path in ctx.eligible:
+        b, a = (ctx.before / path).is_file(), (ctx.after / path).is_file()
+        if a and not b:
+            ctx.created.add(path)
+        if b and not a:
+            ctx.deleted.add(path)
+    for path in ctx.eligible:
+        kind = ctx.kind[path]
+        if path in ctx.deleted and kind != "entity":
+            _perr(ctx, path, "file deleted; canon and technology files must not vanish")
+        if kind == "entity":
+            _load_entity(ctx, path)
+        elif kind == "technology":
+            _load_tech(ctx, path)
+    _load_canon(ctx)
+    return ctx
+
+
+def _load_entity(ctx: _Ctx, path: str) -> None:
+    if path not in ctx.deleted:
+        try:
+            ctx.entities[path] = parse_entity(read_text(ctx.after / path), path)
+        except EntityError as err:
+            _perr(ctx, path, f"cannot parse entity file: {err.message}")
+        except _READ_ERRORS as err:
+            _perr(ctx, path, f"cannot read entity file: {err}")
+    if (ctx.before / path).is_file():
+        try:
+            ctx.before_entities[path] = parse_entity(read_text(ctx.before / path), path)
+        except _READ_ERRORS:
+            pass
+
+
+def _load_tech(ctx: _Ctx, path: str) -> None:
+    if path not in ctx.deleted:
+        try:
+            ctx.tech_after[path] = parse_tech(read_text(ctx.after / path))
+        except _READ_ERRORS as err:
+            _perr(ctx, path, f"cannot parse technology file: {err}")
+    if (ctx.before / path).is_file():
+        try:
+            ctx.tech_before[path] = parse_tech(read_text(ctx.before / path))
+        except _READ_ERRORS:
+            pass
+
+
+def _load_canon(ctx: _Ctx) -> None:
+    changed = set(ctx.paths("canon"))
+    folder = ctx.after / "canon"
+    names = sorted(f.name for f in folder.glob("*.md")) if folder.is_dir() else []
+    for name in names:
+        path = f"canon/{name}"
+        try:
+            text = read_text(ctx.after / path)
+        except _READ_ERRORS as err:
+            if path in changed:
+                _perr(ctx, path, f"cannot read canon file: {err}")
+            continue
+        cf = parse_canon(text, path == "canon/general.md")
+        ctx.canon_after[path] = cf
+        if path in changed:
+            for raw in cf.errors:
+                _perr(ctx, path, f"canon line is malformed: {raw.strip()!r}")
+
+
+# --- rules -------------------------------------------------------------
+
+def _rule_path(ctx: _Ctx) -> list[LintError]:
+    return list(ctx.path_errors)
+
+
+def _rule_deleted(ctx: _Ctx) -> list[LintError]:
+    if ctx.role not in DOMAIN_ROLES:
+        return []
+    return [LintError(p, "deleted", f"{p}: entity files may not be deleted; end the entity instead")
+            for p in ctx.paths("entity") if p in ctx.deleted]
+
+
+def _rule_parse(ctx: _Ctx) -> list[LintError]:
+    return list(ctx.parse_errors)
+
+
+def _rule_entity(ctx: _Ctx) -> list[LintError]:
+    return [LintError(p, "entity", m)
+            for p, e in ctx.entities.items() for m in validate_entity(e, p, ctx.limits)]
+
+
+def _keys(ids_names) -> set[str]:
+    return {str(k).casefold() for k in ids_names if k}
+
+
+def _rule_duplicate(ctx: _Ctx) -> list[LintError]:
+    out = []
+    others = list(ctx.index.active.values()) + list(ctx.index.tombstones.values())
+    created = [p for p in ctx.created if p in ctx.entities]
+    for p in created:
+        e = ctx.entities[p]
+        mine = _keys([e.id, e.name, *e.aliases])
+        for o in others:
+            clash = mine & _keys([o.id, o.name, *o.aliases])
+            if clash:
+                out.append(LintError(p, "duplicate",
+                    f"{p}: new entity duplicates existing entity '{o.id}' ({o.path}) on {sorted(clash)}"))
+        for q in created:
+            if q <= p:
+                continue
+            f = ctx.entities[q]
+            clash = mine & _keys([f.id, f.name, *f.aliases])
+            if clash:
+                msg = f"new entities {p} and {q} share {sorted(clash)}"
+                out += [LintError(p, "duplicate", f"{p}: {msg}"), LintError(q, "duplicate", f"{q}: {msg}")]
+    return out
+
+
+def _rule_link(ctx: _Ctx) -> list[LintError]:
+    valid = set(ctx.index.active) | {ctx.entities[p].id for p in ctx.created if p in ctx.entities}
+    out = []
+    for p, e in ctx.entities.items():
+        for i, link in enumerate(e.links):
+            if not isinstance(link, dict) or not link.get("to"):
+                continue  # reported by the entity rule
+            if link["to"] not in valid:
+                out.append(LintError(p, "link",
+                    f"{p}: link {i} points to '{link['to']}', which is not an active entity or created in this call"))
+    return out
+
+
+def _rule_as_of(ctx: _Ctx) -> list[LintError]:
+    if ctx.mode != "tick" or ctx.period is None or ctx.role not in DOMAIN_ROLES:
+        return []
+    end = str(ctx.period.end)
+    out = []
+    for p in ctx.dossier_own:
+        try:
+            e = parse_entity(read_text(ctx.after / p), p)
+        except _READ_ERRORS:
+            continue
+        if e.as_of != end:
+            out.append(LintError(p, "as_of", f"{p}: as_of is {e.as_of!r}, expected the period end {end}"))
+    return out
+
+
+def _rule_date(ctx: _Ctx) -> list[LintError]:
+    if ctx.period is None:
+        return []
+    end = ctx.period.end
+    out = []
+    for p, e in ctx.entities.items():
+        items = [("as_of", e.as_of)]
+        items += [(f"link {i} since", l.get("since")) for i, l in enumerate(e.links) if isinstance(l, dict)]
+        items += [(f"ongoing {i} since", o.get("since")) for i, o in enumerate(e.ongoing) if isinstance(o, dict)]
+        for label, value in items:
+            try:
+                d = parse_date(value)
+            except ValueError:
+                continue
+            if d > end:
+                out.append(LintError(p, "date", f"{p}: {label} {value} is later than the period end {end}"))
+    return out
+
+
+def _rule_tech(ctx: _Ctx) -> list[LintError]:
+    out = []
+    for p, entries in ctx.tech_after.items():
+        out += [LintError(p, "tech", f"{p}: {m}") for m in validate_tech(entries, ctx.limits)]
+        if p in ctx.tech_before:
+            absorbed = {a for e in entries for a in e.absorbs}
+            now = {e.id for e in entries}
+            for e in ctx.tech_before[p]:
+                if e.id not in now and e.id not in absorbed:
+                    out.append(LintError(p, "tech",
+                        f"{p}: technology '{e.id}' was removed without being absorbed by another entry"))
+    return out
+
+
+def _rule_canon_caps(ctx: _Ctx) -> list[LintError]:
+    out = []
+    changed = [p for p in ctx.paths("canon") if p in ctx.canon_after]
+    for p in changed:
+        out += [LintError(p, "canon_caps", f"{p}: {m}")
+                for m in check_caps(ctx.canon_after[p], p == "canon/general.md", ctx.limits)]
+    if changed:
+        for dup in duplicate_ids(ctx.canon_after):
+            involved = [p for p in changed if any(l.id == dup for l in ctx.canon_after[p].all_lines())]
+            for p in involved or changed:
+                out.append(LintError(p, "canon_caps", f"{p}: canon line id '{dup}' is used more than once across canon files"))
+    return out
+
+
+def _rule_mode_limit(ctx: _Ctx) -> list[LintError]:
+    cap = {"revision": ctx.limits.revision_files, "explore": ctx.limits.explore_files}.get(ctx.mode)
+    if cap is None or len(ctx.changed) <= cap:
+        return []
+    return [LintError(p, "mode_limit",
+                      f"{p}: {len(ctx.changed)} files changed, mode '{ctx.mode}' allows at most {cap}")
+            for p in ctx.changed]
+
+
+def _rule_explore(ctx: _Ctx) -> list[LintError]:
+    if ctx.mode != "explore":
+        return []
+    out = []
+    for p in ctx.paths("entity"):
+        if p in ctx.created:
+            out.append(LintError(p, "explore", f"{p}: explore mode may not create entities"))
+            continue
+        a, b = ctx.entities.get(p), ctx.before_entities.get(p)
+        if a is None or b is None:
+            continue
+        for f in ("status", "links", "ongoing", "as_of"):
+            if getattr(a, f) != getattr(b, f):
+                out.append(LintError(p, "explore", f"{p}: explore mode may not change '{f}'"))
+    for p in ctx.paths("technology"):
+        out.append(LintError(p, "explore", f"{p}: explore mode may not change technology files"))
+    return out
+
+
+_RULES = (_rule_path, _rule_deleted, _rule_parse, _rule_entity, _rule_duplicate, _rule_link,
+          _rule_as_of, _rule_date, _rule_tech, _rule_canon_caps, _rule_mode_limit, _rule_explore)
+
+
+def lint_call(role: str, mode: str, before: Path, after: Path, changed: list[str], index: Index,
+              limits: Limits, *, period: Period | None, dossier_own: list[str]) -> list[LintError]:
+    ctx = _build(_Ctx(role, mode, Path(before), Path(after), list(changed), index, limits,
+                      period, list(dossier_own)))
+    errors: list[LintError] = []
+    for rule in _RULES:
+        errors += rule(ctx)
+    return errors
+
+
+def passing_files(changed: list[str], errors: list[LintError]) -> list[str]:
+    bad = {e.path for e in errors}
+    return [p for p in changed if p not in bad]
