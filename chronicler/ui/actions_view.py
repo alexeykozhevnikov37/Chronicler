@@ -13,6 +13,7 @@ ERROR_STYLE = "color: red;"
 UNDO_QUESTION = "This action will erase the previous step progress. Are you sure?"
 DECIDE_TEXT = "Let the Chronicler decide"
 PROCEED_TEXT = "Proceed"
+USER_FOCUS = (Qt.MouseFocusReason, Qt.TabFocusReason, Qt.BacktabFocusReason)
 MENU, SPAN, INTERVENE, EXPLORE = range(4)
 
 
@@ -39,8 +40,10 @@ class _Revealer(QObject):
 
     def eventFilter(self, obj, event) -> bool:
         kind = event.type()
-        if kind in (QEvent.MouseButtonPress, QEvent.FocusIn):
+        if kind == QEvent.MouseButtonPress:
             self.on_focus()
+        elif kind == QEvent.FocusIn and event.reason() in USER_FOCUS:
+            self.on_focus()   # not the focus a page change hands over
         elif kind == QEvent.KeyPress and obj.text() == "0" and event.text().isdigit():
             obj.clear()   # a typed digit replaces a lone "0"
         return False
@@ -320,7 +323,7 @@ class NextActions(QWidget):
 
     def run_intervene(self, text: str, span: Span | None) -> None:
         ask = self.world_view.runner.ask
-        self._reset(clear_intervene=False)
+        self._reset(clear_intervene=False)   # a Rejected result needs the text; success clears it
         self.world_view.run_action("intervene", lambda: self.session.intervene(text, span, ask), span)
 
     def _explore(self) -> None:
@@ -341,6 +344,10 @@ class NextActions(QWidget):
         if clear_intervene:
             self.intervene_edit.clear()
         self.show_menu()
+
+    def finished(self, result) -> None:
+        if not isinstance(result, Rejected):
+            self.intervene_edit.clear()
 
     def rejected(self, result: Rejected) -> None:
         """The intervention was not accepted: back to the description, with the reason."""

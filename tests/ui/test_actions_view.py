@@ -103,3 +103,49 @@ def test_choice_block_asked_routed(qtbot, world_view, window, fake_session):
     world_view.block_widget.option_buttons[1].click()
     world_view.block_widget.proceed_button.click()
     qtbot.waitUntil(lambda: got == [Choice(2, "A.")])
+
+
+def test_span_default_kept_when_page_opens_in_active_window(qtbot, window, actions):
+    window.activateWindow()
+    qtbot.waitActive(window)
+    actions.observe_radio.click()
+    assert actions.span_input.span() is None and actions.proceed_button.text() == "Let the Chronicler decide"
+    actions.show_menu()
+    actions.intervene_radio.click()
+    actions.intervene_edit.setPlainText("x")
+    actions.intervene_proceed.click()
+    assert actions.span_input.span() is None and actions.proceed_button.text() == "Let the Chronicler decide"
+
+
+def test_pending_question_stays_visible_after_rerender(qtbot, world_view, window, fake_session):
+    fake_session.messages.items[-1].state = "running"
+    window.runner.start(lambda: window.runner.ask("Which?"))
+    qtbot.waitUntil(lambda: world_view.question_widget is not None)
+    world_view.refresh()
+    world_view.refresh()
+    assert world_view.question_widget.isVisible()
+    world_view.question_widget.answer_edit.setPlainText("a")
+    world_view.question_widget.send_button.click()
+
+
+def test_paused_block_answers_inquiry(qtbot, world_view, fake_session):
+    from chronicler.messages import Part
+    m = fake_session.messages.items[-1]
+    m.state = "paused"
+    m.parts.append(Part("block", None, block=ChoiceBlock("inquiry", "Who?", ["A.", "B.", "C."]).to_dict()))
+    fake_session.status_value = Status("V Year 1", [], True, True, False)
+    world_view.refresh()
+    w = world_view.block_widget
+    w.option_buttons[1].click()
+    w.proceed_button.click()
+    qtbot.waitUntil(lambda: ("answer_inquiry", Choice(2, "A.")) in fake_session.calls)
+
+
+def test_intervene_text_cleared_after_success(qtbot, world_view, actions, fake_session):
+    actions.intervene_radio.click()
+    actions.intervene_edit.setPlainText("The king dies.")
+    actions.intervene_proceed.click()
+    actions.proceed_button.click()
+    qtbot.waitUntil(lambda: any(c[0] == "intervene" for c in fake_session.calls)
+                    and not world_view.runner.busy and actions.isVisible())
+    assert actions.intervene_edit.toPlainText() == ""

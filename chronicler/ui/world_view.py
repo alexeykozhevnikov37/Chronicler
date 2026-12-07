@@ -115,6 +115,7 @@ class MessageView(QWidget):
                 self._add(widget)
         if is_last and self.pending is not None:
             self._add(self.pending)
+            self.pending.show()   # it was hidden when the last render removed it
 
     def open_block(self) -> ChoiceBlockWidget | None:
         return next((w for w in self.widgets if isinstance(w, ChoiceBlockWidget) and not w.is_read_only()), None)
@@ -336,6 +337,7 @@ class WorldView(QWidget):
         if isinstance(result, UndoNotice):
             self.notice_label.setText(result.text)
         self.refresh()
+        self.actions.finished(result)
         if isinstance(result, Rejected):
             self.actions.rejected(result)
 
