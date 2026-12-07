@@ -51,6 +51,7 @@ class Limits:
     ongoing_shown: int = 7
     load_rows: int = 5
     map_preview_px: int = 240
+    hourglass_ms: int = 500
 
 
 DEFAULT_MODELS: dict[str, str] = {

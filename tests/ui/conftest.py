@@ -45,3 +45,17 @@ def window(qtbot, settings, fake_flow, opened):
     qtbot.addWidget(w)
     w.show()
     return w
+
+
+@pytest.fixture
+def fake_session(window):
+    from tests.ui.fake_session import FakeSession
+    s = FakeSession()
+    s.progress = window.runner.emit_progress
+    return s
+
+
+@pytest.fixture
+def world_view(window, fake_session):
+    window.open_world(fake_session)
+    return window.world_view

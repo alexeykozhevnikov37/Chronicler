@@ -1,6 +1,16 @@
 """A stand-in for WorldSession with canned messages; records every call."""
+import threading
+
 from chronicler.messages import Message, Part
 from chronicler.session import Status, UndoNotice
+
+
+class FakeLog:
+    def __init__(self, items: list[Message]):
+        self.items = items
+
+    def last(self) -> Message | None:
+        return self.items[-1] if self.items else None
 
 
 class FakeSession:
@@ -9,20 +19,24 @@ class FakeSession:
         self.calls: list[tuple] = []
         self.closed = False
         self.span_error: str | None = None
-        self.messages = [self._message(1, "genesis", name, "The world begins.")]
-        self._status = Status(f"{name} Year 100", ["Karth: raids"], False, False, False)
+        self.progress = lambda event: None   # the tests wire it to the runner
+        self.block: threading.Event | None = None   # when set, observe waits on it
+        self.messages = FakeLog([self._message(1, "genesis", name, "The world begins."),
+                                 self._message(2, "observe", "Observe: 3 years", "Three years pass."),
+                                 self._message(3, "explore", "Who rules Karth?", "A king.")])
+        self.status_value = Status(f"{name} Year 100", ["Karth: raids"], False, False, False)
 
     @staticmethod
     def _message(id: int, kind: str, text: str, reply: str) -> Message:
         return Message(id=id, kind=kind, text=text, state="done", parts=[Part("narrative", id, reply)])
 
     def _add(self, kind: str, text: str) -> Message:
-        m = self._message(len(self.messages) + 1, kind, text, f"Reply to {text}")
-        self.messages.append(m)
+        m = self._message(len(self.messages.items) + 1, kind, text, f"Reply to {text}")
+        self.messages.items.append(m)
         return m
 
     def status(self) -> Status:
-        return self._status
+        return self.status_value
 
     def check_span(self, span):
         self.calls.append(("check_span", span))
@@ -30,7 +44,13 @@ class FakeSession:
 
     def observe(self, span):
         self.calls.append(("observe", span))
-        return self._add("observe", "Observe")
+        m = self._add("observe", "Observe")
+        m.state = "running"
+        self.progress({"kind": "message", "id": m.id})
+        if self.block is not None:
+            self.block.wait(10)
+        m.state = "done"
+        return m
 
     def intervene(self, text, span, ask):
         self.calls.append(("intervene", text, span))
