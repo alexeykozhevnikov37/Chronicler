@@ -78,8 +78,7 @@ def test_context_has_no_pause(app):
 def test_prompts_exist():
     for k in KINDS:
         text = prompt_path(PROMPTS_DIR, k).read_text(encoding="utf-8")
-        assert text.endswith("\n") and (text.startswith("# Chronicler") or text == (
-            f"Placeholder for the Chronicler {k} call. Phase 5 writes this prompt.\n"))
+        assert text.endswith("\n") and text.startswith("# Chronicler") and "Placeholder" not in text
 
 
 def test_roll_tool_validates_and_stays_in_range():

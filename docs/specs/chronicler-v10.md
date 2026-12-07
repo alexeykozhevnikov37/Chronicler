@@ -40,7 +40,7 @@ The Chronicler is the application together with the model calls it makes in the 
 
 - **The app** owns the loop, the order of agents, every git operation, limits, lint, index, inbox, schedule, dossiers, briefs, packets, counters and recovery.
 - **The Chronicler model**, on a stronger model than the domain agents, is called for the judgments listed in §15: intake of an intervention, the span when the user leaves it to the Chronicler, the wording and answers of an Inquiry or a confirmation, digests, narrative, Explore and Genesis.
-- Skills, as code paths: step (Observe), intervention (Intervene), explore, note, rewind (Undo), genesis.
+- Actions, as code paths: step (Observe), intervention (Intervene), explore, note, rewind (Undo), genesis.
 - Only writer of `master`, tags, `world_notes.md`, `state.yaml`, `inbox.yaml`, `index.yaml`, `_archive/`, `chronicle/`, `ticks/` and `genesis/`.
 - Never writes an entity, canon or technology file, except to create them at Genesis (§10.8).
 
@@ -485,7 +485,7 @@ Limits enforced by the tools:
 |---|---|---|
 | `tick` | Normal simulation of a period | — |
 | `tick` with `revision` | Fixing lint errors, applying an audit correction, a follow-up for urgent requests, applying an Inquiry answer. The period is already simulated. | At most 3 files |
-| `explore` | Adding description of the present state so a question can be answered | At most 5 files. No events, status changes or technology changes. |
+| `explore` | Adding description of the present state so a question can be answered | At most 5 files. No events, status changes or technology changes, no new entity files, and no change to `links`, `ongoing` or `as_of`. |
 | `audit` | Continuity, at the end of every pass | — |
 | `preflight` | Continuity, before a decree or Inquiry answer reaches the agents | No write tool |
 
@@ -573,7 +573,7 @@ Not conflicts: changing the present state of something, defining what an open bo
 
 1. The app commits its own pending changes to `master` and notes the commit.
 2. In the agent folder it creates the call branch at that commit, with a clean tree.
-3. It builds the brief and the conversation: the role's system prompt, the brief, then the inserted `read_necessary_files` call and its result.
+3. It builds the brief and the conversation: the role's system prompt (an explore or preflight call has a prompt of its own instead), the brief, then the inserted `read_necessary_files` call and its result.
 4. Tool loop. The agent reads and writes through its tools until it returns its report.
 5. The app commits everything in the agent folder to the call branch as one commit.
 6. The app checks that `master` has not moved, then lints the difference between `master` and the branch.
@@ -906,13 +906,12 @@ The user's replies to the system's own questions are choices in a choice block (
 8. **The inserted first tool call.** If a chosen model rejects an inserted `read_necessary_files` turn, the same content goes into the first message and is logged identically (§8.4).
 9. **The Genesis audit.** One Continuity audit of the starting files is kept (§10.8); the alternative is the lint alone.
 10. **One tick per step.** A step is never split into ticks, so a century passes in one pass of the agents (§10.3). The alternative is v9's split into ticks of at most 20 years, 5 during war.
-11. **Existing prompts.** The eight system prompts and the two skills in the repository predate v9 and must be revised: no git instructions, tools instead of clones, full dates, no `needs`, v10's caps, the `unclear` preflight status, and the Chronicler model prompts of §15.
 12. **World notes and sub-agents.** The notes are put into every sub-agent brief so that naming wishes reach the agents that create things (§7.9). The alternative is that only the Chronicler model reads them and passes wishes on case by case.
 13. **World notes are not audited.** Ignoring a note is not a violation (§7.9). The alternative is to have Continuity enforce them.
 14. **Message log outside git.** The Chronicle panel's messages live in `.git/chronicler/messages.jsonl`, not in the repository, so Explore answers and generated options leave no trace in the ledger. Copying a world repository elsewhere loses the panel's history except what the chronicle entries hold (§17.4).
 15. **"Ongoing events".** When more than 7 conditions are ongoing, the Chronicler model picks the most important in its end-of-tick call (§7.5 `ongoing_shown`). With 7 or fewer, the app lists them all without asking.
 
-Settled since v9: the Inquiry answers (§10.9), the confirmation of a conflicting decree (§10.5), one repository per world with an optional remote (§6), the removal of zero-time decrees (§10.5).
+Settled since v9: the Inquiry answers (§10.9), the confirmation of a conflicting decree (§10.5), one repository per world with an optional remote (§6), the removal of zero-time decrees (§10.5), the existing prompts (Plan 5: the eight system prompts are revised to v10 with no git instructions, tools instead of clones, full dates, no `needs`, v10's caps and the `unclear` preflight status; the skills are gone, and an explore call and a preflight call have system prompts of their own; the Chronicler prompts of §15 are written).
 
 ---
 

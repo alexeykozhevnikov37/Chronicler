@@ -6,6 +6,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 
+from chronicler.chron import KINDS
 from chronicler.config import Limits
 from chronicler.report import REPORT_SCHEMA
 from chronicler.roles import DOMAIN_ROLES
@@ -153,6 +154,10 @@ def test_continuity_prompt_covers_genesis_audit():
     text = read(CONTINUITY)
     assert "genesis" in text.lower()
     assert "`genesis: true`" in text
+    assert "their absence is never a violation" in text
+    assert "Events, a period, mandatory items and requests do not exist yet" in text
+    assert "the Chronicler makes the one correction" in text
+    assert "the owner of the file is the agent who would correct it" not in text
 
 
 def test_continuity_caps_match_limits():
@@ -168,3 +173,74 @@ def test_continuity_caps_match_limits():
                       (r"(\d+) characters", lim.canon_line_chars), (r"about (\d+) entries", lim.tech_entries)):
         for n in re.findall(pat, text):
             assert int(n) == want, (pat, n)
+
+
+# --- Chronicler prompts and the whole set -------------------------------------
+
+CHRONICLER_FILES = sorted(p.name for p in PROMPTS.glob("Chronicler-*-prompt.md"))
+ALL_FILES = sorted(p.name for p in PROMPTS.glob("*.md"))
+
+# Every "above" / "below" in the shipped prompts points into the prompt's own text. A new use
+# fails the test until a human reads it and lists it here.
+SELF_REFERENCES = {
+    "Chronicler-end_of_tick-prompt.md": ["as described above"],
+    "Chronicler-genesis_entities-prompt.md": ["one of the seven below"],
+    "Chronicler-genesis_fix-prompt.md": ["a number above the highest", "the format below"],
+    "Chronicler-genesis_world-prompt.md": ["exactly as written below"],
+    "Chronicler-recall-prompt.md": ['"Questions about a pass" below', "(see above)", "The examples below"],
+    "Chronicler-span-prompt.md": ["on the scale below", "(see above)"],
+    "Continuity-preflight-prompt.md": ["cases below", "four sources above", "Every key below"],
+    "Continuity-system-prompt.md": ["the Genesis audit, below", "listed above", "Genesis audit above",
+                                    "nowhere above", "Every key below"],
+}
+for _n in ALL_FILES:
+    if _n.endswith(("-system-prompt.md", "-explore-prompt.md")):
+        SELF_REFERENCES.setdefault(_n, []).append("Every key below")
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_every_chronicler_kind_has_a_written_prompt(kind):
+    text = read(f"Chronicler-{kind}-prompt.md")
+    assert text.startswith("# Chronicler")
+    assert len(text) > 2000
+    assert "Placeholder" not in text
+
+
+def test_no_prompt_without_a_kind():
+    names = {f"Chronicler-{k}-prompt.md" for k in KINDS}
+    assert set(CHRONICLER_FILES) <= names
+
+
+def test_chronicle_prompt_forbids_suggesting_the_next_action():
+    assert "Never suggest what the user should do next" in read("Chronicler-chronicle-prompt.md")
+
+
+@pytest.mark.parametrize("name", CHRONICLER_FILES)
+def test_chronicler_prompts_carry_no_stub_text(name):
+    assert "{world_stub}" not in read(name)
+
+
+@pytest.mark.parametrize("name", ALL_FILES)
+def test_prompts_never_mention_each_other(name):
+    text = read(name)
+    for other in ALL_FILES:
+        assert other not in text and other[:-3] not in text
+    for stem in ("-system-prompt", "-explore-prompt", "-preflight-prompt"):
+        assert stem not in text
+    assert not re.search(r"Chronicler-(%s)" % "|".join(KINDS), text)
+    assert not re.search(r"skills?", text, re.I)
+    rest = text
+    for phrase in SELF_REFERENCES.get(name, []):
+        rest = rest.replace(phrase, "")
+    assert not re.search(r"(above|below)", rest, re.I), "a new above/below: read it, then list it"
+
+
+@pytest.mark.parametrize("role", DOMAIN_PARAMS)
+def test_role_prompts_describe_only_their_own_calls(role):
+    assert not re.search(r"explore|preflight", read(DOMAIN_FILES[role]), re.I)
+
+
+def test_continuity_prompt_names_no_other_call_kind():
+    text = read(CONTINUITY)
+    for phrase in ("preflight call", "in a preflight", "before a decree"):
+        assert phrase not in text
