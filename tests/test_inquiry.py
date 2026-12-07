@@ -5,7 +5,7 @@ import pytest
 from chronicler.calendar import Span
 from chronicler.decree import Answer
 from chronicler.record import read_recent
-from chronicler.runner import Stopped
+from chronicler.runner import CallFailed, Stopped
 from chronicler.state import load_state
 from chronicler.step import Refused, StepError, answer_inquiry, run_step
 from tests.fakes import (QUESTION, FakeClient, brief_of, continuity_with, first_brief, is_first_turn,
@@ -32,6 +32,9 @@ def late_once(event, boundary, revivals=()):
                 inquiries=[{"event": event, "boundary": boundary}], revivals=list(revivals))))]
         return base(files, kwargs)
     return script
+
+
+VETO = "The highlands stay without a lord this year."
 
 
 def test_inquiry_pauses_step(app):
@@ -79,7 +82,7 @@ def test_veto_runs_no_call(app):
     app.client = FakeClient(scripted_agent({**quiet_all(), "economy": raise_once("economy")}))
     run_step(app, Span(years=10))
     n = len(app.client.calls)
-    answer_inquiry(app, Answer("veto", "The highlands stay without a lord this year."))
+    answer_inquiry(app, Answer("veto", VETO))
     assert role_of(next(c for c in app.client.calls[n:] if is_first_turn(c))) == "culture"
     audit = [brief_of(c) for c in app.client.calls if role_of(c) == "continuity"][-1]
     assert any("I-1" in call["mandatory"] for call in audit["calls"])
@@ -122,7 +125,7 @@ def test_needs_confirmation_answer_stays_paused(app):
 def test_answer_without_pause(app):
     app.client = FakeClient(scripted_agent(quiet_all()))
     with pytest.raises(StepError, match="no step is paused"):
-        answer_inquiry(app, Answer("veto", "The highlands stay without a lord this year."))
+        answer_inquiry(app, Answer("veto", VETO))
 
 
 def test_inquiry_cap_defers(app):
@@ -137,7 +140,7 @@ def test_second_inquiry_is_asked_in_resumed_step(app):
     app.client = FakeClient(scripted_agent({**quiet_all(), "economy": raise_once("economy"),
                                             "culture": raise_once("culture")}))
     run_step(app, Span(years=10))
-    r = answer_inquiry(app, Answer("veto", "The highlands stay without a lord this year."))
+    r = answer_inquiry(app, Answer("veto", VETO))
     assert r.paused["inquiry"]["id"] == "I-2" and r.paused["inquiry"]["agent"] == "culture"
     assert r.paused["step"]["inquiries"] == 2 and len(r.paused["step"]["prompts"]) == 2
     assert app.repo.live_prompts()[-1] == r.prompt
@@ -204,10 +207,10 @@ def test_failed_resume_stays_paused_and_rewind_returns_to_pause(app):
     tag_head = app.repo.head()
     app.client = FakeClient(scripted_agent({**quiet_all(), "culture": lambda f, kw: [response(stop="refusal")]}))
     with pytest.raises(StepError):
-        answer_inquiry(app, Answer("veto", "The highlands stay without a lord this year."))
+        answer_inquiry(app, Answer("veto", VETO))
     assert app.repo.head() == tag_head and load_state(app.main_world).paused is not None
     app.client = FakeClient(scripted_agent(quiet_all()))
-    answer_inquiry(app, Answer("veto", "The highlands stay without a lord this year."))
+    answer_inquiry(app, Answer("veto", VETO))
     app.repo.rewind()
     assert load_state(app.main_world).paused is not None
 
@@ -218,8 +221,9 @@ def test_unclear_answer_stays_paused(app):
     live = app.repo.live_prompts()
     app.client = FakeClient(scripted_agent({**quiet_all(), "continuity": continuity_with(
         preflight={"status": "unclear", "conflicts": []})}))
+    head = app.repo.head()
     r = answer_inquiry(app, Answer("define", "Maybe clans, maybe kings?"))
-    assert r == Refused("unclear", "") and load_state(app.main_world).paused is not None
+    assert r == Refused("unclear", "") and app.repo.head() == head and load_state(app.main_world).paused is not None
     assert app.repo.live_prompts() == live
 
 
@@ -228,8 +232,8 @@ def test_veto_uses_chosen_text_and_fate_phase(app):
     run_step(app, Span(years=10))
     events = []
     app.progress = events.append
-    answer_inquiry(app, Answer("veto", "The highlands stay without a lord this year."))
-    assert first_brief(app.client, "culture")["mandatory"][-1]["text"] ==         "The highlands stay without a lord this year."
+    answer_inquiry(app, Answer("veto", VETO))
+    assert first_brief(app.client, "culture")["mandatory"][-1]["text"] ==         VETO
     assert events[0] == {"kind": "phase", "phase": "fate"} and {"kind": "phase", "phase": "normal"} in events
 
 
@@ -243,7 +247,7 @@ def test_stopped_during_answer_stays_paused(app):
         return quiet_with()(files, kwargs)
     app.client = FakeClient(scripted_agent({**quiet_all(), "culture": culture}))
     with pytest.raises(Stopped):
-        answer_inquiry(app, Answer("veto", "The highlands stay without a lord this year."))
+        answer_inquiry(app, Answer("veto", VETO))
     assert app.repo.head() == head and app.repo.live_prompts() == live
     assert load_state(app.main_world).paused is not None
 
@@ -254,3 +258,20 @@ def test_answer_needs_a_kind_and_text(app):
     for bad in (Answer("veto", " "), Answer("delegate", "x")):
         with pytest.raises(StepError):
             answer_inquiry(app, bad)
+
+
+@pytest.mark.parametrize("exc", [CallFailed("refusal"), Stopped()])
+def test_end_of_step_failure_keeps_the_step_paused(app, exc):
+    app.client = FakeClient(scripted_agent({**quiet_all(), "economy": raise_once("economy")}))
+    run_step(app, Span(years=10))
+    head, live = app.repo.head(), app.repo.live_prompts()
+    paused = load_state(app.main_world).paused
+
+    def hook(step):
+        raise exc
+    app.end_of_step = hook
+    app.client = FakeClient(scripted_agent(quiet_all()))
+    with pytest.raises(StepError, match="Chronicler failed") if isinstance(exc, CallFailed) else pytest.raises(Stopped):
+        answer_inquiry(app, Answer("veto", VETO))
+    assert app.repo.head() == head and app.repo.live_prompts() == live
+    assert load_state(app.main_world).paused == paused

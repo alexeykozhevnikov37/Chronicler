@@ -159,8 +159,7 @@ def _now() -> str:
 
 
 def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[str],
-                   dossier_foreign: list[str], mode: str = "tick", *, ordinary: bool = False,
-                   file_report: bool = True) -> CallRecord:
+                   dossier_foreign: list[str], mode: str = "tick", *, ordinary: bool = False) -> CallRecord:
     cfg, repo, limits = ctx.cfg, ctx.repo, ctx.cfg.limits
     main_w, agent_w = cfg.repo / cfg.world_rel, cfg.agent / cfg.world_rel
     end = str(ctx.period.end)
@@ -202,20 +201,18 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
                                               session, e.reason))
         raise
 
-    if file_report:
-        for it in report.inbox_done:
-            ctx.inbox.answer(it["id"], it["result"], it.get("note") or "")
-        for it in report.inbox_out:
-            ctx.inbox.add(ctx.tick, role, it["to"], "effect", it["about"], it["when"],
-                          it.get("source") or name, False if ordinary else it["urgent"], it["text"])
-        ctx.state.add_schedule(report.schedule, by=role)
-        save_inbox(main_w, ctx.inbox)
-        save_state(main_w, ctx.state)
+    for it in report.inbox_done:
+        ctx.inbox.answer(it["id"], it["result"], it.get("note") or "")
+    for it in report.inbox_out:
+        ctx.inbox.add(ctx.tick, role, it["to"], "effect", it["about"], it["when"],
+                      it.get("source") or name, False if ordinary else it["urgent"], it["text"])
+    ctx.state.add_schedule(report.schedule, by=role)
+    save_inbox(main_w, ctx.inbox)
+    save_state(main_w, ctx.state)
     ctx.index = build_index(main_w)
     write_index(main_w, ctx.index)
-    if file_report:
-        if role not in ctx.ran:
-            ctx.ran.append(role)
+    if role not in ctx.ran:
+        ctx.ran.append(role)
 
     rec = CallRecord(name=name, role=role, mode=mode, brief=brief, minimal=minimal,
                      reads=list(box.read_log), written=list(box.written), report=asdict(report),

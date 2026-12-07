@@ -55,6 +55,9 @@ def _abandon_on_failure(app: App, before: str) -> Iterator[None]:
         app.repo.reset_main(before)
         raise StepError(f"{DISPLAY.get(e.role, 'Continuity')} failed ({e.reason}); "
                         f"the step was not simulated.") from e
+    except CallFailed as e:   # a Chronicler call of a hook
+        app.repo.reset_main(before)
+        raise StepError(f"Chronicler failed ({e.reason}); the step was not simulated.") from e
     except Stopped:
         app.repo.reset_main(before)
         raise
@@ -89,23 +92,26 @@ def _write_note(app: App, note: NoteChange | None, prompt: int, date: str) -> No
     app.repo.commit_main(f"[{app.cfg.world}] P{prompt} {date} | note")
 
 
-def _finish(app: App, step: StepState, prompt: int) -> None:
-    """The end of a step that did not pause: last span, the hook, the commit, the tag and the push."""
+def _finish(app: App, step: StepState, prompt: int, before: str) -> None:
+    """The end of a step that did not pause: last span, the hook, the commit, the tag and the push.
+    A failure of the hook abandons the prompt; the tag and the push come after it."""
     world = app.main_world
-    state = load_state(world)
-    state.last_span = dict(step.span)
-    save_state(world, state)
-    if app.end_of_step is not None:
-        app.end_of_step(step)
-    app.repo.commit_main(f"[{app.cfg.world}] P{prompt} {state.date} | end of step")
+    with _abandon_on_failure(app, before):
+        state = load_state(world)
+        state.last_span = dict(step.span)
+        save_state(world, state)
+        if app.end_of_step is not None:
+            app.end_of_step(step)
+        app.repo.commit_main(f"[{app.cfg.world}] P{prompt} {state.date} | end of step")
     app.repo.tag_prompt(prompt)
     app.repo.push_prompt(prompt)
 
 
-def _result(app: App, prompt: int, step: StepState, record: PassRecord | Paused) -> StepResult:
+def _result(app: App, prompt: int, step: StepState, record: PassRecord | Paused,
+            before: str) -> StepResult:
     if isinstance(record, Paused):
         return StepResult(prompt, None, load_state(app.main_world).date, paused=record.info)
-    _finish(app, step, prompt)
+    _finish(app, step, prompt, before)
     return StepResult(prompt, record, load_state(app.main_world).date)
 
 
@@ -129,7 +135,7 @@ def run_step(app: App, span: Span, *, note: NoteChange | None = None) -> StepRes
         with _abandon_on_failure(app, before):
             _write_note(app, note, prompt, state.date)
             record = _run_tick(app, cal, step, [])
-        return _result(app, prompt, step, record)
+        return _result(app, prompt, step, record, before)
 
 
 @dataclass
@@ -169,7 +175,7 @@ def run_intervention(app: App, span: Span, decree: Decree, replaces: list[str], 
             save_state(world, state)
             repo.commit_main(f"[{cfg.world}] P{prompt} {state.date} | decree {id}")
             record = _run_tick(app, cal, step, [item])
-        return _result(app, prompt, step, record)
+        return _result(app, prompt, step, record, before)
 
 
 def _boundary_about(world, boundary: str) -> list[str]:
@@ -264,4 +270,4 @@ def answer_inquiry(app: App, answer: Answer) -> StepResult | Refused:
             if answer.kind == "define":
                 app.progress({"kind": "phase", "phase": "normal"})
             record = continue_tick(app, cal, ts, step)
-        return _result(app, prompt, step, record)
+        return _result(app, prompt, step, record, before)

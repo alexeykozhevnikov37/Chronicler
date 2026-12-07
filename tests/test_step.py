@@ -2,7 +2,7 @@ import pytest
 
 from chronicler.calendar import Span, WorldDate
 from chronicler.notes import NoteChange
-from chronicler.runner import Stopped
+from chronicler.runner import CallFailed, Stopped
 from chronicler.state import load_state
 from chronicler.step import StepError, answer_inquiry, run_step
 from chronicler.decree import Answer
@@ -94,3 +94,38 @@ def test_paused_step_keeps_span_ticks_events(app):
     answer_inquiry(app, Answer("veto", "The highlands stay without a lord this year."))
     assert [(s.tick, s.span["years"], s.prompts) for s in ended] == [(1, 10, [2, 3])]
     assert load_state(app.main_world).last_span["years"] == 10
+
+
+@pytest.mark.parametrize("exc", [CallFailed("refusal"), Stopped()])
+def test_end_of_step_failure_abandons_prompt(app, exc):
+    head, live = app.repo.head(), app.repo.live_prompts()
+
+    def hook(step):
+        raise exc
+    app.end_of_step = hook
+    app.client = FakeClient(scripted_agent(quiet_all()))
+    with pytest.raises(StepError, match="Chronicler failed") if isinstance(exc, CallFailed) else pytest.raises(Stopped):
+        run_step(app, Span(years=10))
+    assert app.repo.head() == head and app.repo.live_prompts() == live
+    assert load_state(app.main_world).last_span is None and not app.repo._m("status", "--porcelain").strip()
+
+
+def test_end_of_step_failure_abandons_intervention(app):
+    from chronicler.decree import Decree
+    from chronicler.step import run_intervention
+    head, live = app.repo.head(), app.repo.live_prompts()
+    app.end_of_step = lambda step: (_ for _ in ()).throw(CallFailed("refusal"))
+    app.client = FakeClient(scripted_agent(quiet_all()))
+    with pytest.raises(StepError, match="Chronicler failed"):
+        run_intervention(app, Span(years=1), Decree("Velm swears.", "instant", None, ["velm"]), [])
+    assert app.repo.head() == head and app.repo.live_prompts() == live
+
+
+def test_end_of_tick_is_not_called_for_a_zero_pass(app):
+    from chronicler.calendar import Calendar
+    from chronicler.tick import _world_yaml, run_zero_pass
+    called = []
+    app.end_of_tick = lambda ts, ctx: called.append(ts.tick)
+    app.client = FakeClient(scripted_agent(quiet_all()))
+    run_zero_pass(app, Calendar.from_world(_world_yaml(app.main_world)), 2, "explore", [], ["factions"])
+    assert called == []

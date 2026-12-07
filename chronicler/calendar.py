@@ -1,4 +1,4 @@
-"""World calendar: dates (Y-MM-DD), spans, date arithmetic and tick splitting."""
+"""World calendar: dates (Y-MM-DD), spans, date arithmetic."""
 from __future__ import annotations
 
 import re
