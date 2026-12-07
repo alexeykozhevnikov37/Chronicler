@@ -1,0 +1,148 @@
+"""The desktop application: main window, start menu, Load world (v10 §17.1, §17.2)."""
+import os
+import sys
+
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import (QApplication, QLabel, QListWidget, QListWidgetItem, QMainWindow,
+                               QMessageBox, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
+
+from chronicler.config import Settings, load_settings
+from chronicler.genesis import GenesisFlow
+from chronicler.runner import make_client
+from chronicler.session import SessionError, WorldSession
+from chronicler.ui.genesis_view import GenesisView
+from chronicler.ui.runner import Runner
+from chronicler.ui.world_view import WorldView
+from chronicler.worlds import clean_unfinished, list_worlds
+
+NO_KEY = "Set ANTHROPIC_API_KEY to start."
+CLOSE_QUESTION = "The Chronicler is still working. Closing abandons the current action. Close anyway?"
+
+
+def apply_font(app: QApplication) -> None:
+    app.setFont(QFont("Verdana"))
+    app.setStyleSheet("* { font-family: Verdana, sans-serif; }")
+
+
+class StartMenu(QWidget):
+    def __init__(self, window: "MainWindow"):
+        super().__init__()
+        self.new_button = QPushButton("New world")
+        self.load_button = QPushButton("Load world")
+        self.exit_button = QPushButton("Exit")
+        self.notice = QLabel("")
+        layout = QVBoxLayout(self)
+        for w in (self.notice, self.new_button, self.load_button, self.exit_button):
+            layout.addWidget(w)
+        layout.addStretch()
+        has_key = bool(os.environ.get("ANTHROPIC_API_KEY"))
+        self.notice.setText("" if has_key else NO_KEY)
+        self.new_button.setEnabled(has_key)
+        self.load_button.setEnabled(has_key)
+        self.new_button.clicked.connect(window.show_genesis)
+        self.load_button.clicked.connect(window.show_load)
+        self.exit_button.clicked.connect(window.close)
+
+
+class LoadWorld(QWidget):
+    def __init__(self, window: "MainWindow"):
+        super().__init__()
+        self.main_window = window
+        self.list = QListWidget()
+        self.error = QLabel("")
+        self.error.setWordWrap(True)
+        self.back_button = QPushButton("Back")
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.list)
+        layout.addWidget(self.error)
+        layout.addWidget(self.back_button)
+        layout.addStretch()
+        self.ids: list[str] = []
+        self.list.itemActivated.connect(self._open)
+        self.back_button.clicked.connect(window.show_start)
+
+    def refresh(self) -> None:
+        self.error.setText("")
+        self.list.clear()
+        settings = self.main_window.settings
+        entries = list_worlds(settings)
+        self.ids = [e.id for e in entries]
+        for e in entries:
+            self.list.addItem(QListWidgetItem(f"{e.name} — {e.date} (changed {e.changed})"))
+        if entries:
+            rows = settings.limits.load_rows
+            self.list.setMaximumHeight(self.list.sizeHintForRow(0) * rows + 2 * self.list.frameWidth() + 1)
+
+    def _open(self, item: QListWidgetItem) -> None:
+        self.error.setText("")
+        wid = self.ids[self.list.row(item)]
+        w = self.main_window
+        try:
+            session = w.session_factory(w.settings, wid, w.client_factory(), w.runner.emit_progress)
+        except SessionError as e:
+            self.error.setText(str(e))
+            return
+        w.open_world(session)
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, settings: Settings, client_factory, session_factory=WorldSession.open,
+                 genesis_factory=GenesisFlow):
+        super().__init__()
+        self.settings = settings
+        self.client_factory = client_factory
+        self.session_factory = session_factory
+        self.genesis_factory = genesis_factory
+        self.runner = Runner()
+        self.session = None
+        apply_font(QApplication.instance())
+        self.setWindowTitle("Chronicler")
+        self.stack = QStackedWidget()
+        self.setCentralWidget(self.stack)
+        self.start = StartMenu(self)
+        self.load = LoadWorld(self)
+        self.genesis_view = GenesisView(self)
+        self.world_view: QWidget = QWidget()
+        for w in (self.start, self.load, self.genesis_view, self.world_view):
+            self.stack.addWidget(w)
+
+    def show_start(self) -> None:
+        self.stack.setCurrentWidget(self.start)
+
+    def show_load(self) -> None:
+        self.load.refresh()
+        self.stack.setCurrentWidget(self.load)
+
+    def show_genesis(self) -> None:
+        self.stack.setCurrentWidget(self.genesis_view)
+
+    def open_world(self, session) -> None:
+        self.session = session
+        self.stack.removeWidget(self.world_view)
+        self.world_view.deleteLater()
+        self.world_view = WorldView(self, session)
+        self.stack.addWidget(self.world_view)
+        self.stack.setCurrentWidget(self.world_view)
+
+    def closeEvent(self, event) -> None:
+        if self.runner.busy:
+            answer = QMessageBox.question(self, "Chronicler", CLOSE_QUESTION,
+                                          QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            if answer != QMessageBox.Yes:
+                event.ignore()
+                return
+            self.runner.stop(self.session.stop if self.session else (lambda: None))
+        if self.session is not None:
+            self.session.close()
+            self.session = None
+        event.accept()
+
+
+def main() -> int:
+    settings = load_settings()
+    app = QApplication(sys.argv)
+    apply_font(app)
+    clean_unfinished(settings)
+    window = MainWindow(settings, make_client)
+    window.show()
+    return app.exec()
