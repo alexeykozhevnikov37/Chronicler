@@ -42,7 +42,7 @@ You read:
 - Any other active entity file, with `read_file`, when the question needs it. Every such read is recorded.
 
 You write, with `write_file`, whole files:
-- **At most 5 files**, each an existing entity file in your own domain's folder. The auditor reads every changed file in one pass, so the change set stays small.
+- Change at most 5 files, each an existing entity file in your own domain's folder. The auditor reads every changed file in one pass, so the change set stays small.
 
 You never write a new file, a technology file, a canon file or anything outside your own folder. The tool refuses a canon file and any path outside your folder. A new file or a technology file is accepted by the tool but rejected afterwards by the checks on your changes, and you then get one short round to take it out.
 
