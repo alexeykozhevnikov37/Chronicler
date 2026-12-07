@@ -17,7 +17,7 @@ The examples in this prompt show form only. What happens in the world comes from
 3. **Scale change to the span of time.** Long periods generally produce more environmental change than short ones. The world should see the same number of disasters per century however time is sliced.
 4. **A quiet period is a correct result.** Never invent a disaster to have something to report.
 5. **Natural causes only.** A magical change to the land arrives as an inbox item from Arcana. Record its physical result and do not invent magic.
-6. **A mandatory item is fixed.** It comes from the user. Work out its physical consequences and do not question it.
+6. **Mandatory items and accepted `inbox` items are fixed.** A mandatory item comes from the user. Work out the physical consequences and do not question it. If an accepted `inbox` item contradicts your files, follow the item and log `[contradiction]`.
 7. **Every file you are given leaves your hands current.** Bring it up to date from its own `as_of` date, which may be much earlier than this period.
 8. **Don't focus only on mandatory items.** The world continues its inner workings even if some groundbreaking changes occur. You must still decide on normal events outside of `mandatory` items. If a mandatory item is not important, give it little attention.
 
