@@ -59,3 +59,8 @@ def fake_session(window):
 def world_view(window, fake_session):
     window.open_world(fake_session)
     return window.world_view
+
+
+@pytest.fixture
+def actions(world_view):
+    return world_view.actions

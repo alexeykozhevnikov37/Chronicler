@@ -19,12 +19,13 @@ class FakeSession:
         self.calls: list[tuple] = []
         self.closed = False
         self.span_error: str | None = None
+        self.intervene_result = None   # a Rejected, to be returned instead of a message
         self.progress = lambda event: None   # the tests wire it to the runner
         self.block: threading.Event | None = None   # when set, observe waits on it
         self.messages = FakeLog([self._message(1, "genesis", name, "The world begins."),
                                  self._message(2, "observe", "Observe: 3 years", "Three years pass."),
                                  self._message(3, "explore", "Who rules Karth?", "A king.")])
-        self.status_value = Status(f"{name} Year 100", ["Karth: raids"], False, False, False)
+        self.status_value = Status(f"{name} Year 100", ["Karth: raids"], False, True, False)
 
     @staticmethod
     def _message(id: int, kind: str, text: str, reply: str) -> Message:
@@ -39,7 +40,6 @@ class FakeSession:
         return self.status_value
 
     def check_span(self, span):
-        self.calls.append(("check_span", span))
         return self.span_error
 
     def observe(self, span):
@@ -54,6 +54,8 @@ class FakeSession:
 
     def intervene(self, text, span, ask):
         self.calls.append(("intervene", text, span))
+        if self.intervene_result is not None:
+            return self.intervene_result
         return self._add("intervene", text)
 
     def explore(self, text, ask_question):

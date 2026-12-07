@@ -52,6 +52,7 @@ class Limits:
     load_rows: int = 5
     map_preview_px: int = 240
     hourglass_ms: int = 500
+    span_edit_max: int = 100000
 
 
 DEFAULT_MODELS: dict[str, str] = {

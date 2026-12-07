@@ -1,28 +1,192 @@
-"""The Next actions block and the choice block widget (v10 §17.3, §17.5). Minimal until Task 15."""
-from PySide6.QtWidgets import QLabel, QRadioButton, QVBoxLayout, QWidget
+"""The Next actions block, the span input, the question and the choice block widgets (v10 §17.3, §17.5)."""
+from PySide6.QtCore import QEvent, QObject, Qt, Signal
+from PySide6.QtGui import QIntValidator
+from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
+                               QPushButton, QRadioButton, QStackedWidget, QVBoxLayout, QWidget)
 
+from chronicler.blocks import Choice, ChoiceBlock, choice_error
 from chronicler.calendar import Span
+from chronicler.config import Limits
+from chronicler.session import Rejected
+
+ERROR_STYLE = "color: red;"
+UNDO_QUESTION = "This action will erase the previous step progress. Are you sure?"
+DECIDE_TEXT = "Let the Chronicler decide"
+PROCEED_TEXT = "Proceed"
+MENU, SPAN, INTERVENE, EXPLORE = range(4)
+
+
+def _error_label() -> QLabel:
+    label = QLabel("")
+    label.setWordWrap(True)
+    label.setStyleSheet(ERROR_STYLE)
+    label.setVisible(False)
+    return label
+
+
+def _set_error(label: QLabel, text: str) -> None:
+    label.setText(text)
+    label.setVisible(bool(text))
+
+
+class _Revealer(QObject):
+    """Calls `on_focus` when the edit is clicked or focused."""
+
+    def __init__(self, edit: QLineEdit, on_focus):
+        super().__init__(edit)
+        self.on_focus = on_focus
+        edit.installEventFilter(self)
+
+    def eventFilter(self, obj, event) -> bool:
+        kind = event.type()
+        if kind in (QEvent.MouseButtonPress, QEvent.FocusIn):
+            self.on_focus()
+        elif kind == QEvent.KeyPress and obj.text() == "0" and event.text().isdigit():
+            obj.clear()   # a typed digit replaces a lone "0"
+        return False
+
+
+class SpanInput(QWidget):
+    changed = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self._touched = False
+        self.title_label = QLabel("Choose time span")
+        self.years_edit = self._edit("years")
+        self.months_edit = self._edit("months")
+        self.days_edit = self._edit("days")
+        self.months_edit.setVisible(False)
+        self.days_edit.setVisible(False)
+        _Revealer(self.years_edit, self._years_clicked)
+        _Revealer(self.months_edit, self._months_clicked)
+        row = QHBoxLayout()
+        for e in (self.years_edit, self.months_edit, self.days_edit):
+            row.addWidget(e)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.title_label)
+        layout.addLayout(row)
+
+    def _edit(self, placeholder: str) -> QLineEdit:
+        edit = QLineEdit()
+        edit.setPlaceholderText(placeholder)
+        edit.setValidator(QIntValidator(0, Limits().span_edit_max))
+        edit.textChanged.connect(lambda _: self.changed.emit())
+        return edit
+
+    def _years_clicked(self) -> None:
+        self._touched = True
+        if not self.years_edit.text():
+            self.years_edit.setText("0")
+        self.months_edit.setVisible(True)
+        self.changed.emit()
+
+    def _months_clicked(self) -> None:
+        if not self.months_edit.text():
+            self.months_edit.setText("0")
+        self.days_edit.setVisible(True)
+
+    def span(self) -> Span | None:
+        if not self._touched:
+            return None
+        return Span(*(int(e.text() or 0) for e in (self.years_edit, self.months_edit, self.days_edit)))
+
+    def proceed_text(self) -> str:
+        return DECIDE_TEXT if self.span() is None else PROCEED_TEXT
+
+    def reset(self) -> None:
+        self._touched = False
+        for e in (self.years_edit, self.months_edit, self.days_edit):
+            e.clear()
+        self.months_edit.setVisible(False)
+        self.days_edit.setVisible(False)
+        self.changed.emit()
+
+
+class QuestionWidget(QWidget):
+    """A clarifying question and the field for the answer."""
+    answered = Signal(str)
+
+    def __init__(self, question: str):
+        super().__init__()
+        self.question_label = QLabel(question)
+        self.question_label.setWordWrap(True)
+        self.answer_edit = QPlainTextEdit()
+        self.send_button = QPushButton("Send")
+        self.send_button.setEnabled(False)
+        layout = QVBoxLayout(self)
+        for w in (self.question_label, self.answer_edit, self.send_button):
+            layout.addWidget(w)
+        self.answer_edit.textChanged.connect(
+            lambda: self.send_button.setEnabled(bool(self.answer_edit.toPlainText().strip())))
+        self.send_button.clicked.connect(self._send)
+
+    def _send(self) -> None:
+        text = self.answer_edit.toPlainText()
+        if text.strip():
+            self.answer_edit.setReadOnly(True)
+            self.send_button.setEnabled(False)
+            self.answered.emit(text)
 
 
 class ChoiceBlockWidget(QWidget):
-    """A read-only view of a choice block: the brief and the options; the chosen one is checked."""
+    """The brief, an error and four options: option 1 is the user's own text."""
+    chosen = Signal(object)
 
-    def __init__(self, block: dict, chosen: dict | None = None, read_only: bool = True):
+    def __init__(self, block: ChoiceBlock | dict):
         super().__init__()
-        self.block = block
-        self.chosen = chosen
-        self.brief_label = QLabel(block.get("brief", ""))
+        d = block.to_dict() if isinstance(block, ChoiceBlock) else block
+        self.block = d
+        self.brief_label = QLabel(d.get("brief", ""))
         self.brief_label.setWordWrap(True)
+        self.error_label = _error_label()
+        _set_error(self.error_label, d.get("error", ""))
+        self.own_edit = QLineEdit()
+        self.own_edit.setPlaceholderText("Your own text")
+        self.options: list[str] = list(d.get("options", []))
+        self.option_buttons = [QRadioButton("")] + [QRadioButton(t) for t in self.options]
+        self.group = QButtonGroup(self)
         layout = QVBoxLayout(self)
         layout.addWidget(self.brief_label)
-        self.radios: list[QRadioButton] = []
-        texts = ["Your own text"] + list(block.get("options", []))
-        for number, text in enumerate(texts, 1):
-            radio = QRadioButton(text)
-            radio.setChecked(chosen is not None and chosen.get("option") == number)
-            radio.setEnabled(False)
-            self.radios.append(radio)
-            layout.addWidget(radio)
+        layout.addWidget(self.error_label)
+        for i, b in enumerate(self.option_buttons):
+            self.group.addButton(b, i + 1)
+            if i == 0:
+                row = QHBoxLayout()
+                row.addWidget(b)
+                row.addWidget(self.own_edit)
+                layout.addLayout(row)
+            else:
+                layout.addWidget(b)
+        self.proceed_button = QPushButton(PROCEED_TEXT)
+        layout.addWidget(self.proceed_button)
+        self.own_edit.textChanged.connect(lambda _: self.option_buttons[0].setChecked(True))
+        self.proceed_button.clicked.connect(self._proceed)
+
+    def _proceed(self) -> None:
+        number = self.group.checkedId()
+        if number < 1:
+            return
+        choice = Choice(number, self.own_edit.text() if number == 1 else self.options[number - 2])
+        if error := choice_error(choice):
+            _set_error(self.error_label, error)
+            return
+        _set_error(self.error_label, "")
+        self.chosen.emit(choice)
+
+    def is_read_only(self) -> bool:
+        return not self.proceed_button.isEnabled()
+
+    def read_only(self, chosen: dict | None) -> None:
+        if chosen is not None:
+            number = chosen.get("option")
+            if isinstance(number, int) and 1 <= number <= len(self.option_buttons):
+                self.option_buttons[number - 1].setChecked(True)
+                if number == 1:
+                    self.own_edit.setText(chosen.get("text", ""))
+        for w in (*self.option_buttons, self.own_edit, self.proceed_button):
+            w.setEnabled(False)
 
 
 class NextActions(QWidget):
@@ -30,9 +194,163 @@ class NextActions(QWidget):
         super().__init__()
         self.world_view = world_view
         self.session = session
+        self._after_span = "observe"
+
+        self.title_label = QLabel("Next actions")
+        self.observe_radio = QRadioButton("a) Observe")
+        self.intervene_radio = QRadioButton("b) Intervene")
+        self.explore_radio = QRadioButton("c) Explore")
+        self.undo_radio = QRadioButton("d) Undo")
+        self.radios = QButtonGroup(self)
+        menu = QWidget()
+        ml = QVBoxLayout(menu)
+        ml.setContentsMargins(0, 0, 0, 0)
+        ml.addWidget(self.title_label)
+        for r in (self.observe_radio, self.intervene_radio, self.explore_radio, self.undo_radio):
+            self.radios.addButton(r)
+            ml.addWidget(r)
+
+        self.span_input = SpanInput()
+        self.span_error = _error_label()
+        self.proceed_button = QPushButton(DECIDE_TEXT)
+        self.back_button = QPushButton("Back")
+        span_page = self._page(self.span_input, self.span_error, self._buttons(self.proceed_button, self.back_button))
+
+        self.intervene_label = QLabel("Describe the intervention")
+        self.intervene_edit = QPlainTextEdit()
+        self.intervene_error = _error_label()
+        self.intervene_proceed = QPushButton(PROCEED_TEXT)
+        self.intervene_back = QPushButton("Back")
+        intervene_page = self._page(self.intervene_label, self.intervene_edit, self.intervene_error,
+                                    self._buttons(self.intervene_proceed, self.intervene_back))
+
+        self.explore_edit = QPlainTextEdit()
+        self.explore_proceed = QPushButton(PROCEED_TEXT)
+        self.explore_back = QPushButton("Back")
+        explore_page = self._page(QLabel("Ask about the world"), self.explore_edit,
+                                  self._buttons(self.explore_proceed, self.explore_back))
+
+        self.stack = QStackedWidget()
+        for page in (menu, span_page, intervene_page, explore_page):
+            self.stack.addWidget(page)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.stack)
+
+        self.observe_radio.clicked.connect(lambda: self._open_span("observe"))
+        self.intervene_radio.clicked.connect(self._open_intervene)
+        self.explore_radio.clicked.connect(self._open_explore)
+        self.undo_radio.clicked.connect(self._undo)
+        self.span_input.changed.connect(lambda: self.proceed_button.setText(self.span_input.proceed_text()))
+        self.span_input.changed.connect(lambda: _set_error(self.span_error, ""))
+        self.proceed_button.clicked.connect(self._span_proceed)
+        self.back_button.clicked.connect(self._span_back)
+        self.intervene_edit.textChanged.connect(self._intervene_changed)
+        self.intervene_proceed.clicked.connect(lambda: self._open_span("intervene"))
+        self.intervene_back.clicked.connect(self.show_menu)
+        self.explore_edit.textChanged.connect(
+            lambda: self.explore_proceed.setEnabled(bool(self.explore_edit.toPlainText().strip())))
+        self.explore_proceed.clicked.connect(self._explore)
+        self.explore_back.clicked.connect(self.show_menu)
+        self._intervene_changed()
+        self.explore_proceed.setEnabled(False)
+        self.refresh()
+
+    @staticmethod
+    def _buttons(*buttons: QPushButton) -> QWidget:
+        w = QWidget()
+        row = QHBoxLayout(w)
+        row.setContentsMargins(0, 0, 0, 0)
+        for b in buttons:
+            row.addWidget(b)
+        return w
+
+    @staticmethod
+    def _page(*widgets: QWidget) -> QWidget:
+        page = QWidget()
+        col = QVBoxLayout(page)
+        col.setContentsMargins(0, 0, 0, 0)
+        for w in widgets:
+            col.addWidget(w)
+        return page
+
+    # ---- pages -----------------------------------------------------------------
+    def show_menu(self) -> None:
+        self.radios.setExclusive(False)
+        for r in self.radios.buttons():
+            r.setChecked(False)
+        self.radios.setExclusive(True)
+        self.stack.setCurrentIndex(MENU)
+
+    def _open_span(self, then: str) -> None:
+        self._after_span = then
+        _set_error(self.span_error, "")
+        self.stack.setCurrentIndex(SPAN)
+
+    def _span_back(self) -> None:
+        if self._after_span == "intervene":
+            self.stack.setCurrentIndex(INTERVENE)
+        else:
+            self.show_menu()
+
+    def _open_intervene(self) -> None:
+        _set_error(self.intervene_error, "")
+        self.stack.setCurrentIndex(INTERVENE)
+
+    def _open_explore(self) -> None:
+        self.stack.setCurrentIndex(EXPLORE)
+
+    def _intervene_changed(self) -> None:
+        self.intervene_proceed.setEnabled(bool(self.intervene_edit.toPlainText().strip()))
+
+    # ---- actions ---------------------------------------------------------------
+    def _span_proceed(self) -> None:
+        span = self.span_input.span()
+        if span is not None and (error := self.session.check_span(span)):
+            _set_error(self.span_error, error)
+            return
+        if self._after_span == "intervene":
+            self.run_intervene(self.intervene_edit.toPlainText(), span)
+        else:
+            self.run_observe(span)
 
     def run_observe(self, span: Span | None) -> None:
+        self._reset()
         self.world_view.run_action("observe", lambda: self.session.observe(span), span)
 
+    def run_intervene(self, text: str, span: Span | None) -> None:
+        ask = self.world_view.runner.ask
+        self._reset(clear_intervene=False)
+        self.world_view.run_action("intervene", lambda: self.session.intervene(text, span, ask), span)
+
+    def _explore(self) -> None:
+        text = self.explore_edit.toPlainText()
+        ask = self.world_view.runner.ask
+        self._reset()
+        self.world_view.run_action("explore", lambda: self.session.explore(text, ask))
+
+    def _undo(self) -> None:
+        answer = QMessageBox.question(self, "Undo", UNDO_QUESTION)
+        self.show_menu()
+        if answer == QMessageBox.Yes:
+            self.world_view.run_action("undo", self.session.undo)
+
+    def _reset(self, clear_intervene: bool = True) -> None:
+        self.span_input.reset()
+        self.explore_edit.clear()
+        if clear_intervene:
+            self.intervene_edit.clear()
+        self.show_menu()
+
+    def rejected(self, result: Rejected) -> None:
+        """The intervention was not accepted: back to the description, with the reason."""
+        self.intervene_edit.setPlainText(result.text)
+        _set_error(self.intervene_error, result.error)
+        self.stack.setCurrentIndex(INTERVENE)
+
     def refresh(self) -> None:
-        pass
+        status = self.session.status()
+        for r in (self.observe_radio, self.intervene_radio):
+            r.setEnabled(not status.paused)
+        self.explore_radio.setEnabled(True)
+        self.undo_radio.setEnabled(status.can_undo)

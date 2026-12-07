@@ -3,9 +3,10 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from chronicler.calendar import Span
-from chronicler.session import UndoNotice
+from chronicler.blocks import ChoiceBlock
+from chronicler.session import Rejected, UndoNotice
 from chronicler.ui import texts
-from chronicler.ui.actions_view import ChoiceBlockWidget, NextActions
+from chronicler.ui.actions_view import ChoiceBlockWidget, NextActions, QuestionWidget
 
 HOURGLASS = ("⏳", "⌛")
 ERROR_STYLE = "color: red;"
@@ -80,11 +81,16 @@ class MessageView(QWidget):
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
         self.widgets: list[QWidget] = []
+        self.pending: QWidget | None = None   # an asked question or block, shown below the parts
+        self.on_choice = lambda choice: None
 
     def show_message(self, message, is_last: bool) -> None:
         for w in self.widgets:
             self._layout.removeWidget(w)
-            w.deleteLater()
+            if w is self.pending:
+                w.hide()
+            else:
+                w.deleteLater()
         self.widgets = []
         if message is None:
             return
@@ -101,8 +107,17 @@ class MessageView(QWidget):
                 if part.reply is not None:
                     self._add(_label(part.reply))
             elif part.type == "block" and part.block is not None:
-                self._add(ChoiceBlockWidget(part.block, part.chosen,
-                                            part.chosen is not None or not is_last))
+                widget = ChoiceBlockWidget(part.block)
+                if part.chosen is not None or not is_last:
+                    widget.read_only(part.chosen)
+                else:
+                    widget.chosen.connect(self.on_choice)
+                self._add(widget)
+        if is_last and self.pending is not None:
+            self._add(self.pending)
+
+    def open_block(self) -> ChoiceBlockWidget | None:
+        return next((w for w in self.widgets if isinstance(w, ChoiceBlockWidget) and not w.is_read_only()), None)
 
     def _add(self, w: QWidget) -> None:
         self.widgets.append(w)
@@ -121,6 +136,7 @@ class WorldView(QWidget):
         self._event: dict | None = None
         self._span: Span | None = None
         self._glyph_index = 0
+        self._awaiting = False   # the worker waits in runner.ask for an answer
 
         self.panel = ChroniclePanel()
         self.message_view = MessageView()
@@ -152,6 +168,8 @@ class WorldView(QWidget):
         self.runner.progress.connect(self._on_progress)
         self.runner.finished.connect(self._on_finished)
         self.runner.failed.connect(self._on_failed)
+        self.runner.asked.connect(self._on_asked)
+        self.message_view.on_choice = self._block_chosen
         self.refresh()
 
     # ---- state ---------------------------------------------------------------
@@ -253,6 +271,46 @@ class WorldView(QWidget):
         self.notice_label.setText(notice.text)
         self._render()
 
+    @property
+    def question_widget(self) -> QuestionWidget | None:
+        w = self.message_view.pending
+        return w if isinstance(w, QuestionWidget) else None
+
+    @property
+    def block_widget(self) -> ChoiceBlockWidget | None:
+        w = self.message_view.pending
+        return w if isinstance(w, ChoiceBlockWidget) else self.message_view.open_block()
+
+    def _on_asked(self, obj) -> None:
+        self._awaiting = True
+        if isinstance(obj, ChoiceBlock):
+            self.message_view.pending = None
+            self._render()
+            if self.message_view.open_block() is None:   # the session has not put it in the message
+                widget = ChoiceBlockWidget(obj)
+                widget.chosen.connect(self._block_chosen)
+                self.message_view.pending = widget
+                self._render()
+        elif isinstance(obj, str):
+            widget = QuestionWidget(obj)
+            widget.answered.connect(self._question_answered)
+            self.message_view.pending = widget
+            self._render()
+
+    def _question_answered(self, text: str) -> None:
+        self._answer(text)
+
+    def _answer(self, value) -> None:
+        self._awaiting = False
+        self.message_view.pending = None
+        self.runner.answer(value)
+
+    def _block_chosen(self, choice) -> None:
+        if self._awaiting:
+            self._answer(choice)
+        elif not self._running():   # a paused step: the answer resumes it
+            self.run_action("answer", lambda: self.session.answer_inquiry(choice))
+
     def _debug_clicked(self) -> None:
         """Task 16 replaces this with the DebugDialog."""
 
@@ -273,13 +331,19 @@ class WorldView(QWidget):
         if not self._acting:
             return
         self._acting = False
+        self._awaiting = False
+        self.message_view.pending = None
         if isinstance(result, UndoNotice):
             self.notice_label.setText(result.text)
         self.refresh()
+        if isinstance(result, Rejected):
+            self.actions.rejected(result)
 
     def _on_failed(self, reason: str) -> None:
         if not self._acting:
             return
         self._acting = False
+        self._awaiting = False
+        self.message_view.pending = None
         self.notice_label.setText(reason)
         self.refresh()
