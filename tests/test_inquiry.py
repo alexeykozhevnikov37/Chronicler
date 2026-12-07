@@ -19,18 +19,21 @@ POP_EVENT = {"id": "evt-T1-pop-1", "date": "105-01-01", "summary": "The highland
 
 def raise_once(role, delegate_text=None):
     """`role` reports one inquiry on its first tick call and is quiet after."""
-    seen = []
+    calls = []   # the variant chosen by the first turn of each call, kept for its later turns
 
     def script(files, kwargs):
-        revision = " ".join(brief_of(kwargs).get("revision") or [])
-        if "Propose a definition" in revision:
+        if is_first_turn(kwargs):
+            revision = " ".join(brief_of(kwargs).get("revision") or [])
+            if "Propose a definition" in revision:
+                calls.append("delegate")
+            else:
+                calls.append("raise" if "raise" not in calls else "quiet")
+        if calls[-1] == "delegate":
             proposals = ([{"target": "canon", "text": delegate_text, "reason": "the rules allow it"}]
                          if delegate_text else [])
             return [response(text(report_text(shared_proposals=proposals)))]
-        if not seen:
-            seen.append(1)
-            return quiet_with(inquiries=[QUESTION])(files, kwargs)
-        return quiet_with()(files, kwargs)
+        fields = {"inquiries": [QUESTION]} if calls[-1] == "raise" else {}
+        return quiet_with(**fields)(files, kwargs)
     return script
 
 
@@ -108,6 +111,17 @@ def test_delegate_becomes_define(app):
     answer_inquiry(app, Answer("delegate"), confirm=lambda v: True)
     eco = [brief_of(c) for c in app.client.calls if is_first_turn(c) and role_of(c) == "economy"]
     assert "Propose a definition" in eco[1]["revision"][0] and eco[2]["mandatory"][-1]["text"] == "Clans rule."
+    assert "## T1-5-economy" in (app.main_world / "ticks/0001.md").read_text(encoding="utf-8")
+
+
+def test_last_role_inquiry_resumes_without_rerunning_agents(app):
+    app.client = FakeClient(scripted_agent({**quiet_all(), "conflict": raise_once("conflict")}))
+    run_step(app, Span(years=10))
+    assert load_state(app.main_world).paused["tick"]["agents_done"] is True
+    n = len(app.client.calls)
+    answer_inquiry(app, Answer("define", "The clans rule."), confirm=lambda v: True)
+    new = [(role_of(c), "revision" in brief_of(c)) for c in app.client.calls[n:] if is_first_turn(c)]
+    assert new == [("continuity", False), ("conflict", True), ("continuity", False)]
 
 
 def test_delegate_without_proposal_is_refused(app):
@@ -124,8 +138,10 @@ def test_declined_answer_stays_paused(app):
     live = app.repo.live_prompts()
     app.client = FakeClient(scripted_agent({**quiet_all(), "continuity": continuity_with(
         preflight={"status": "declined", "conflicts": ["magic"]})}))
+    head = app.repo.head()
     assert isinstance(answer_inquiry(app, Answer("define", "Dragons."), confirm=lambda v: True), Refused)
     assert load_state(app.main_world).paused is not None and app.repo.live_prompts() == live
+    assert app.repo.head() == head
 
 
 def test_unconfirmed_answer_stays_paused(app):
@@ -133,8 +149,9 @@ def test_unconfirmed_answer_stays_paused(app):
     run_step(app, Span(years=10))
     app.client = FakeClient(scripted_agent({**quiet_all(), "continuity": continuity_with(
         preflight={"status": "needs_confirmation", "conflicts": []})}))
+    head = app.repo.head()
     r = answer_inquiry(app, Answer("define", "Dragons."), confirm=lambda v: False)
-    assert isinstance(r, Refused) and r.reason == "not confirmed"
+    assert isinstance(r, Refused) and r.reason == "not confirmed" and app.repo.head() == head
     assert load_state(app.main_world).paused is not None
 
 
@@ -173,6 +190,9 @@ def test_late_trip_resets_to_raising_agent(app):
     assert any("reset tick to before Population" in s for s in app.repo._m("log", "--format=%s").splitlines())
     pops = [brief_of(c) for c in app.client.calls if is_first_turn(c) and role_of(c) == "population"]
     assert len(pops) == 2 and pops[1]["mandatory"][-1]["id"] == "I-1" and "revision" not in pops[1]
+    record = (app.main_world / "ticks/0001.md").read_text(encoding="utf-8")
+    assert "## T1-1-environment" in record and "# Tick 1, resumed" in record
+    assert "tick reset to before Population for I-1; calls after this re-run" in record
     st = load_state(app.main_world)
     assert st.paused is None and st.counters["inquiry"] == 2 and st.counters["tick"] == 2
     assert st.date == "110-01-01"

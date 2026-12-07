@@ -71,6 +71,7 @@ class TickState:
     verdict: dict | None
     done: list[dict]
     calls: list[CallRecord] = field(default_factory=list)
+    agents_done: bool = False
 
     def to_dict(self) -> dict:
         return copy.deepcopy({
@@ -80,6 +81,7 @@ class TickState:
             "events": self.events, "ran": self.ran, "call_no": self.call_no,
             "start_active": self.start_active, "next_role": self.next_role, "notes": self.notes,
             "revivals": self.revivals, "verdict": self.verdict, "done": self.done,
+            "agents_done": self.agents_done,
         })
 
     @classmethod
@@ -92,7 +94,8 @@ class TickState:
                    ran=list(d["ran"] or []), call_no=int(d["call_no"]),
                    start_active=list(d["start_active"] or []), next_role=d.get("next_role"),
                    notes=list(d["notes"] or []), revivals=list(d["revivals"] or []),
-                   verdict=d.get("verdict"), done=list(d["done"] or []))
+                   verdict=d.get("verdict"), done=list(d["done"] or []),
+                   agents_done=bool(d.get("agents_done", False)))
 
 
 @dataclass
@@ -204,11 +207,9 @@ def run_agents(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> list
     limits = app.cfg.limits
     recent = _recent(app, ts)
     mandatory_about = [a for m in ts.mandatory for a in m.get("about") or []]
-    if ts.next_role in ts.roles:
-        start = ts.roles.index(ts.next_role)
-    else:
-        # `None` is both "not begun" and "the agents are done" (an Inquiry after the last agent).
-        start = len(ts.roles) if ts.done else 0
+    if ts.agents_done:
+        return []
+    start = ts.roles.index(ts.next_role) if ts.next_role in ts.roles else 0
     for n in range(start, len(ts.roles)):
         role = ts.roles[n]
         if ctx.call_no >= limits.calls_per_tick - 1:
@@ -234,8 +235,10 @@ def run_agents(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> list
             ts.notes.extend(f"inquiry from {role}: {t['question']}" for t in triggers)
         elif triggers:
             ts.next_role = ts.roles[n + 1] if n + 1 < len(ts.roles) else None
+            ts.agents_done = n + 1 == len(ts.roles)
             return triggers
     ts.next_role = None
+    ts.agents_done = True
     return []
 
 
@@ -434,6 +437,7 @@ def cut_before(ts: TickState, role: str) -> None:
     before = ts.roles[:ts.roles.index(role)]
     ts.ran = [r for r in ts.ran if r in before]
     ts.next_role = role
+    ts.agents_done = False
     ts.verdict = None
     ts.revivals = []
 
@@ -446,10 +450,12 @@ def delegate_proposal(app: App, cal: Calendar, ts: TickState, ctx: CallContext, 
                 f"Write no files."]
     brief, dossier = _brief_and_dossier(app, cal, ts, ctx, _recent(app, ts), role, [], about, revision)
     try:
-        return run_agent_call(ctx, role, brief, [i.path for i in dossier.own],
-                              dossier.foreign_paths, mode="delegate", file_report=False)
+        rec = run_agent_call(ctx, role, brief, [i.path for i in dossier.own],
+                             dossier.foreign_paths, mode="delegate", file_report=False)
     finally:
         _sync(ts, ctx)
+    ts.calls.append(rec)  # in the pass record, not in `done`: it changed nothing for the audit
+    return rec
 
 
 def apply_answer(app: App, cal: Calendar, ts: TickState, ctx: CallContext, role: str,

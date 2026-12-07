@@ -11,7 +11,7 @@ from .record import PassRecord
 from .roles import DISPLAY
 from .runner import CallFailed
 from .state import load_state, save_state
-from .textio import read_text
+from .textio import read_text, write_text
 from .tick import (App, Paused, TickState, _world_yaml, apply_answer, continue_tick, cut_before,
                    delegate_proposal, make_ctx, run_tick, run_zero_pass, war_active, zero_pass_state)
 from .verdict import Verdict
@@ -253,6 +253,8 @@ def answer_inquiry(app: App, answer: Answer, *,
         try:
             if late:
                 counters = load_state(world).counters
+                record_file = world / (rec_path := f"ticks/{ts.tick:04d}.md")
+                partial = read_text(record_file) if record_file.is_file() else None
                 repo.restore_tree(paused["raise_base"], cfg.world_rel,
                                   f"[{cfg.world}] {ts.pass_id} {date} | reset tick to before {DISPLAY[role]}")
                 state = load_state(world)
@@ -260,8 +262,12 @@ def answer_inquiry(app: App, answer: Answer, *,
                                   for k in {*counters, *state.counters}}
                 state.paused = None
                 save_state(world, state)
+                if partial is not None:   # every call that happened stays in the record (§7.7)
+                    write_text(world / rec_path, partial)
                 repo.commit_main(f"[{cfg.world}] {ts.pass_id} {date} | counters kept after reset")
                 cut_before(ts, role)
+                ts.notes.append(f"tick reset to before {DISPLAY[role]} for {id}; "
+                                f"calls after this re-run")
             elif item["kind"] == "answer":
                 apply_answer(app, cal, ts, make_ctx(app, cal, ts), role, id)
             result = continue_tick(app, cal, ts, step)
