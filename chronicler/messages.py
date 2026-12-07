@@ -61,6 +61,10 @@ class MessageLog:
         self.save()
         return message
 
+    def remove(self, message: Message) -> None:
+        self.items.remove(message)
+        self.save()
+
     def last(self) -> Message | None:
         return self.items[-1] if self.items else None
 

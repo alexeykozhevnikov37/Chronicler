@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 from . import narrate
 from .actions import Declined, InputRejected, check_span, run_intervene, run_observe, span_words
-from .blocks import Choice, ChoiceBlock, inquiry_block
+from .blocks import Choice, ChoiceBlock, choice_error, inquiry_block
 from .calendar import Span, parse_date
 from .config import Settings, world_config
 from .decree import Answer
@@ -128,17 +128,24 @@ class WorldSession:
 
     @contextmanager
     def _action(self, kind: str, text: str):
-        if self._status is None:
-            self.status()
         live = self.app.repo.live_prompts()
         m = self.messages.add(kind, text, live[-1] if live else None)
+        with self._working(m):
+            self._changed(m)
+            yield m
+
+    @contextmanager
+    def _working(self, m: Message):
+        """The busy state of an action: a fresh status cache, the message's debug list as the call log."""
+        self.status()
+        old = self.app.call_log
         self.app.call_log = m.debug
         self._busy = True
         try:
-            self._changed(m)
-            yield m
+            yield
         finally:
             self._busy = False
+            self.app.call_log = old
 
     def _fail(self, m: Message, reason: str) -> None:
         m.parts.append(Part("error", None, reason))
@@ -176,12 +183,13 @@ class WorldSession:
                   ask: Callable[[ChoiceBlock], Choice]) -> Message | Rejected:
         words = span_words(span) if span is not None else "the Chronicler decides"
         with self._action("intervene", f"{text} \u2014 {words}") as m:
-            parts: dict[int, Part] = {}
+            pairs: list[tuple[ChoiceBlock, Part]] = []   # keeps the blocks alive, compared with `is`
 
             def asking(block: ChoiceBlock) -> Choice:
-                part = parts.get(id(block))
+                part = next((p for b, p in pairs if b is block), None)
                 if part is None:
-                    part = parts[id(block)] = Part("block", None, block=block.to_dict())
+                    part = Part("block", None, block=block.to_dict())
+                    pairs.append((block, part))
                     m.parts.append(part)
                 part.block, part.chosen = block.to_dict(), None
                 self._changed(m)
@@ -193,8 +201,7 @@ class WorldSession:
             try:
                 out = run_intervene(self.app, text, span, asking)
             except InputRejected as e:
-                self.messages.items.remove(m)
-                self.messages.save()
+                self.messages.remove(m)
                 self.app.progress({"kind": "message", "id": m.id})
                 return Rejected(e.message, text)
             except Declined as e:
@@ -203,7 +210,7 @@ class WorldSession:
             except (CallFailed, StepError) as e:
                 self._fail(m, str(e))
                 return m
-            for part in parts.values():
+            for _, part in pairs:
                 part.prompt = out.result.prompt
                 if part.chosen is not None:
                     part.chosen["prompt"] = out.result.prompt
@@ -238,33 +245,31 @@ class WorldSession:
                      and (p.block or {}).get("kind") == "inquiry"), None) if m else None
         if m is None or m.state != "paused" or part is None:
             raise SessionError("no step is paused")
-        if choice.option == 4:
-            answer = Answer("veto", choice.text)
-        else:
-            answer = Answer("define", choice.text)
-        if choice.option == 1 and not choice.text.strip():
-            part.block["error"] = "Write your answer, or pick another option."
+        if error := choice_error(choice):
+            part.block["error"] = error
             self._changed(m)
             return m
-        self.app.call_log = m.debug
-        self._busy = True
-        try:
-            result = answer_inquiry(self.app, answer)
-            if isinstance(result, Refused):
-                part.block["error"] = result.notes
+        answer = Answer("veto" if choice.option == 4 else "define", choice.text)
+        with self._working(m):
+            try:
+                result = answer_inquiry(self.app, answer)
+                if isinstance(result, Refused):
+                    part.block["error"] = result.notes
+                    self._changed(m)
+                    return m
+                part.block["error"] = ""
+                part.chosen = {"option": choice.option, "text": choice.text, "prompt": result.prompt}
+                self._show_result(m, result)
+            except (CallFailed, StepError) as e:   # the repo is back at the pause: answer again
+                part.block["error"] = str(e)
                 self._changed(m)
-                return m
-            part.block["error"] = ""
-            part.chosen = {"option": choice.option, "text": choice.text, "prompt": result.prompt}
-            self._show_result(m, result)
-        except (CallFailed, StepError) as e:
-            self._fail(m, str(e))
-        finally:
-            self._busy = False
-            self.app.progress({"kind": "phase", "phase": "normal"})
+            finally:
+                self.app.progress({"kind": "phase", "phase": "normal"})
         return m
 
     def undo(self) -> UndoNotice:
+        if self._busy:
+            raise SessionError("An action is running.")
         repo = self.app.repo
         with repo.lock():
             g = repo.guard()
@@ -280,6 +285,11 @@ class WorldSession:
                 raise SessionError(str(e)) from e
             self.messages.prune(repo.live_prompts())
         date = load_state(self.app.main_world).date
-        what = undone.text if undone is not None else f"step {res.number}"
+        if undone is None:
+            what = f"step {res.number}"
+        elif undone.prompts and undone.prompts[0] != res.number:   # only the answer was undone
+            what = "the answer to the Inquiry"
+        else:
+            what = undone.text
         plural = "" if res.commits == 1 else "s"
         return UndoNotice(f"Undone: {what}. The world is back at {date}; {res.commits} commit{plural} removed.")
