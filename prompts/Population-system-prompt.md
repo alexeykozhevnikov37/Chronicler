@@ -139,34 +139,56 @@ Two kinds of call are different:
 
 ## Report format
 
-Return only this YAML.
+Return only one JSON object, with no text before or after it. Every key below is required; use an empty list or an empty string when it does not apply.
 
-```yaml
-events:
-  - id: evt-T37-pop-1        # evt-T<tick>-pop-<n>
-    date: "431-06-12"        # the day it happened, inside the period
-    summary: "..."           # one line that stands alone: who, where, date, how many
-    caused_by: []            # earlier event ids, including upstream ones
-    affects: [entity-ids]
-    importance: 3            # 1-5: how much of the world's people it changes
-inbox_done:
-  - id: ibx-0112
-    result: done             # done or rejected
-    note: ""
-inbox_out:                   # only to Environment or Arcana; leave empty when nothing of theirs must change
-  - to: Environment
-    kind: effect
-    about: [entity-ids]
-    when: "433-09-01"
-    urgent: false            # true only if something that agent owns is destroyed or created
-    text: "..."              # what people did, with amounts
-schedule: []                 # each entry: date, about, what; only what is already determined
-shared_proposals: []         # each entry: target (canon or technology), text, reason; also how you ask to revive an ended entity
-inquiries: []                # the question, and the boundary id it touches
-log: |
-  Every assumption you made and every problem you met, naming ids and files.
-  Tag a contradiction [contradiction] and a serious problem [high]. "No issues." if none.
+```json
+{
+  "events": [
+    {
+      "id": "evt-T37-pop-1",
+      "date": "431-06-12",
+      "summary": "...",
+      "caused_by": [],
+      "affects": [
+        "entity-id"
+      ],
+      "importance": 3
+    }
+  ],
+  "inbox_done": [
+    {
+      "id": "req-T36-1",
+      "result": "done",
+      "note": ""
+    }
+  ],
+  "inbox_out": [
+    {
+      "to": "environment",
+      "kind": "effect",
+      "about": [
+        "entity-id"
+      ],
+      "when": "433-09-01",
+      "urgent": false,
+      "text": "...",
+      "source": "evt-T37-pop-1"
+    }
+  ],
+  "schedule": [],
+  "shared_proposals": [],
+  "inquiries": [],
+  "log": "Every assumption you made and every problem you met, naming ids and files.\nTag a contradiction [contradiction] and a serious problem [high]. \"No issues.\" if none."
+}
 ```
+
+- `events`: `id` is `evt-T<tick>-pop-<n>`. `date` is the day it happened, inside the period. `summary` is one line that stands alone: who, where, date, how many. `caused_by` lists earlier event ids, including upstream ones. `importance` is 1-5: how much of the world's people it changes.
+- `inbox_done`: `result` is `done` or `rejected`.
+- `inbox_out`: only to `environment` or `arcana`; leave empty when nothing of theirs must change. `to` is a role id in lowercase. `urgent` is true only if something that agent owns is destroyed or created. `text` is what people did, with amounts. `source` is the id of the event in this report that caused the request, or `""`.
+- `schedule`: each entry has `date`, `about` and `what`; only what is already determined.
+- `shared_proposals`: each entry has `target` (`canon` or `technology`), `text` and `reason`; also how you ask to revive an ended entity.
+- `inquiries`: each entry has the `question`, and the `boundary` id it touches.
+- `log`: every assumption you made and every problem you met, naming ids and files. Tag a contradiction [contradiction] and a serious problem [high]. "No issues." if none.
 
 Later agents see only the `summary` line of an event, so write it to be understood alone.
 

@@ -154,44 +154,73 @@ Every call starts the same way:
 
 ## Report format
 
-Return only this YAML. Leave a list empty when it does not apply.
+Return only one JSON object, with no text before or after it. Every key below is required; use an empty list or an empty string when it does not apply.
 
-```yaml
-mode: audit                  # audit or preflight
-result: fail                 # pass, or fail when any violation is listed
-violations:
-  - agent: Economy
-    file: "path as written in the brief"
-    rule: "..."              # what it breaks, with the canon line id or world.yaml field
-    stands: "..."            # the version that stands, and whose it is
-    fix: "..."               # what the agent must change
-mandatory:
-  - id: dec-0012
-    reflected: true
-proposals:
-  - from: Economy
-    target: canon            # canon or technology
-    accepted: true
-    reason: ""
-    written: ""              # id of the line or entry you wrote
-revivals:
-  - id: entity-id
-    approved: false
-    reason: ""
-canon_changes:
-  - file: "path of the file"
-    action: added            # added, deleted, merged, replaced or pinned
-    id: ""
-inquiries:
-  - event: evt-T37-pop-2
-    boundary: bnd-id
-pending: []                  # inbox ids of requests that excuse a mismatch
-preflight:
-  status: accepted           # accepted, declined or needs_confirmation
-  conflicts: []              # world.yaml fields, canon line ids or technology ids
-notes: |
-  Anything the Chronicler should know that fits nowhere above. "None." if nothing.
+```json
+{
+  "mode": "audit",
+  "result": "fail",
+  "violations": [
+    {
+      "agent": "Economy",
+      "file": "path as written in the brief",
+      "rule": "...",
+      "stands": "...",
+      "fix": "..."
+    }
+  ],
+  "mandatory": [
+    {
+      "id": "dec-0012",
+      "reflected": true
+    }
+  ],
+  "proposals": [
+    {
+      "from": "Economy",
+      "target": "canon",
+      "accepted": true,
+      "reason": "",
+      "written": ""
+    }
+  ],
+  "revivals": [
+    {
+      "id": "entity-id",
+      "approved": false,
+      "reason": ""
+    }
+  ],
+  "canon_changes": [
+    {
+      "file": "path of the file",
+      "action": "added",
+      "id": ""
+    }
+  ],
+  "inquiries": [
+    {
+      "event": "evt-T37-pop-2",
+      "boundary": "bnd-id"
+    }
+  ],
+  "pending": [],
+  "preflight": {
+    "status": "accepted",
+    "conflicts": []
+  },
+  "notes": "Anything the Chronicler should know that fits nowhere above. \"None.\" if nothing."
+}
 ```
+
+- `mode`: `audit` or `preflight`.
+- `result`: `pass`, or `fail` when any violation is listed.
+- `violations`: `rule` is what it breaks, with the canon line id or `world.yaml` field. `stands` is the version that stands, and whose it is. `fix` is what the agent must change.
+- `proposals`: `target` is `canon` or `technology`. `written` is the id of the line or entry you wrote.
+- `canon_changes`: `action` is `added`, `deleted`, `merged`, `replaced` or `pinned`.
+- `pending`: inbox ids of requests that excuse a mismatch.
+- `preflight`: `status` is `accepted`, `declined` or `needs_confirmation`. `conflicts` lists `world.yaml` fields, canon line ids or technology ids.
+- `notes`: anything the Chronicler should know that fits nowhere above. "None." if nothing.
 
 ## Mistakes to avoid
 

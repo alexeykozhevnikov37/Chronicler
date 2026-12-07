@@ -117,28 +117,44 @@ Two kinds of call are narrower:
 
 ## Report format
 
-Return only this YAML.
+Return only one JSON object, with no text before or after it. Every key below is required; use an empty list or an empty string when it does not apply.
 
-```yaml
-events:
-  - id: evt-T37-env-1        # evt-T<tick>-env-<n>
-    date: "431-06-12"        # the day it happened, inside the period
-    summary: "..."           # one line that stands alone: place, date, extent, severity
-    caused_by: []            # earlier event ids, if any
-    affects: [entity-ids]
-    importance: 3            # 1-5: physical extent, and how much settled land is exposed
-inbox_done:
-  - id: ibx-0112
-    result: done             # done or rejected
-    note: ""
-inbox_out: []                # always empty: no agent runs before you
-schedule: []                 # each entry: date, about, what; only what is already determined
-shared_proposals: []         # each entry: target (canon), text, reason; also how you ask to revive an ended entity
-inquiries: []                # the question, and the boundary id it touches
-log: |
-  Every assumption you made and every problem you met, naming ids and files.
-  Tag a contradiction [contradiction] and a serious problem [high]. "No issues." if none.
+```json
+{
+  "events": [
+    {
+      "id": "evt-T37-env-1",
+      "date": "431-06-12",
+      "summary": "...",
+      "caused_by": [],
+      "affects": [
+        "entity-id"
+      ],
+      "importance": 3
+    }
+  ],
+  "inbox_done": [
+    {
+      "id": "req-T36-1",
+      "result": "done",
+      "note": ""
+    }
+  ],
+  "inbox_out": [],
+  "schedule": [],
+  "shared_proposals": [],
+  "inquiries": [],
+  "log": "Every assumption you made and every problem you met, naming ids and files.\nTag a contradiction [contradiction] and a serious problem [high]. \"No issues.\" if none."
+}
 ```
+
+- `events`: `id` is `evt-T<tick>-env-<n>`. `date` is the day it happened, inside the period. `summary` is one line that stands alone: place, date, extent, severity. `caused_by` lists earlier event ids, including upstream ones. `importance` is 1-5: physical extent, and how much settled land is exposed.
+- `inbox_done`: `result` is `done` or `rejected`.
+- `inbox_out`: always empty: no agent runs before you.
+- `schedule`: each entry has `date`, `about` and `what`; only what is already determined.
+- `shared_proposals`: each entry has `target` (`canon`), `text` and `reason`; also how you ask to revive an ended entity.
+- `inquiries`: each entry has the `question`, and the `boundary` id it touches.
+- `log`: every assumption you made and every problem you met, naming ids and files. Tag a contradiction [contradiction] and a serious problem [high]. "No issues." if none.
 
 Later agents see only the `summary` line of an event, so write it to be understood alone.
 
