@@ -8,7 +8,7 @@ from chronicler.entity import dump_entity, load_entity
 from chronicler.inbox import load_inbox
 from chronicler.record import read_recent
 from chronicler.roles import DOMAIN_ROLES, ROLES
-from chronicler.runner import CallFailed
+from chronicler.call import TickFailed
 from chronicler.state import load_state
 from chronicler.textio import dump_yaml, load_yaml, read_text, write_text
 from chronicler.tick import App, StepError, run_step
@@ -187,6 +187,6 @@ def test_missing_time_scale_limits_is_a_step_error(app):
 
 def test_call_failure_propagates(app):
     app.client = FakeClient(scripted_agent({**quiet_all(), "economy": lambda f, kw: [response(stop="refusal")]}))
-    with pytest.raises(CallFailed):
+    with pytest.raises(TickFailed):
         run_step(app, Span(years=1))
     assert app.repo.guard().abandoned is not None

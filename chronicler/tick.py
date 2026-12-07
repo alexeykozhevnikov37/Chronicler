@@ -1,16 +1,18 @@
 """One pass of the domain agents (tick) and one step of the world (spec §10.3)."""
-from dataclasses import dataclass
+import copy
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .brief import build_brief, select_recently_ended
-from .call import CallContext, run_agent_call
+from .call import CallContext, call_with_retry, run_agent_call
 from .calendar import Calendar, Period, Span, parse_date, parse_span, split_until, within_limits
 from .config import AppConfig
 from .dossier import build_dossier, select_upstream_events
 from .gitops import Repo
 from .inbox import load_inbox, save_inbox
 from .index import Index, archive_sweep, build_index, write_index
-from .record import PassRecord, ids_in, last_reads, read_recent, write_record
+from .packet import call_summary
+from .record import CallRecord, PassRecord, ids_in, last_reads, read_recent, write_record
 from .roles import DOMAIN_ROLES
 from .state import load_state, save_state
 from .textio import load_yaml, read_text
@@ -51,12 +53,73 @@ def _world_yaml(world: Path) -> dict:
     return load_yaml(read_text(world / "world.yaml")) or {}
 
 
-def run_tick(app: App, cal: Calendar, period: Period) -> PassRecord:
+@dataclass
+class TickState:
+    """Everything a tick needs to stop after any stage and continue later (serializable)."""
+    tick: int
+    pass_id: str
+    period: Period
+    zero_time: bool
+    mandatory: list[dict]
+    roles: list[str]
+    events: list[dict]
+    ran: list[str]
+    call_no: int
+    start_active: list[str]
+    next_role: str | None
+    notes: list[str]
+    revivals: list[str]
+    verdict: dict | None
+    done: list[dict]
+    calls: list[CallRecord] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return copy.deepcopy({
+            "tick": self.tick, "pass_id": self.pass_id,
+            "period": {"start": str(self.period.start), "end": str(self.period.end)},
+            "zero_time": self.zero_time, "mandatory": self.mandatory, "roles": self.roles,
+            "events": self.events, "ran": self.ran, "call_no": self.call_no,
+            "start_active": self.start_active, "next_role": self.next_role, "notes": self.notes,
+            "revivals": self.revivals, "verdict": self.verdict, "done": self.done,
+        })
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "TickState":
+        d = copy.deepcopy(d)
+        period = Period(parse_date(str(d["period"]["start"])), parse_date(str(d["period"]["end"])))
+        return cls(tick=int(d["tick"]), pass_id=str(d["pass_id"]), period=period,
+                   zero_time=bool(d["zero_time"]), mandatory=list(d["mandatory"] or []),
+                   roles=list(d["roles"] or []), events=list(d["events"] or []),
+                   ran=list(d["ran"] or []), call_no=int(d["call_no"]),
+                   start_active=list(d["start_active"] or []), next_role=d.get("next_role"),
+                   notes=list(d["notes"] or []), revivals=list(d["revivals"] or []),
+                   verdict=d.get("verdict"), done=list(d["done"] or []))
+
+
+def make_ctx(app: App, cal: Calendar, ts: TickState) -> CallContext:
+    world = app.main_world
+    return CallContext(cfg=app.cfg, repo=app.repo, client=app.client, cal=cal, tick=ts.tick,
+                       period=ts.period, index=build_index(world), inbox=load_inbox(world),
+                       state=load_state(world), ran=list(ts.ran), call_no=ts.call_no,
+                       pass_id=ts.pass_id)
+
+
+def _sync(ts: TickState, ctx: CallContext) -> None:
+    ts.ran = list(ctx.ran)
+    ts.call_no = ctx.call_no
+
+
+def _finish_call(ts: TickState, ctx: CallContext, rec: CallRecord) -> None:
+    ts.calls.append(rec)
+    ts.done.append(call_summary(rec))
+    ts.events.extend(rec.report["events"])
+    _sync(ts, ctx)
+
+
+def start_tick(app: App, cal: Calendar, period: Period, mandatory: list[dict]) -> TickState:
     cfg, repo, limits = app.cfg, app.repo, app.cfg.limits
     world = app.main_world
     end = str(period.end)
-
-    # Start.
     state = load_state(world)
     tick = state.take("tick")
     inbox = load_inbox(world)
@@ -77,71 +140,133 @@ def run_tick(app: App, cal: Calendar, period: Period) -> PassRecord:
     index = build_index(world)
     write_index(world, index)
     repo.commit_main(f"[{cfg.world}] T{tick} {end} | start")
-    start_index = index
-    n_recent = max(limits.recent_change_ticks, limits.recently_ended_ticks)
-    recent = read_recent(world, tick, n_recent)
-
-    # Agents 1-7.
     magic_none = str(_world_yaml(world).get("magic")) == "none"
-    world_notes = read_text(world / "world_notes.md") if (world / "world_notes.md").exists() else ""
-    ctx = CallContext(cfg=cfg, repo=repo, client=app.client, cal=cal, tick=tick, period=period,
-                      index=index, inbox=inbox, state=state)
-    events: list[dict] = []
-    calls = []
-    notes: list[str] = []
-    for role in DOMAIN_ROLES:
-        if role == "arcana" and magic_none:
-            continue
-        if ctx.call_no >= limits.calls_per_tick:
-            notes.append(f"call ceiling of {limits.calls_per_tick} reached; "
-                         f"agents from {role} on did not run")
-            break
-        pending = inbox.pending_for(role)
-        seeds = [a for i in pending for a in i.about]
-        upstream_ids = [a for e in events for a in e.get("affects") or []]
-        regions = []
-        for i in upstream_ids:
-            r = ctx.index.active.get(i)
-            if r is not None and r.region not in regions:
-                regions.append(r.region)
-        dossier = build_dossier(
-            role, ctx.index, cal, period.start, limits, seeds=seeds, regions=regions,
-            recently_changed=list(ids_in(recent, "changed", limits.recent_change_ticks)),
-            upstream=upstream_ids, last_reads=last_reads(recent, role))
-        upstream = select_upstream_events(events, seeds, [i.id for i in dossier.own], limits)
-        recently_ended = select_recently_ended(
-            ctx.index, ids_in(recent, "ended", limits.recently_ended_ticks), role,
-            set(seeds) | set(upstream_ids))
-        brief = build_brief(mode="tick", cal=cal, period=period, mandatory=[], inbox=pending,
-                            state=state, world_notes=world_notes, upstream=upstream,
-                            dossier=dossier, recently_ended=recently_ended)
-        rec = run_agent_call(ctx, role, brief, [i.path for i in dossier.own],
-                             dossier.foreign_paths)
-        calls.append(rec)
-        events.extend(rec.report["events"])
+    roles = [r for r in DOMAIN_ROLES if not (r == "arcana" and magic_none)]
+    return TickState(
+        tick=tick, pass_id=f"T{tick}", period=period, zero_time=False, mandatory=list(mandatory),
+        roles=roles, events=[], ran=[], call_no=0,
+        start_active=[i for i, r in index.active.items() if r.status == "active"],
+        next_role=None, notes=[], revivals=[], verdict=None, done=[])
 
-    # End.
+
+def _brief_and_dossier(app: App, cal: Calendar, ts: TickState, ctx: CallContext, recent: list[dict],
+                       role: str, pending: list, extra_seeds: list[str],
+                       revision: list[str] | None = None):
+    limits = app.cfg.limits
+    world = app.main_world
+    world_notes = read_text(world / "world_notes.md") if (world / "world_notes.md").exists() else ""
+    today = ts.period.end if ts.zero_time else ts.period.start
+    seeds = [a for i in pending for a in i.about] + extra_seeds
+    upstream_ids = [a for e in ts.events for a in e.get("affects") or []]
+    regions: list[str] = []
+    for i in upstream_ids:
+        r = ctx.index.active.get(i)
+        if r is not None and r.region not in regions:
+            regions.append(r.region)
+    dossier = build_dossier(
+        role, ctx.index, cal, today, limits, seeds=seeds, regions=regions,
+        recently_changed=list(ids_in(recent, "changed", limits.recent_change_ticks)),
+        upstream=upstream_ids, last_reads=last_reads(recent, role))
+    upstream = select_upstream_events(ts.events, seeds, [i.id for i in dossier.own], limits)
+    recently_ended = select_recently_ended(
+        ctx.index, ids_in(recent, "ended", limits.recently_ended_ticks), role,
+        set(seeds) | set(upstream_ids))
+    brief = build_brief(
+        mode="tick", cal=cal, period=None if ts.zero_time else ts.period, mandatory=ts.mandatory,
+        inbox=pending, state=ctx.state, world_notes=world_notes, upstream=upstream,
+        dossier=dossier, recently_ended=recently_ended, revision=revision,
+        date=str(ts.period.end) if ts.zero_time else None)
+    return brief, dossier
+
+
+def _recent(app: App, ts: TickState) -> list[dict]:
+    limits = app.cfg.limits
+    n_recent = max(limits.recent_change_ticks, limits.recently_ended_ticks)
+    return read_recent(app.main_world, ts.tick, n_recent)
+
+
+def run_agents(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> list[dict]:
+    limits = app.cfg.limits
+    recent = _recent(app, ts)
+    mandatory_about = [a for m in ts.mandatory for a in m.get("about") or []]
+    start = ts.roles.index(ts.next_role) if ts.next_role in ts.roles else 0
+    for role in ts.roles[start:]:
+        if ctx.call_no >= limits.calls_per_tick:
+            ts.notes.append(f"call ceiling of {limits.calls_per_tick} reached; "
+                            f"agents from {role} on did not run")
+            break
+        ts.next_role = role
+        pending = ctx.inbox.pending_for(role)
+        brief, dossier = _brief_and_dossier(app, cal, ts, ctx, recent, role, pending, mandatory_about)
+        own, foreign = [i.path for i in dossier.own], dossier.foreign_paths
+        try:
+            rec = call_with_retry(ctx, role, lambda: run_agent_call(ctx, role, brief, own, foreign),
+                                  ts.notes)
+        finally:
+            _sync(ts, ctx)
+        _finish_call(ts, ctx, rec)
+        for q in rec.report.get("inquiries") or []:
+            ts.notes.append(f"inquiry from {role}: {q['question']}")
+    ts.next_role = None
+    return []
+
+
+def run_followups(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> None:
+    limits = app.cfg.limits
+    event_importance = {e["id"]: e["importance"] for e in ts.events}
+    importance = {i.id: event_importance.get(i.source, 0) for i in ctx.inbox.items}
+    items = ctx.inbox.urgent_for_followup(ctx.ran, importance, limits.followups_per_tick)
+    recent = _recent(app, ts)
+    for item in items:
+        if ctx.call_no + 1 >= limits.calls_per_tick:
+            ts.notes.append("call ceiling reached; follow-ups left for the next tick")
+            break
+        revision = [f"Apply the urgent request {item.id} now: {item.text}"]
+        brief, dossier = _brief_and_dossier(app, cal, ts, ctx, recent, item.to, [item],
+                                            [], revision)
+        own, foreign = [i.path for i in dossier.own], dossier.foreign_paths
+        try:
+            rec = call_with_retry(
+                ctx, item.to,
+                lambda: run_agent_call(ctx, item.to, brief, own, foreign, mode="revision", ordinary=True),
+                ts.notes)
+        finally:
+            _sync(ts, ctx)
+        _finish_call(ts, ctx, rec)
+
+
+def end_tick(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> PassRecord:
+    cfg, repo, limits = app.cfg, app.repo, app.cfg.limits
+    world = app.main_world
+    end = str(ts.period.end)
     by_path = {r.path: r.id for r in ctx.index.active.values()}
     changed: list[str] = []
-    for c in calls:
-        for p in c.merged:
+    for s in ts.done:
+        for p in s["merged"]:
             i = by_path.get(p)
             if i is not None and i not in changed:
                 changed.append(i)
     ended = sorted(
-        i for i, r in start_index.active.items()
-        if r.status == "active" and (i in ctx.index.tombstones
-                                     or (i in ctx.index.active and ctx.index.active[i].status == "ended")))
-    state.date = end
-    state.age_texture(tick, limits)
-    save_state(world, state)
-    record = PassRecord(tick=tick, period=period, open_threads=state.open_threads,
-                        digest=state.last_tick_digest, calls=calls, changed=changed,
-                        ended=ended, notes=notes)
+        i for i in ts.start_active
+        if i in ctx.index.tombstones or (i in ctx.index.active and ctx.index.active[i].status == "ended"))
+    ctx.state.date = end
+    ctx.state.age_texture(ts.tick, limits)
+    save_state(world, ctx.state)
+    record = PassRecord(tick=ts.tick, period=ts.period, open_threads=ctx.state.open_threads,
+                        digest=ctx.state.last_tick_digest, calls=ts.calls, changed=changed,
+                        ended=ended, notes=ts.notes, verdict=ts.verdict, revivals=ts.revivals)
     write_record(world, record)
     write_index(world, ctx.index)
-    repo.commit_main(f"[{cfg.world}] T{tick} {end} | end of tick")
+    repo.commit_main(f"[{cfg.world}] T{ts.tick} {end} | end of tick")
     return record
+
+
+def run_tick(app: App, cal: Calendar, period: Period, mandatory=()) -> PassRecord:
+    ts = start_tick(app, cal, period, list(mandatory))
+    ctx = make_ctx(app, cal, ts)
+    run_agents(app, cal, ts, ctx)
+    run_followups(app, cal, ts, ctx)
+    return end_tick(app, cal, ts, ctx)
 
 
 def run_step(app: App, span: Span) -> StepResult:
