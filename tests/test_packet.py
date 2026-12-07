@@ -38,9 +38,11 @@ def test_packet_groups_calls(ctx):  # noqa: F811
                          ["factions/karth.md"], [])
     s = load_yaml(dump_yaml(call_summary(rec)))
     p = build_packet(repo=ctx.repo, cfg=ctx.cfg, world=ctx.cfg.repo / ctx.cfg.world_rel, pass_id="T1",
-                     period={"from": "100-01-02", "to": "110-01-01"}, calls=[s], inbox=ctx.inbox,
+                     period={"from": "100-01-02", "to": "110-01-01"},
+                     mandatory=[{"id": "D-1", "text": "Ban.", "kind": "instant"}], calls=[s], inbox=ctx.inbox,
                      index=ctx.index, tick=1, today=WorldDate(110, 1, 1))
-    assert list(p) == ["pass", "period", "calls", "pending", "index", "findings"]
+    assert list(p) == ["pass", "period", "mandatory", "calls", "pending", "index", "findings"]
+    assert p["mandatory"] == [{"id": "D-1", "text": "Ban.", "kind": "instant"}]
     c = p["calls"][0]
     assert c["mandatory"] == ["D-1"] and c["tagged_log"] == ["[contradiction] the river was dry"]
     assert "factions/karth.md" in c["diff"]
@@ -89,7 +91,7 @@ def _summary(role, merged, commit, name="n"):
 
 def _packet(ctx, ix, calls):
     return build_packet(repo=ctx.repo, cfg=ctx.cfg, world=ctx.cfg.repo / ctx.cfg.world_rel,
-                        pass_id="T1", period=None, calls=calls, inbox=ctx.inbox, index=ix, tick=1,
+                        pass_id="T1", period=None, mandatory=[], calls=calls, inbox=ctx.inbox, index=ix, tick=1,
                         today=WorldDate(110, 1, 1))
 
 

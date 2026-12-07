@@ -130,7 +130,7 @@ def _index_slice(world: Path, index: Index, merged: list[str]) -> dict:
 
 
 def build_packet(*, repo: Repo, cfg: AppConfig, world: Path, pass_id: str, period: dict | None,
-                 calls: list[dict], inbox: Inbox, index: Index, tick: int, today: WorldDate) -> dict:
+                 mandatory: list[dict], calls: list[dict], inbox: Inbox, index: Index, tick: int, today: WorldDate) -> dict:
     domain = [c for c in calls if c["role"] != "continuity"]
     wr = cfg.world_rel
     paths = [f"{wr}/{f}" for f in FOLDER.values()] + [f"{wr}/technology"]
@@ -145,6 +145,7 @@ def build_packet(*, repo: Repo, cfg: AppConfig, world: Path, pass_id: str, perio
     return {
         "pass": pass_id,
         "period": period,
+        "mandatory": list(mandatory),
         "calls": out_calls,
         "pending": [{"id": i.id, "from": i.from_, "to": i.to, "kind": i.kind, "about": i.about,
                      "when": i.when, "urgent": i.urgent, "text": i.text}

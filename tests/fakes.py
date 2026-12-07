@@ -136,7 +136,7 @@ def continuity_with(audit=None, preflight=None, writes=None):
         if brief_of(kwargs).get("mode") == "preflight":
             return [response(text(verdict_text(
                 mode="preflight", preflight=preflight or {"status": "accepted", "conflicts": []})))]
-        ids = list(dict.fromkeys(i for c in brief_of(kwargs).get("calls") or [] for i in c["mandatory"]))
+        ids = [m["id"] for m in brief_of(kwargs).get("mandatory") or []]
         done = text(verdict_text(**{"mandatory": [{"id": i, "reflected": True} for i in ids],
                                     **(audit or {})}))
         if not writes:

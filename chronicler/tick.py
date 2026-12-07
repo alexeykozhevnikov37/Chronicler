@@ -239,7 +239,7 @@ def run_audit(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> Verdi
     period = None if ts.zero_time else {"from": str(cal.add_days(ts.period.start, 1)),
                                         "to": str(ts.period.end)}
     packet = build_packet(repo=app.repo, cfg=app.cfg, world=world, pass_id=ts.pass_id, period=period,
-                          calls=ts.done, inbox=ctx.inbox, index=ctx.index, tick=ts.tick,
+                          mandatory=ts.mandatory, calls=ts.done, inbox=ctx.inbox, index=ctx.index, tick=ts.tick,
                           today=ts.period.end)
     world_notes = read_text(world / "world_notes.md") if (world / "world_notes.md").exists() else ""
     brief = build_continuity_brief("audit", world_notes=world_notes, packet=packet)

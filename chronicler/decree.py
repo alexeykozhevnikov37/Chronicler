@@ -23,8 +23,11 @@ class Decree:
     owners: list[str] = field(default_factory=list)
 
 
-def validate_decree(d: Decree, cal: Calendar, today: WorldDate, magic_none: bool) -> list[str]:
+def validate_decree(d: Decree, cal: Calendar, today: WorldDate, magic_none: bool,
+                    zero_time: bool = False) -> list[str]:
     errors: list[str] = []
+    if zero_time and not d.owners:
+        errors.append("a zero-time decree needs owners: the roles to call")
     if not d.text.strip():
         errors.append("the decree text is empty")
     if d.kind not in KINDS:

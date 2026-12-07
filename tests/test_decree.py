@@ -103,3 +103,35 @@ def test_validate_decree_and_helpers(app):
     assert mandatory_item("D-1", "instant", "t", ["a"]) == {
         "id": "D-1", "kind": "instant", "text": "t", "about": ["a"], "until": None,
         "boundary": None, "replaces": []}
+
+
+def test_zero_time_needs_owners(app):
+    wy = _world_yaml(app.main_world)
+    cal, today = Calendar.from_world(wy), parse_date("100-01-01")
+    assert validate_decree(Decree("x", "instant", None, [], []), cal, today, False, True)
+    assert not validate_decree(Decree("x", "instant", None, [], ["factions"]), cal, today, False, True)
+    head = app.repo.head()
+    app.client = FakeClient(scripted_agent(quiet_all()))
+    with pytest.raises(StepError, match="needs owners"):
+        run_intervention(app, Span(), Decree("x", "instant", None, [], []),
+                         confirm=ok_confirm, pick_replacement=no_pick)
+    assert app.client.calls == [] and app.repo.head() == head
+
+
+def test_preflight_failure_raises_step_error(app):
+    head = app.repo.head()
+    app.client = FakeClient(scripted_agent({**quiet_all(), "continuity": lambda f, kw: [response(stop="refusal")]}))
+    with pytest.raises(StepError, match="Continuity failed"):
+        run_intervention(app, Span(years=1), Decree("x", "instant", None, [], []),
+                         confirm=ok_confirm, pick_replacement=no_pick)
+    assert app.repo.head() == head and load_state(app.main_world).counters["decree"] == 1
+
+
+def test_zero_time_audit_sees_mandatory_item(app):
+    app.client = FakeClient(scripted_agent(quiet_all()))
+    run_intervention(app, Span(), Decree("Velm swears fealty.", "instant", None, ["velm"], ["factions"]),
+                     confirm=ok_confirm, pick_replacement=no_pick)
+    audit = first_brief(app.client, "continuity", tick=2)
+    assert audit["mode"] == "audit"
+    assert [(m["id"], m["text"], m["kind"]) for m in audit["mandatory"]] == [
+        ("D-1", "Velm swears fealty.", "instant")]

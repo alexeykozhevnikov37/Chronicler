@@ -9,6 +9,7 @@ from .decree import Decree, canon_ids, decree_cap_lines, mandatory_item, preflig
 from .index import build_index
 from .record import PassRecord
 from .roles import DISPLAY
+from .runner import CallFailed
 from .state import load_state, save_state
 from .textio import read_text
 from .tick import (App, _world_yaml, make_ctx, run_tick, run_zero_pass, war_active,
@@ -115,7 +116,8 @@ def run_intervention(app: App, span: Span, decree: Decree, *, confirm: Callable[
             raise StepError("a step is paused waiting on an Inquiry")
         wy = _world_yaml(world)
         cal = Calendar.from_world(wy)
-        errors = validate_decree(decree, cal, parse_date(state.date), str(wy.get("magic")) == "none")
+        errors = validate_decree(decree, cal, parse_date(state.date), str(wy.get("magic")) == "none",
+                                 span.is_zero)
         if errors:
             raise StepError("; ".join(errors))
         end = None if span.is_zero else _checked_end(wy, cal, state.date, span)
@@ -123,8 +125,11 @@ def run_intervention(app: App, span: Span, decree: Decree, *, confirm: Callable[
         id = f"D-{state.take('decree')}"
         world_notes = read_text(world / "world_notes.md") if (world / "world_notes.md").exists() else ""
         ctx = make_ctx(app, cal, zero_pass_state(app, cal, prompt, [], []))
-        verdict = preflight(ctx, text=decree.text, kind=decree.kind, about=decree.about,
-                            world_notes=world_notes)
+        try:
+            verdict = preflight(ctx, text=decree.text, kind=decree.kind, about=decree.about,
+                                world_notes=world_notes)
+        except CallFailed as e:
+            raise StepError(f"Continuity failed ({e.reason}); the decree was not applied.") from e
         status = verdict.preflight["status"]
         if status == "declined":
             return Refused("declined", verdict.notes)
