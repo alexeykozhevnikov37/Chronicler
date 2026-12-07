@@ -157,7 +157,7 @@ class Repo:
     def start_call(self, name: str) -> str:
         self._check_agent()
         self._a("reset", "--hard", "-q")
-        self._a("clean", "-fdq")
+        self._a("clean", "-fdxq")
         self._a("checkout", "-q", "-B", self._call_ref(name), self.branch)
         return self.head(self.branch)
 
@@ -220,7 +220,7 @@ class Repo:
     def _park_agent(self) -> None:
         self._check_agent()
         self._a("reset", "--hard", "-q")
-        self._a("clean", "-fdq")
+        self._a("clean", "-fdxq")
         self._a("checkout", "-q", "--detach", self.branch)
 
     def finish_call(self, name: str) -> None:
