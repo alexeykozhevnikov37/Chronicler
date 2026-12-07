@@ -132,7 +132,7 @@ When the packet has `genesis: true`, this is the audit of the starting files of 
 - Events, a period, mandatory items and requests do not exist yet, so their absence is never a violation. Do not apply the rules about them.
 - The violations that apply are: it breaks `world.yaml`; it contradicts a canon line; it is impossible on its face; it uses a technique that is not listed (or a foundation sits in a domain technology file); a file states a fact outside its owner's domain or contradicts the owner's version.
 - Every domain canon file and technology file is already in the conversation, because all seven domains count as changed. `index.records` in the packet lists every entity of the world; open an entity file with `read_file` when a record cannot be judged alone.
-- A violation names the agent that owns the file. The fix says what to change; the owner of the file is the agent who would correct it.
+- A violation names the agent that owns the file. The fix says what to change; the Chronicler makes the one correction.
 - Write nothing unless a canon or technology line you own is itself at fault; you never repair an entity file.
 - Set `mode` to `audit`, and `result` to `pass` when you list no violations.
 
