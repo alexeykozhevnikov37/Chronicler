@@ -209,6 +209,7 @@ def test_late_trip_discards_revivals_of_the_reset_audit(app):
     assert r.paused["late"] is True and r.paused["tick"]["revivals"] == []
     answer_inquiry(app, Answer("define", "The clans rule."), confirm=lambda v: True)
     assert read_recent(app.main_world, 2, 1)[0]["revivals"] == []   # the re-run audit approved nothing
+    app.client = FakeClient(scripted_agent(quiet_all()))   # POP_EVENT is T1's and dated 105: invalid in the next tick
     run_step(app, Span(years=1))
     assert not (app.main_world / "factions/velm.md").exists()
 
