@@ -4,7 +4,7 @@ from chronicler.index import archive_sweep, build_index, write_index
 from chronicler.inbox import load_inbox
 from chronicler.roles import DOMAIN_ROLES
 from chronicler.textio import write_text
-from chronicler.tick import run_step
+from chronicler.step import run_step
 from tests.fakes import (FakeClient, brief_of, continuity_with, quiet_all, quiet_with,
                          revision_refuses, role_of, scripted_agent)
 from tests.test_tick import _publish, app  # noqa: F401

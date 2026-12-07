@@ -151,3 +151,29 @@ def revision_refuses(script):
             return [response(stop="refusal")]
         return script(files, kwargs)
     return wrapped
+
+
+def fail_first(script):
+    """Refuses the first call of its role, then behaves like `script`."""
+    seen = []
+
+    def wrapped(files, kwargs):
+        if not seen:
+            seen.append(1)
+            return [response(stop="refusal")]
+        return script(files, kwargs)
+    return wrapped
+
+
+def fail_in_tick(n, script):
+    """Refuses every call of its role whose brief period starts in tick `n` (1-based)."""
+    froms = []
+
+    def wrapped(files, kwargs):
+        start = brief_of(kwargs)["period"]["from"]
+        if start not in froms:
+            froms.append(start)
+        if froms.index(start) + 1 == n:
+            return [response(stop="refusal")]
+        return script(files, kwargs)
+    return wrapped

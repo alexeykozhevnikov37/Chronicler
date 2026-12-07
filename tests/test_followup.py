@@ -1,7 +1,8 @@
 from chronicler.calendar import Period, Span, WorldDate
 from chronicler.inbox import load_inbox
 from chronicler.textio import dump_yaml, load_yaml
-from chronicler.tick import TickState, run_step
+from chronicler.step import run_step
+from chronicler.tick import TickState
 from tests.fakes import (FakeClient, brief_of, is_first_turn, quiet_all, quiet_with, role_of,
                          scripted_agent)
 from tests.test_tick import _app, app  # noqa: F401  (fixtures)

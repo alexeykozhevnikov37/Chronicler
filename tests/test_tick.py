@@ -8,10 +8,10 @@ from chronicler.entity import dump_entity, load_entity
 from chronicler.inbox import load_inbox
 from chronicler.record import read_recent
 from chronicler.roles import DOMAIN_ROLES, ROLES
-from chronicler.call import TickFailed
 from chronicler.state import load_state
 from chronicler.textio import dump_yaml, load_yaml, read_text, write_text
-from chronicler.tick import App, StepError, run_step
+from chronicler.step import StepError, run_step
+from chronicler.tick import App
 from tests.conftest import _ent
 from tests.fakes import (FakeClient, brief_of, first_user_text, is_first_turn, quiet_all,
                          quiet_with, response, role_of, scripted_agent)
@@ -183,13 +183,6 @@ def test_missing_time_scale_limits_is_a_step_error(app):
     with pytest.raises(StepError, match="time_scale_limits.min or time_scale_limits.max"):
         run_step(app, Span(years=1))
     assert app.repo.head() == head
-
-
-def test_call_failure_propagates(app):
-    app.client = FakeClient(scripted_agent({**quiet_all(), "economy": lambda f, kw: [response(stop="refusal")]}))
-    with pytest.raises(TickFailed):
-        run_step(app, Span(years=1))
-    assert app.repo.guard().abandoned is not None
 
 
 def test_end_tick_ended_ids_are_sorted(app):

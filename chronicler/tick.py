@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .brief import build_brief, build_continuity_brief, select_recently_ended
 from .call import CallContext, call_with_retry, run_agent_call, run_continuity_call
-from .calendar import Calendar, Period, Span, parse_date, parse_span, split_until, within_limits
+from .calendar import Calendar, Period, parse_date
 from .config import AppConfig
 from .dossier import Dossier, DossierItem, build_dossier, select_upstream_events
 from .gitops import Repo
@@ -18,10 +18,6 @@ from .runner import CallFailed
 from .state import load_state, save_state
 from .verdict import Verdict
 from .textio import load_yaml, read_text
-
-
-class StepError(Exception):
-    pass
 
 
 @dataclass
@@ -37,13 +33,6 @@ class App:
     @property
     def agent_world(self) -> Path:
         return self.cfg.agent / self.cfg.world_rel
-
-
-@dataclass
-class StepResult:
-    prompt: int
-    ticks: list[PassRecord]
-    date: str
 
 
 def war_active(index: Index) -> bool:
@@ -340,39 +329,3 @@ def run_tick(app: App, cal: Calendar, period: Period, mandatory=()) -> PassRecor
     run_followups(app, cal, ts, ctx)
     apply_verdict(app, cal, ts, ctx, run_audit(app, cal, ts, ctx))
     return end_tick(app, cal, ts, ctx)
-
-
-def run_step(app: App, span: Span) -> StepResult:
-    repo, world = app.repo, app.main_world
-    with repo.lock():
-        g = repo.guard()
-        if not g.ok:
-            raise StepError(g.reason)
-        state = load_state(world)
-        if state.paused:
-            raise StepError("a step is paused waiting on an Inquiry")
-        wy = _world_yaml(world)
-        cal = Calendar.from_world(wy)
-        start = parse_date(state.date)
-        end = cal.add(start, span)
-        tsl = wy.get("time_scale_limits") or {}
-        missing = [k for k in ("min", "max") if k not in tsl]
-        if missing:
-            raise StepError("world.yaml has no time_scale_limits." + " or time_scale_limits.".join(missing))
-        lo, hi = (parse_span(str(tsl[k]))[0] for k in ("min", "max"))
-        if span.is_zero or not within_limits(cal, start, span, lo, hi):
-            raise StepError(f"the span is zero or outside the time scale limits "
-                            f"({tsl.get('min')} to {tsl.get('max')})")
-        prompt = repo.next_prompt()
-        limits = app.cfg.limits
-        ticks: list[PassRecord] = []
-        cur = start
-        while cur < end:
-            years = (limits.war_tick_years if war_active(build_index(world))
-                     else limits.tick_years)
-            period = split_until(cal, cur, end, years)[0]
-            ticks.append(run_tick(app, cal, period))
-            cur = period.end
-        repo.tag_prompt(prompt)
-        repo.push_prompt(prompt)
-        return StepResult(prompt, ticks, str(end))
