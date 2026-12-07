@@ -1,6 +1,7 @@
 """The desktop application: main window, start menu, Load world (v10 §17.1, §17.2)."""
 import os
 import sys
+import threading
 
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (QApplication, QLabel, QListWidget, QListWidgetItem, QMainWindow,
@@ -101,7 +102,8 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self.stack)
         self.start = StartMenu(self)
         self.load = LoadWorld(self)
-        self.genesis_view = GenesisView(self)
+        self.genesis_view: QWidget = QWidget()
+        self.genesis_stop = threading.Event()
         self.world_view: QWidget = QWidget()
         for w in (self.start, self.load, self.genesis_view, self.world_view):
             self.stack.addWidget(w)
@@ -113,8 +115,14 @@ class MainWindow(QMainWindow):
         self.load.refresh()
         self.stack.setCurrentWidget(self.load)
 
-    def show_genesis(self) -> None:
+    def show_genesis(self) -> GenesisView:
+        self.stack.removeWidget(self.genesis_view)
+        self.genesis_view.deleteLater()
+        self.genesis_stop = threading.Event()
+        self.genesis_view = GenesisView(self)
+        self.stack.addWidget(self.genesis_view)
         self.stack.setCurrentWidget(self.genesis_view)
+        return self.genesis_view
 
     def open_world(self, session) -> None:
         self.session = session
@@ -131,7 +139,7 @@ class MainWindow(QMainWindow):
             if answer != QMessageBox.Yes:
                 event.ignore()
                 return
-            self.runner.stop(self.session.stop if self.session else (lambda: None))
+            self.runner.stop(self.session.stop if self.session else self.genesis_stop.set)
         if self.session is not None:
             self.session.close()
             self.session = None

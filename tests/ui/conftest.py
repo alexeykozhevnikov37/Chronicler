@@ -18,3 +18,30 @@ def many_worlds(settings, world):
         r.commit_main("genesis")
         r.tag_prompt(1)
     return settings
+
+
+@pytest.fixture
+def fake_flow():
+    from tests.ui.fake_flow import FakeFlow
+    return FakeFlow()
+
+
+@pytest.fixture
+def opened():
+    return []
+
+
+@pytest.fixture
+def window(qtbot, settings, fake_flow, opened):
+    from chronicler.ui.app import MainWindow
+    from tests.ui.fake_session import FakeSession
+
+    def session_factory(settings, wid, client, progress):
+        opened.append(wid)
+        return FakeSession(wid)
+
+    w = MainWindow(settings, lambda: "client", session_factory=session_factory,
+                   genesis_factory=lambda *a: fake_flow)
+    qtbot.addWidget(w)
+    w.show()
+    return w
