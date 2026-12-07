@@ -14,7 +14,7 @@ from chronicler.step import StepError, run_step
 from chronicler.tick import App
 from tests.conftest import _ent
 from tests.fakes import (FakeClient, brief_of, first_user_text, is_first_turn, quiet_all,
-                         quiet_with, response, role_of, scripted_agent)
+                         quiet_with, role_of, scripted_agent)
 
 
 def _app(repo, tmp_path, magic="low"):

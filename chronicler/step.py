@@ -58,6 +58,7 @@ def run_step(app: App, span: Span) -> StepResult:
         g = repo.guard()
         if not g.ok:
             raise StepError(g.reason)
+        before = repo.head()
         state = load_state(world)
         if state.paused:
             raise StepError("a step is paused waiting on an Inquiry")
@@ -76,7 +77,7 @@ def run_step(app: App, span: Span) -> StepResult:
         prompt = repo.next_prompt()
         records, failure = _run_ticks(app, cal, StepState([prompt], str(end)), [])
         if not records and failure:
-            repo.reset_main(f"P-{repo.live_prompts()[-1]:04d}")
+            repo.reset_main(before)
             raise StepError(failure)
         repo.tag_prompt(prompt)
         repo.push_prompt(prompt)

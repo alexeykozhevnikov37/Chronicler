@@ -29,3 +29,4 @@ def test_first_tick_fails_prompt_abandoned(app):
         run_step(app, Span(years=10))
     assert app.repo.head() == head and app.repo.live_prompts() == live
     assert not app.repo._m("status", "--porcelain").strip()
+    assert app.repo.call_branches() == []
