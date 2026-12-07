@@ -6,6 +6,7 @@ from chronicler.calendar import Span
 from chronicler.blocks import ChoiceBlock
 from chronicler.session import Rejected, UndoNotice
 from chronicler.ui import texts
+from chronicler.ui.debug_view import DebugDialog
 from chronicler.ui.actions_view import ChoiceBlockWidget, NextActions, QuestionWidget
 
 HOURGLASS = ("⏳", "⌛")
@@ -313,7 +314,11 @@ class WorldView(QWidget):
             self.run_action("answer", lambda: self.session.answer_inquiry(choice))
 
     def _debug_clicked(self) -> None:
-        """Task 16 replaces this with the DebugDialog."""
+        message = self._selected_message()
+        if message is None:
+            return
+        self.debug_dialog = DebugDialog(message, self)
+        self.debug_dialog.show()
 
     # ---- worker events ---------------------------------------------------------
     def _on_progress(self, event: dict) -> None:
