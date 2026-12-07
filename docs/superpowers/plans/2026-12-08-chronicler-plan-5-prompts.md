@@ -50,6 +50,7 @@
 - [x] Wrote both prompts as complete system prompts. Their example reports validate against `REPORT_SCHEMA` and `VERDICT_SCHEMA`.
 - [x] `load_system_prompt(prompts_dir: Path, role: str, mode: str = "tick") -> str`, called with the call's `mode` at both call sites. Tests: `test_explore_call_uses_the_explore_prompt_for_every_domain_role`, `test_preflight_call_uses_the_preflight_prompt`, `test_other_modes_use_the_role_prompt_alone`.
 - [x] Removed the "load the explore skill" and "use the preflight skill" lines from the eight role prompts; deleted `skills/`.
+- [ ] **The preflight brief must carry `question` for an answer** (spec §8.2; the preflight prompt relies on it). Today `build_continuity_brief` (`chronicler/brief.py:77-83`) has no such argument, and neither `preflight_call` (`chronicler/decree.py:67-72`) nor the step (`chronicler/step.py:227`) passes one. Add `question: str | None = None` to `build_continuity_brief`, put `"question"` in the preflight brief when it is given, pass the paused Inquiry's question from the answer path, and test it in `tests/test_inquiry.py` or `tests/test_decree.py` (an answer's preflight brief holds the question; a decree's holds none). If this is dropped instead, remove `question` and the "answer to the Inquiry's `question`" sentence from `Continuity-preflight-prompt.md`.
 - [ ] Add to `tests/test_prompts.py` (Task 2 creates the file and the `report_example` helper): `test_mode_prompts_exist_and_stand_alone` (each file starts with a `# ` title, contains `## Role` and `## Report format`, no `{world_stub}`, no word `skill`), `test_explore_prompt_example_matches_schema`, `test_preflight_prompt_example_matches_schema`, `test_explore_prompt_cap_matches_limits` (`at most (\d+) files` equals `Limits().explore_files`), `test_preflight_prompt_lists_all_four_statuses`.
 
 ---
@@ -69,10 +70,10 @@
   - `test_domain_report_example_matches_schema`: `jsonschema.validate(report_example(text), REPORT_SCHEMA)`.
   - `test_domain_report_example_uses_the_role_code`: event ids contain `-<code>-` with the code from §8.3 (env, arc, pop, eco, cul, fac, con), and `inbox_out[].to` is in `DOMAIN_ROLES`.
   - `test_domain_prompt_caps_match_limits`: the body-word cap (regex `(\d+) words`) equals `Limits().body_words` and the summary cap (`(\d+) characters`) equals `summary_chars`; the technology file size (`about (\d+) entries`) equals `tech_entries`; the file caps (`at most (\d+) files`) equal `revision_files` or `explore_files`. Each regex is searched in the sentence it belongs to; a prompt that does not state a number is not failed.
-  - `test_domain_prompt_dates_are_full`: every date-like string in the prompt matches `\d+-\d\d-\d\d`.
+  - `test_domain_prompt_dates_are_full`: the regex `(?<![\d-])\d{1,2}-\d\d(?![\d-])` (a month-day pair that is not the tail or head of a longer date) finds nothing, and every `\d+-\d\d-\d\d` date in the examples parses as `Y-MM-DD`.
   - `test_domain_prompt_names_every_tool`: mentions `read_necessary_files`, `read_file` and `write_file`; the tools paragraph says the app inserts the first one.
   - `test_domain_prompt_has_no_skill_or_mode_branch`: no word `skill`, and no sentence that sends the agent elsewhere for `mode` `explore` (an explore call never reads this prompt).
-- [ ] **Step 2: Run** `python -m pytest tests/test_prompts.py -k domain -v`. Expected: only the stale-text test fails on all seven; the schema and role-code tests already pass (the examples validate today) and guard against drift.
+- [ ] **Step 2: Run** `python -m pytest tests/test_prompts.py -k domain -v`. Expected: on all seven, the stale-text test (git lines), the caps test ("400 words at most" against `body_words` 450) and the tools test (the paragraph names two tools) fail. The schema and role-code tests already pass (the examples validate today) and guard against drift. The "about 20 entries" check finds nothing in Environment, which owns no technology file, and is skipped there.
 - [ ] **Step 3: Revise each prompt.** The same edits apply to all seven; read the file first, because the numbers differ by domain:
   - `{world_stub}/` is already removed from all prompts (paths relative to the world folder, as the tools take them); the test pins it.
   - Delete "You never run git", "Do not commit; the Chronicler does" and the git line of the mistakes list. Replace with one sentence: files are written only with `write_file`, and the app saves them.
@@ -95,8 +96,8 @@
 - Test: `tests/test_prompts.py`
 
 **Interfaces:**
-- Consumes: `VERDICT_SCHEMA` (`chronicler/verdict.py:19`), `report_example` (Task 2), the Genesis packet (`chronicler/genesis.py:357`: `period: null`, `mandatory: []`, `calls: []`, `genesis: true`).
-- Produces: a prompt whose example verdict validates, and which describes the three jobs: audit, Genesis audit, preflight.
+- Consumes: `VERDICT_SCHEMA` (`chronicler/verdict.py:19`), `report_example` (Task 2), the Genesis packet (`chronicler/genesis.py:355-358`: `period: null`, `mandatory: []`, `calls: []`, `findings: {}`, `genesis: true`, and `index.records` holding every entity of the world).
+- Produces: a prompt whose example verdict validates, and which describes two jobs: the audit of a pass and the audit of the starting files at Genesis.
 
 - [ ] **Step 1: Write the failing tests**
   - `test_continuity_prompt_has_no_stale_text`: as in Task 2.
@@ -106,9 +107,9 @@
   - `test_continuity_caps_match_limits`: `canon_world`, `canon_domain` and `tech_entries` values match `Limits`.
 - [ ] **Step 2: Run** `python -m pytest tests/test_prompts.py -k continuity -v`. Expected: FAIL.
 - [ ] **Step 3: Revise the prompt.**
-  - Same mechanical edits as Task 2 (relative paths, no git, three tools). Lower-case the role names in the example (`"agent": "economy"`, `"from": "economy"`): the schema enum is lower case and the example fails it today.
+  - Same mechanical edits as Task 2 (relative paths, no git). The tools paragraph says "two tools": Continuity has `read_necessary_files`, `read_file` and `write_file` in an audit, so say three. Lower-case the role names in the example (`"agent": "economy"`, `"from": "economy"`): the schema enum is lower case and the example fails it today.
   - The `preflight` branch is already gone (Task 1). The prompt describes the audit and the Genesis audit only; remove the preflight status from its report format and the `preflight` field notes except the required `status: none`, and drop the "When to ask the user" text about decrees.
-  - Add a Genesis audit section: the brief has `genesis: true` and no period. Judge only the starting files against `world.yaml`, canon and each other. Events, a period, mandatory items and requests do not exist, so their absence is never a violation. The usual violations that apply are `world.yaml`, canon, impossible facts, technology that is not listed, and facts stated outside the owner's domain. The fix names the agent that owns the file, and the app then gives a Genesis fix call (`Chronicler-genesis_fix-prompt.md`), not a domain revision.
+  - Add a Genesis audit section: the brief has `genesis: true` and no period. Judge only the starting files against `world.yaml`, canon and each other. Events, a period, mandatory items and requests do not exist, so their absence is never a violation. The usual violations that apply are `world.yaml`, canon, impossible facts, technology that is not listed, and facts stated outside the owner's domain. The fix names the agent that owns the file, and the owner of the file will be asked to correct it. The brief has no diff, so "work from the diff" does not apply: every domain canon and technology file is already in the conversation (`changed_domains` is all domains, `genesis.py:317`), and the index records of the packet list every entity.
   - Canon caps from `Limits`, including `canon_boundaries` and `canon_decrees`; one `canon_line_chars` limit for a line.
   - Event ids and the verdict example match `VERDICT_SCHEMA` exactly.
 - [ ] **Step 4: Run** `python -m pytest tests/test_prompts.py -v`. Expected: PASS.
@@ -131,12 +132,12 @@
   - `test_every_chronicler_kind_has_a_written_prompt` (parametrized over `KINDS`): the file starts with `# Chronicler`, is longer than 2000 characters, and does not contain `Placeholder`.
   - `test_no_prompt_without_a_kind`: every `Chronicler-*-prompt.md` file in `prompts/` belongs to a name in `KINDS` (the removed `boundary` and `notes` prompts must not return).
   - `test_chronicle_prompt_forbids_suggesting_the_next_action`: the chronicle prompt contains "Never suggest what the user should do next".
-  - `test_chronicler_prompts_carry_no_git_or_stub_text`: none contain `{world_stub}`.
-  - `test_prompts_never_mention_each_other` (parametrized over every file in `prompts/`): the text contains none of the other prompt file names or stems (`-system-prompt`, `-explore-prompt`, `-preflight-prompt`, `Chronicler-<kind>`), no word `skill`, and no `above` that refers to instructions (flag the phrases "above" and "below" for a human to read and list the allowed ones in the test).
-  - `test_role_prompts_describe_only_their_own_calls`: no domain role prompt contains `explore` or `preflight`; `Continuity-system-prompt.md` contains no `preflight`.
+  - `test_chronicler_prompts_carry_no_stub_text`: none contain `{world_stub}`. They may say "git repository" in their introduction, so there is no git check here.
+  - `test_prompts_never_mention_each_other` (parametrized over every file in `prompts/`): the text contains none of the other prompt file names or stems (`-system-prompt`, `-explore-prompt`, `-preflight-prompt`, `Chronicler-<kind>`) and no word `skill`. "above" and "below" are allowed only in an explicit list of in-prompt references kept in the test (for example "listed above" and "nowhere above" in the Continuity audit prompt, "four sources above" in the preflight prompt, and the ones in the Chronicler span and end_of_tick prompts); a new use fails the test until a human reads it.
+  - `test_role_prompts_describe_only_their_own_calls`: no domain role prompt contains `explore` or `preflight`; `Continuity-system-prompt.md` contains no `preflight call`, `in a preflight` or `before a decree`. It keeps the required `preflight` key in its example verdict and the field note, so the bare word is allowed there.
 - [ ] **Step 2: Run** `python -m pytest tests/test_prompts.py -k chronicler -v`. Expected: the first may already PASS (prompts exist); fix only what fails.
 - [ ] **Step 3: Tighten `test_prompts_exist`** in `tests/test_chron.py` so it no longer accepts the placeholder text.
-- [ ] **Step 4: Update spec §16.11** to a "Settled since v9" entry: the prompts are revised and the skills are gone (Plan 5), explore and preflight have system prompts of their own, and the Chronicler prompts are written.
+- [ ] **Step 4: Update the spec.** §16.11 becomes a "Settled since v9" entry: the prompts are revised and the skills are gone (Plan 5), explore and preflight have system prompts of their own, and the Chronicler prompts are written. Three more lines are now wrong: §3.1 ("Skills, as code paths": say "Actions, as code paths"), §10.1 step 3 ("the role's system prompt": an explore or preflight call has a prompt of its own), and the §8.6 explore row ("No events, status changes or technology changes": add "no new entity files, and no change to `links`, `ongoing` or `as_of`", as `lint.py::_rule_explore` enforces).
 - [ ] **Step 5: Run the whole suite** `python -m pytest`. Expected: all PASS.
 - [ ] **Step 6: Commit** `test: pin the written prompts; settle spec item 11`
 

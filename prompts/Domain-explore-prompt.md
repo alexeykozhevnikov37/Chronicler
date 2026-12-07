@@ -44,7 +44,7 @@ You read:
 You write, with `write_file`, whole files:
 - **At most 5 files**, each an existing entity file in your own domain's folder. The auditor reads every changed file in one pass, so the change set stays small.
 
-You never write a new file, a canon file, a technology file or anything outside your own folder. The tool refuses such paths.
+You never write a new file, a technology file, a canon file or anything outside your own folder. The tool refuses a canon file and any path outside your folder. A new file or a technology file is accepted by the tool but rejected afterwards by the checks on your changes, and you then get one short round to take it out.
 
 `world_notes` in your brief holds the user's standing wishes, such as how new things are named. Follow them wherever they apply.
 
