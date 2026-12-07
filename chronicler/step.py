@@ -10,7 +10,7 @@ from .decree import (Answer, Decree, canon_ids, decree_cap_lines, mandatory_item
 from .index import build_index
 from .record import PassRecord
 from .roles import DISPLAY
-from .runner import CallFailed
+from .runner import CallFailed, Stopped
 from .state import load_state, save_state
 from .textio import read_text, write_text
 from .tick import (App, Paused, TickState, _world_yaml, apply_answer, continue_tick, cut_before,
@@ -89,6 +89,8 @@ def run_step(app: App, span: Span) -> StepResult:
         state = load_state(world)
         if state.paused:
             raise StepError("a step is paused waiting on an Inquiry")
+        if app.stop.is_set():
+            raise Stopped()
         wy = _world_yaml(world)
         cal = Calendar.from_world(wy)
         end = _checked_end(wy, cal, state.date, span)

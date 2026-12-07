@@ -1,6 +1,6 @@
 from chronicler.calendar import Period, WorldDate
 from chronicler.record import (CallRecord, PassRecord, ids_in, last_reads, read_recent,
-                               write_record)
+                               render_record, write_record)
 from chronicler.runner import Usage
 from chronicler.tools import ReadEntry
 
@@ -62,3 +62,14 @@ def test_named_record(world):
                      name="ticks/P-0004-decree.md")
     assert write_record(world, rec) == "ticks/P-0004-decree.md"
     assert (world / "ticks/P-0004-decree.md").read_text(encoding="utf-8").count("# Pass P-0004-decree") == 1
+
+
+def test_record_moves_and_timing(world):
+    p = Period(WorldDate(100, 1, 1), WorldDate(110, 1, 1))
+    rec = PassRecord(1, p, "", "", [_call("T1-1-factions", "factions", [])],
+                     moves={"archived": ["old"], "revived": [], "restored": ["velm"]},
+                     chronicler=[{"call": "end_of_tick", "started": "x", "seconds": 1.0,
+                                  "usage": {"input": 1, "output": 2}}])
+    text = render_record(rec)
+    assert "## App moves" in text and "restored" in text and "## Chronicler calls" in text
+    assert "started " in text and " s, model " in text

@@ -2,6 +2,7 @@ import pytest
 
 from chronicler.calendar import Span
 from chronicler.state import load_state
+from chronicler.runner import Stopped
 from chronicler.step import StepError, run_step
 from tests.fakes import (FakeClient, fail_first, fail_in_tick, quiet_all, quiet_with, response,
                          scripted_agent)
@@ -29,4 +30,12 @@ def test_first_tick_fails_prompt_abandoned(app):
         run_step(app, Span(years=10))
     assert app.repo.head() == head and app.repo.live_prompts() == live
     assert not app.repo._m("status", "--porcelain").strip()
+    assert app.repo.call_branches() == []
+
+
+def test_stop_before_tick(app):
+    app.client = FakeClient(scripted_agent(quiet_all()))
+    app.stop.set()
+    with pytest.raises(Stopped):
+        run_step(app, Span(years=40))
     assert app.repo.call_branches() == []

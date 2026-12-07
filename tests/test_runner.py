@@ -4,7 +4,7 @@ import anthropic
 import pytest
 
 from chronicler.config import Limits
-from chronicler.runner import AgentSession, CallFailed
+from chronicler.runner import AgentSession, CallFailed, Stopped
 from chronicler.tools import ToolBox, minimal_set
 from tests.fakes import FakeClient, response, text, tool
 
@@ -110,3 +110,11 @@ def test_reply_continues_and_usage_sums(world):
     s = AgentSession(c, "m", "S", box(world), Limits())
     s.start("B"); assert s.reply("fix it") == "log: ok"
     assert (s.usage.input, s.usage.output, s.usage.cache_write, s.turns) == (20, 10, 4, 2)
+
+
+def test_stop_before_request(world):
+    client = FakeClient([])
+    s = AgentSession(client, "m", "ROLE=factions", box(world), Limits(), stop=lambda: True)
+    with pytest.raises(Stopped):
+        s.start("brief")
+    assert client.calls == []

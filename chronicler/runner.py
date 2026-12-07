@@ -1,5 +1,8 @@
 """The tool loop that drives one domain-agent conversation (§8.4, §10.1)."""
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 import anthropic
 
@@ -34,10 +37,15 @@ class CallFailed(Exception):
         self.detail = detail
 
 
+class Stopped(Exception):
+    """The user stopped the run; not a `CallFailed`, so never retried."""
+
+
 class AgentSession:
     def __init__(self, client, model: str, system: str, box: ToolBox, limits: Limits,
                  effort: str | None = None, inline_minimal: bool = False,
-                 output_schema: dict | None = None):
+                 output_schema: dict | None = None,
+                 stop: Callable[[], bool] | None = None):
         self.client = client
         self.model = model
         self.system = system
@@ -46,11 +54,15 @@ class AgentSession:
         self.effort = effort
         self.inline_minimal = inline_minimal
         self.output_schema = output_schema
+        self.stop = stop
+        self.started = ""
+        self.model_seconds = 0.0
         self.messages: list = []
         self.usage = Usage()
         self.turns = 0
 
     def start(self, brief_text: str) -> str:
+        self.started = datetime.now(timezone.utc).isoformat(timespec="seconds")
         rendered = render_minimal(self.box.read_necessary_files())
         if self.inline_minimal:
             self.messages.append({"role": "user", "content": f"{brief_text}\n\n{rendered}"})
@@ -67,6 +79,8 @@ class AgentSession:
         return self._loop()
 
     def _request(self):
+        if self.stop is not None and self.stop():
+            raise Stopped()
         kwargs = dict(
             model=self.model,
             system=[{"type": "text", "text": self.system, "cache_control": {"type": "ephemeral"}}],
@@ -82,10 +96,13 @@ class AgentSession:
             output_config["format"] = {"type": "json_schema", "schema": self.output_schema}
         if output_config:
             kwargs["output_config"] = output_config
+        t0 = time.monotonic()
         try:
             return self.client.messages.create(**kwargs)
         except anthropic.APIError as e:
             raise CallFailed("api", str(e)) from e
+        finally:
+            self.model_seconds += time.monotonic() - t0
 
     def _loop(self) -> str:
         for _ in range(self.limits.max_turns):

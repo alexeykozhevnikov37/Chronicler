@@ -1,5 +1,6 @@
 """One pass of the domain agents (tick) and one step of the world (spec §10.3)."""
 import copy
+import threading
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -34,6 +35,9 @@ class App:
     # Plan 4 sets this to the Chronicler model's comparison of a report with the open boundaries;
     # each dict it returns is {"question", "boundary"}.
     boundary_check: Callable[[CallRecord], list[dict]] | None = None
+    progress: Callable[[dict], None] = lambda e: None
+    stop: threading.Event = field(default_factory=threading.Event)
+    call_log: list[dict] = field(default_factory=list)
 
     @property
     def main_world(self) -> Path:
@@ -51,6 +55,11 @@ def war_active(index: Index) -> bool:
 
 def _world_yaml(world: Path) -> dict:
     return load_yaml(read_text(world / "world.yaml")) or {}
+
+
+def _moves(d: dict | None) -> dict:
+    d = d or {}
+    return {k: list(d.get(k) or []) for k in ("archived", "revived", "restored")}
 
 
 @dataclass
@@ -74,6 +83,8 @@ class TickState:
     calls: list[CallRecord] = field(default_factory=list)
     agents_done: bool = False
     spent: int = 0   # call attempts, the ceiling budget; `call_no` only names calls
+    moves: dict = field(default_factory=lambda: {"archived": [], "revived": [], "restored": []})
+    log_start: int = 0   # runtime only: `len(app.call_log)` when the tick starts or continues
 
     def to_dict(self) -> dict:
         return copy.deepcopy({
@@ -83,7 +94,7 @@ class TickState:
             "events": self.events, "ran": self.ran, "call_no": self.call_no,
             "start_active": self.start_active, "next_role": self.next_role, "notes": self.notes,
             "revivals": self.revivals, "verdict": self.verdict, "done": self.done,
-            "agents_done": self.agents_done, "spent": self.spent,
+            "agents_done": self.agents_done, "spent": self.spent, "moves": self.moves,
         })
 
     @classmethod
@@ -97,7 +108,8 @@ class TickState:
                    start_active=list(d["start_active"] or []), next_role=d.get("next_role"),
                    notes=list(d["notes"] or []), revivals=list(d["revivals"] or []),
                    verdict=d.get("verdict"), done=list(d["done"] or []),
-                   agents_done=bool(d.get("agents_done", False)), spent=int(d.get("spent", 0)))
+                   agents_done=bool(d.get("agents_done", False)), spent=int(d.get("spent", 0)),
+                   moves=_moves(d.get("moves")))
 
 
 @dataclass
@@ -111,7 +123,8 @@ def make_ctx(app: App, cal: Calendar, ts: TickState) -> CallContext:
     return CallContext(cfg=app.cfg, repo=app.repo, client=app.client, cal=cal, tick=ts.tick,
                        period=ts.period, index=build_index(world), inbox=load_inbox(world),
                        state=load_state(world), ran=list(ts.ran), call_no=ts.call_no, spent=ts.spent,
-                       pass_id=ts.pass_id)
+                       pass_id=ts.pass_id, progress=app.progress, stop=app.stop.is_set,
+                       call_log=app.call_log)
 
 
 def _sync(ts: TickState, ctx: CallContext) -> None:
@@ -137,12 +150,15 @@ def start_tick(app: App, cal: Calendar, period: Period, mandatory: list[dict]) -
     index = build_index(world)
     start_notes: list[str] = []
     prev = read_recent(world, tick, 1)
+    moves = _moves(None)
     for rid in (prev[0].get("revivals") or []) if prev else []:
         if rid in index.tombstones:
             restore(world, index, rid)
+            moves["restored"].append(rid)
             start_notes.append(f"revived {rid}")
             index = build_index(world)
-    _moved, unlinks = archive_sweep(world, index)
+    moved, unlinks = archive_sweep(world, index)
+    moves["archived"] = list(moved)
     for owner, linker, ended in unlinks:
         about = [linker, ended]
         if any(i.status == "pending" and i.kind == "unlink" and i.to == owner and i.about == about
@@ -164,7 +180,8 @@ def start_tick(app: App, cal: Calendar, period: Period, mandatory: list[dict]) -
         tick=tick, pass_id=f"T{tick}", period=period, zero_time=False, mandatory=list(mandatory),
         roles=roles, events=[], ran=[], call_no=0,
         start_active=[i for i, r in index.active.items() if r.status == "active"],
-        next_role=None, notes=start_notes, revivals=[], verdict=None, done=[])
+        next_role=None, notes=start_notes, revivals=[], verdict=None, done=[], moves=moves,
+        log_start=len(app.call_log))
 
 
 def _brief_and_dossier(app: App, cal: Calendar, ts: TickState, ctx: CallContext, recent: list[dict],
@@ -341,6 +358,7 @@ def apply_verdict(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
                           f"audit-{ts.pass_id}", False, text)
     save_inbox(world, ctx.inbox)
     ts.revivals = [r["id"] for r in verdict.revivals if r["approved"]]
+    ts.moves["revived"] = _union_ids(ts.moves["revived"], ts.revivals)
     if ts.zero_time:
         ts.notes.extend(f"late inquiry: {q['event']} {q['boundary']}" for q in verdict.inquiries)
         return []
@@ -349,7 +367,11 @@ def apply_verdict(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
              "late": True} for q in verdict.inquiries]
 
 
-def _pass_record(ts: TickState, ctx: CallContext, name: str | None = None,
+def _union_ids(old: list[str], new: list[str]) -> list[str]:
+    return list(dict.fromkeys([*old, *new]))
+
+
+def _pass_record(app: App, ts: TickState, ctx: CallContext, name: str | None = None,
                  paused: bool = False) -> PassRecord:
     by_path = {r.path: r.id for r in ctx.index.active.values()}
     changed: list[str] = []
@@ -364,7 +386,9 @@ def _pass_record(ts: TickState, ctx: CallContext, name: str | None = None,
     return PassRecord(tick=ts.tick, period=ts.period, open_threads=ctx.state.open_threads,
                       digest=ctx.state.last_tick_digest, calls=ts.calls, changed=changed,
                       ended=ended, notes=ts.notes, verdict=ts.verdict, revivals=ts.revivals,
-                      name=name, paused=paused)
+                      name=name, paused=paused, moves=copy.deepcopy(ts.moves),
+                      chronicler=[{k: e[k] for k in ("call", "started", "seconds", "usage")}
+                                  for e in app.call_log[ts.log_start:] if e.get("kind") == "chronicler"])
 
 
 def end_tick(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
@@ -376,7 +400,8 @@ def end_tick(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
         ctx.state.date = end
         ctx.state.age_texture(ts.tick, limits)
     save_state(world, ctx.state)
-    record = _pass_record(ts, ctx, name)
+    record = _pass_record(app, ts, ctx, name)
+    app.call_log.append({"kind": "moves", **ts.moves})
     # A tick that was paused already has its record: the rest is appended to it.
     write_record(world, record, resume=True)
     write_index(world, ctx.index)
@@ -416,7 +441,7 @@ def _maybe_pause(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
         "step": {"prompts": list(step.prompts), "end": step.end, "inquiries": step.inquiries},
         "lead_up": [e["summary"] for e in ts.events],
     }
-    write_record(world, _pass_record(ts, ctx, paused=True), resume=True)
+    write_record(world, _pass_record(app, ts, ctx, paused=True), resume=True)
     save_state(world, ctx.state)
     prompt = step.prompts[-1]
     repo.commit_main(f"[{cfg.world}] {ts.pass_id} {ts.period.end} | paused for {id}")
@@ -428,6 +453,7 @@ def _maybe_pause(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
 def continue_tick(app: App, cal: Calendar, ts: TickState,
                   step: "StepState | None") -> PassRecord | Paused:
     """Run the rest of a started tick: agents from `ts.next_role`, follow-ups, audit, end."""
+    ts.log_start = len(app.call_log)
     ctx = make_ctx(app, cal, ts)
     while triggers := run_agents(app, cal, ts, ctx):
         paused = _maybe_pause(app, cal, ts, ctx, step, triggers)
@@ -503,7 +529,8 @@ def zero_pass_state(app: App, cal: Calendar, prompt: int, mandatory: list[dict],
         period=Period(cal.add_days(today, -1), today), zero_time=True, mandatory=list(mandatory),
         roles=[r for r in DOMAIN_ROLES if r in roles], events=[], ran=[], call_no=0,
         start_active=[i for i, r in build_index(app.main_world).active.items() if r.status == "active"],
-        next_role=None, notes=[], revivals=[], verdict=None, done=[])
+        next_role=None, notes=[], revivals=[], verdict=None, done=[],
+        log_start=len(app.call_log))
 
 
 def run_zero_pass(app: App, cal: Calendar, prompt: int, kind: str, mandatory: list[dict],

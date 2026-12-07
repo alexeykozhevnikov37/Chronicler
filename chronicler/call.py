@@ -1,6 +1,8 @@
 """One agent call from a git call branch to master (spec §10.1)."""
+import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import TypeVar
 
@@ -11,7 +13,7 @@ from .gitops import Repo
 from .inbox import Inbox, save_inbox
 from .index import Index, build_index, write_index
 from .lint import lint_call, passing_files
-from .record import CallRecord
+from .record import CallRecord, debug_entry
 from .report import REPORT_SCHEMA, ReportError, parse_report, validate_report
 from .roles import DISPLAY
 from .runner import AgentSession, CallFailed
@@ -40,6 +42,9 @@ class CallContext:
     call_no: int = 0
     spent: int = 0  # call attempts so far: the ceiling budget; `call_no` only names calls
     pass_id: str = ""
+    progress: Callable[[dict], None] = lambda e: None
+    stop: Callable[[], bool] = lambda: False
+    call_log: list[dict] = field(default_factory=list)
 
     def __post_init__(self):
         if not self.pass_id:
@@ -140,6 +145,19 @@ def _lint_revise_merge(ctx: CallContext, name: str, role: str, mode: str, box: T
     return result, merged, commit
 
 
+def _failed_entry(name: str, role: str, mode: str, started: str, seconds: float,
+                  session: AgentSession | None, reason: str) -> dict:
+    u = session.usage if session is not None else None
+    return {"kind": "agent", "name": name, "role": role, "mode": mode, "started": started,
+            "seconds": seconds, "model_seconds": session.model_seconds if session else 0.0,
+            "usage": {"input": u.input if u else 0, "output": u.output if u else 0},
+            "minimal": [], "reads": [], "written": [], "merged": [], "notes": [], "failed": reason}
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
 def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[str],
                    dossier_foreign: list[str], mode: str = "tick", *, ordinary: bool = False,
                    file_report: bool = True) -> CallRecord:
@@ -150,13 +168,17 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
     ctx.call_no += 1
     ctx.spent += 1
     name = f"{ctx.pass_id}-{ctx.call_no}-{role}"
+    ctx.progress({"kind": "agent", "role": role, "mode": mode})
+    started, t0 = _now(), time.monotonic()
+    session = None
     repo.commit_main(f"[{cfg.world}] {ctx.pass_id} {end} | app")
     base = repo.start_call(name)
     try:
         minimal = minimal_set(role, dossier_own, dossier_foreign)
         box = ToolBox(role, agent_w, minimal, mode, limits)
         session = AgentSession(ctx.client, cfg.models[role], load_system_prompt(cfg.prompts_dir, role),
-                               box, limits, cfg.effort.get(role), output_schema=REPORT_SCHEMA)
+                               box, limits, cfg.effort.get(role), output_schema=REPORT_SCHEMA,
+                               stop=ctx.stop)
         notes: list[str] = []
         pending = {i.id for i in ctx.inbox.pending_for(role)}
 
@@ -173,8 +195,11 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
             ctx, name, role, mode, box, session, check, report, dossier_own, notes,
             lambda r: commit_subject(cfg.world, ctx.pass_id, end, role, r.events), "report")
         repo.finish_call(name)
-    except Exception:
+    except Exception as e:
         repo.discard_call(name)
+        if isinstance(e, CallFailed):
+            ctx.call_log.append(_failed_entry(name, role, mode, started, time.monotonic() - t0,
+                                              session, e.reason))
         raise
 
     if file_report:
@@ -192,10 +217,13 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
         if role not in ctx.ran:
             ctx.ran.append(role)
 
-    return CallRecord(name=name, role=role, mode=mode, brief=brief, minimal=minimal,
-                      reads=list(box.read_log), written=list(box.written), report=asdict(report),
-                      merged=merged, usage=session.usage, turns=session.turns, notes=notes,
-                      base=base, commit=commit)
+    rec = CallRecord(name=name, role=role, mode=mode, brief=brief, minimal=minimal,
+                     reads=list(box.read_log), written=list(box.written), report=asdict(report),
+                     merged=merged, usage=session.usage, turns=session.turns, notes=notes,
+                     base=base, commit=commit, started=started, seconds=time.monotonic() - t0,
+                     model_seconds=session.model_seconds)
+    ctx.call_log.append(debug_entry(rec))
+    return rec
 
 
 def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_domains: list[str],
@@ -210,13 +238,17 @@ def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_dom
     ctx.call_no += 1
     ctx.spent += 1
     name = f"{ctx.pass_id}-{ctx.call_no}-{role}"
+    ctx.progress({"kind": "agent", "role": role, "mode": mode})
+    started, t0 = _now(), time.monotonic()
+    session = None
     repo.commit_main(f"[{cfg.world}] {ctx.pass_id} {end} | app")
     base = repo.start_call(name)
     try:
         minimal = minimal_set(role, [], [], changed_domains)
         box = ToolBox(role, agent_w, minimal, mode, limits)
         session = AgentSession(ctx.client, cfg.models[role], load_system_prompt(cfg.prompts_dir, role),
-                               box, limits, cfg.effort.get(role), output_schema=VERDICT_SCHEMA)
+                               box, limits, cfg.effort.get(role), output_schema=VERDICT_SCHEMA,
+                               stop=ctx.stop)
         notes: list[str] = []
 
         def check(text: str):
@@ -239,8 +271,11 @@ def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_dom
             verdict, merged, commit = _lint_revise_merge(
                 ctx, name, role, mode, box, session, check, verdict, [], notes, subject_of, "verdict")
         repo.discard_call(name)
-    except Exception:
+    except Exception as e:
         repo.discard_call(name)
+        if isinstance(e, CallFailed):
+            ctx.call_log.append(_failed_entry(name, role, mode, started, time.monotonic() - t0,
+                                              session, e.reason))
         raise
 
     if commit is not None:
@@ -249,5 +284,7 @@ def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_dom
     rec = CallRecord(name=name, role=role, mode=mode, brief=brief, minimal=minimal,
                      reads=list(box.read_log), written=list(box.written) if mode == "audit" else [],
                      report=asdict(verdict), merged=merged, usage=session.usage, turns=session.turns,
-                     notes=notes, base=base, commit=commit)
+                     notes=notes, base=base, commit=commit, started=started,
+                     seconds=time.monotonic() - t0, model_seconds=session.model_seconds)
+    ctx.call_log.append(debug_entry(rec))
     return verdict, rec

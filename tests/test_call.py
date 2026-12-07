@@ -116,3 +116,13 @@ def test_commit_subject():
     assert commit_subject("valdoria", "T37", "431-06-30", "economy", ev) == \
         "[valdoria] T37 431-06-30 | Economy: Grain crisis in Karth."
     assert commit_subject("v", "T1", "1-01-01", "culture", []).endswith("Culture & Religion: quiet period.")
+
+
+def test_call_timings_progress_and_log(ctx):
+    events = []
+    ctx.progress = events.append
+    ctx.client = FakeClient(scripted_agent({"factions": quiet_with()}))
+    rec = run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
+    assert events == [{"kind": "agent", "role": "factions", "mode": "tick"}]
+    assert rec.started and rec.seconds >= rec.model_seconds >= 0
+    assert ctx.call_log[-1]["name"] == rec.name and ctx.call_log[-1]["merged"] == ["factions/karth.md"]
