@@ -130,3 +130,10 @@ def app(repo, prompts):
     cfg = AppConfig(repo=repo.main, agent=repo.agent, world="testia", prompts_dir=prompts,
                     models=dict(DEFAULT_MODELS))
     return App(cfg, repo, None)
+
+
+@pytest.fixture
+def settings(tmp_path, prompts, git_env):
+    from chronicler.config import Settings
+
+    return Settings(worlds_home=tmp_path / "home", prompts_dir=prompts)
