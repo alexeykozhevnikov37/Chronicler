@@ -120,3 +120,21 @@ def test_close_during_genesis_call_stops_flow(qtbot, window, fake_flow, monkeypa
     ev = QCloseEvent(); window.closeEvent(ev)
     assert ev.isAccepted() and window.genesis_stop.is_set()
     fake_flow.block.set()
+
+
+def test_open_failure_retry_does_not_confirm_again(qtbot, window, fake_flow, opened):
+    real = window.session_factory
+    attempts = []
+    def flaky(*a):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise RuntimeError("cannot open")
+        return real(*a)
+    window.session_factory = flaky
+    g = window.show_genesis(); _fill(g); g.send_button.click()
+    qtbot.waitUntil(lambda: g.current() == "sheet")
+    g.confirm_button.click()
+    qtbot.waitUntil(lambda: "cannot open" in g.error_label.text())
+    g.confirm_button.click()
+    qtbot.waitUntil(lambda: window.stack.currentWidget() is window.world_view)
+    assert fake_flow.calls.count(("confirm",)) == 1 and opened == ["valdoria"]

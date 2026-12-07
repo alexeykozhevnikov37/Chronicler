@@ -19,8 +19,16 @@ def test_debug_rows():
     assert all(len(r) == 11 for r in rows)
 
 
-def test_debug_dialog_opens(qtbot, world_view):
+def test_debug_dialog_opens(qtbot, world_view, fake_session):
+    fake_session.messages.items[-1].debug = [{"kind": "chronicler", "call": "recall", "seconds": 1.0}]
+    world_view.refresh()
     world_view.panel.list.setCurrentRow(world_view.panel.list.count() - 1)
     world_view.debug_button.click()
     d = world_view.debug_dialog
     assert d.table.columnCount() == 11 and d.windowTitle().startswith("Debug: ")
+    assert d.table.rowCount() == 1 and d.table.item(0, 0).text() == "Chronicler: recall"
+
+
+def test_debug_rows_tolerate_missing_keys():
+    rows = debug_rows([{"kind": "agent", "reads": [{}, {"path": "a.md"}], "minimal": []}])
+    assert len(rows) == 1 and len(rows[0]) == 11

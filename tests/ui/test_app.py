@@ -79,3 +79,22 @@ def test_close_while_busy_asks(qtbot, settings, monkeypatch):
     ev = QCloseEvent(); w.closeEvent(ev)
     assert ev.isAccepted()
     w.runner.busy = False
+
+
+def test_close_waits_for_worker_before_releasing(qtbot, settings, monkeypatch):
+    import threading
+    order, flag, released = [], threading.Event(), threading.Event()
+    w = MainWindow(settings, lambda: None); qtbot.addWidget(w)
+
+    class S:
+        def stop(self): order.append("stop"); flag.set()
+        def close(self): order.append("close")
+    w.session = S()
+    def work():
+        flag.wait(5)
+        released.wait(0.3)
+        order.append("worker done")
+    w.runner.start(work)
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
+    ev = QCloseEvent(); w.closeEvent(ev)
+    assert ev.isAccepted() and order == ["stop", "worker done", "close"]

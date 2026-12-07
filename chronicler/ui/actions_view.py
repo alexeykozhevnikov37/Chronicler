@@ -8,8 +8,8 @@ from chronicler.blocks import Choice, ChoiceBlock, choice_error
 from chronicler.calendar import Span
 from chronicler.config import Limits
 from chronicler.session import Rejected
+from chronicler.ui.texts import ERROR_STYLE
 
-ERROR_STYLE = "color: red;"
 UNDO_QUESTION = "This action will erase the previous step progress. Are you sure?"
 DECIDE_TEXT = "Let the Chronicler decide"
 PROCEED_TEXT = "Proceed"
@@ -52,8 +52,9 @@ class _Revealer(QObject):
 class SpanInput(QWidget):
     changed = Signal()
 
-    def __init__(self):
+    def __init__(self, limits: Limits | None = None):
         super().__init__()
+        self._limits = limits or Limits()
         self._touched = False
         self.title_label = QLabel("Choose time span")
         self.years_edit = self._edit("years")
@@ -74,7 +75,7 @@ class SpanInput(QWidget):
     def _edit(self, placeholder: str) -> QLineEdit:
         edit = QLineEdit()
         edit.setPlaceholderText(placeholder)
-        edit.setValidator(QIntValidator(0, Limits().span_edit_max))
+        edit.setValidator(QIntValidator(0, self._limits.span_edit_max))
         edit.textChanged.connect(lambda _: self.changed.emit())
         return edit
 
@@ -213,7 +214,7 @@ class NextActions(QWidget):
             self.radios.addButton(r)
             ml.addWidget(r)
 
-        self.span_input = SpanInput()
+        self.span_input = SpanInput(world_view.main_window.settings.limits)
         self.span_error = _error_label()
         self.proceed_button = QPushButton(DECIDE_TEXT)
         self.back_button = QPushButton("Back")

@@ -6,11 +6,11 @@ from chronicler.calendar import Span
 from chronicler.blocks import ChoiceBlock
 from chronicler.session import Rejected, UndoNotice
 from chronicler.ui import texts
+from chronicler.ui.texts import ERROR_STYLE
 from chronicler.ui.debug_view import DebugDialog
 from chronicler.ui.actions_view import ChoiceBlockWidget, NextActions, QuestionWidget
 
 HOURGLASS = ("⏳", "⌛")
-ERROR_STYLE = "color: red;"
 PARAGRAPHS = ("note", "narrative", "text")
 RED = ("error", "failure")
 HEADER_KINDS = ("observe", "intervene")
@@ -109,7 +109,7 @@ class MessageView(QWidget):
                     self._add(_label(part.reply))
             elif part.type == "block" and part.block is not None:
                 widget = ChoiceBlockWidget(part.block)
-                if part.chosen is not None or not is_last:
+                if part.chosen is not None or not (is_last or message.state == "paused"):
                     widget.read_only(part.chosen)
                 else:
                     widget.chosen.connect(self.on_choice)
@@ -269,10 +269,6 @@ class WorldView(QWidget):
         self.runner.start(fn)
         self._render()
 
-    def show_notice(self, notice: UndoNotice) -> None:
-        self.notice_label.setText(notice.text)
-        self._render()
-
     @property
     def question_widget(self) -> QuestionWidget | None:
         w = self.message_view.pending
@@ -295,12 +291,9 @@ class WorldView(QWidget):
                 self._render()
         elif isinstance(obj, str):
             widget = QuestionWidget(obj)
-            widget.answered.connect(self._question_answered)
+            widget.answered.connect(self._answer)
             self.message_view.pending = widget
             self._render()
-
-    def _question_answered(self, text: str) -> None:
-        self._answer(text)
 
     def _answer(self, value) -> None:
         self._awaiting = False

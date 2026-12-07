@@ -26,10 +26,11 @@ def _row(what: str, entry: dict, **cells: str) -> list[str]:
 
 def _agent(e: dict) -> list[str]:
     minimal = list(e.get("minimal", []))
-    extra = [f"{r['path']} ({r['class']})" for r in e.get("reads", []) if r["path"] not in minimal]
+    reads = [(r.get("path", ""), r.get("class", "")) for r in e.get("reads", [])]
+    extra = [f"{path} ({cls})" for path, cls in reads if path not in minimal]
     notes = list(e.get("notes", []))
     if e.get("failed"):
-        notes.append(f"failed: {e['failed']}")
+        notes.append(f"failed: {e.get('failed')}")
     role = str(e.get("role", ""))
     return _row(DISPLAY.get(role, role.capitalize()), e, **{
         "Read": "\n".join(minimal), "Extra reads": "\n".join(extra), "Written": "\n".join(e.get("written", [])),

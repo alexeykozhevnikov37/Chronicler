@@ -213,3 +213,16 @@ def test_stop_during_explore_question(session, settings):
         assert again.app.repo.live_prompts() == [1]
     finally:
         again.close()
+
+
+def test_answer_after_explore_while_paused(session):
+    session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N."), "economy": raise_once("economy")}))
+    paused = session.observe(Span(years=10))
+    assert paused.state == "paused"
+    session.app.client = FakeClient(scripted_agent({**chron_defaults(),
+        "chronicler:recall": lambda kw: [chron_json({"answer": "Karth is a grain kingdom."})]}))
+    explored = session.explore("What is Karth?", lambda q: "")
+    assert session.messages.last() is explored and session.status().paused
+    session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N.")}))
+    m = session.answer_inquiry(Choice(1, "The clans rule."))
+    assert m is paused and m.state == "done" and not session.status().paused

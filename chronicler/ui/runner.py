@@ -20,6 +20,7 @@ class Runner(QObject):
         super().__init__()
         self.busy = False
         self._answers: queue.Queue = queue.Queue()
+        self._thread: threading.Thread | None = None
 
     def start(self, fn: Callable[[], object]) -> None:
         self.busy = True
@@ -38,7 +39,8 @@ class Runner(QObject):
             self.busy = False
             self.finished.emit(result)
 
-        threading.Thread(target=work, daemon=True).start()
+        self._thread = threading.Thread(target=work, daemon=True)
+        self._thread.start()
 
     def ask(self, obj: object) -> object:
         """Called on the worker thread: show `obj` to the user and wait for the answer."""
@@ -55,6 +57,11 @@ class Runner(QObject):
     def stop(self, set_flag: Callable[[], None]) -> None:
         set_flag()
         self._answers.put(_STOP)
+
+    def join(self, timeout: float) -> None:
+        """Wait for the worker to end, for at most `timeout` seconds."""
+        if self._thread is not None:
+            self._thread.join(timeout)
 
     def emit_progress(self, event: dict) -> None:
         self.progress.emit(event)

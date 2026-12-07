@@ -2,8 +2,9 @@
 from chronicler.actions import span_words
 from chronicler.calendar import Span
 
-__all__ = ["WAITING", "span_words", "waiting_text", "header_text"]
+__all__ = ["ERROR_STYLE", "WAITING", "span_words", "waiting_text", "header_text"]
 
+ERROR_STYLE = "color: red;"
 DEFAULT_WAITING = "The Chronicler thinks about philosophy..."
 FATE_WAITING = "The Chronicler thinks about Fate"
 

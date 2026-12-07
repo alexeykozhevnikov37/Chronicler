@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QFileDialog, QFormLayout, QLabel, QLineEdit, QPla
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from chronicler.genesis import Premise, Question, Sheet
+from chronicler.ui.texts import ERROR_STYLE
 
 NAME_TIP = "World name cannot be changed"
 THINKING = "Thinking..."
@@ -14,7 +15,6 @@ CHANGES = "Things to change"
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                ".gif": "image/gif", ".webp": "image/webp"}
 MAP_FILTER = "Pictures (*.png *.jpg *.jpeg *.gif *.webp)"
-ERROR_STYLE = "color: red;"
 SHEET_ROWS = (("name", "Name"), ("tone", "Tone"), ("magic", "Magic level"), ("magic_notes", "Magic notes"),
               ("prolog", "Prolog"), ("world_notes", "World notes"), ("calendar", "Calendar"))
 
@@ -40,6 +40,7 @@ class GenesisView(QWidget):
         self._flow = None
         self._image: tuple[str, bytes] | None = None
         self._waiting = False
+        self._built: str | None = None
         self._origin = "premise"
         self._pages: dict[str, QWidget] = {}
         self.pages = QStackedWidget()
@@ -198,6 +199,9 @@ class GenesisView(QWidget):
         self._run(lambda: flow.deny(text), "sheet")
 
     def _confirm(self) -> None:
+        if self._built is not None:   # the world exists: only opening it failed
+            self._open_world(self._built)
+            return
         flow = self._flow
         self._run(flow.confirm, "sheet")
 
@@ -218,6 +222,7 @@ class GenesisView(QWidget):
 
     def _open_world(self, wid: str) -> None:
         w = self.main_window
+        self._built = wid
         try:
             session = w.session_factory(w.settings, wid, w.client_factory(), w.runner.emit_progress)
         except Exception as e:  # the world is built; show why it did not open

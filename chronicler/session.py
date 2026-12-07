@@ -240,7 +240,7 @@ class WorldSession:
             return m
 
     def answer_inquiry(self, choice: Choice) -> Message:
-        m = self.messages.last()
+        m = next((x for x in reversed(self.messages.items) if x.state == "paused"), None)
         part = next((p for p in reversed(m.parts) if p.type == "block" and p.chosen is None
                      and (p.block or {}).get("kind") == "inquiry"), None) if m else None
         if m is None or m.state != "paused" or part is None:

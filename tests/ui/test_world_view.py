@@ -36,3 +36,18 @@ def test_waiting_header_and_hourglass(qtbot, world_view, fake_session):
 def test_older_message_has_no_actions(qtbot, world_view, fake_session):
     world_view.panel.list.setCurrentRow(0)
     assert world_view.actions.isHidden() and world_view.debug_button.isVisible()
+
+
+def test_paused_block_stays_answerable_after_explore(qtbot, world_view, fake_session):
+    from chronicler.messages import Part
+    older = fake_session.messages.items[-1]
+    older.state = "paused"
+    older.parts.append(Part("block", 3, block={"kind": "inquiry", "brief": "Who rules?", "options": ["A", "B", "C"]}))
+    fake_session._add("explore", "More?")
+    world_view.refresh()
+    world_view.panel.list.setCurrentRow(len(fake_session.messages.items) - 2)
+    block = world_view.message_view.open_block()
+    assert block is not None
+    block.option_buttons[1].setChecked(True)
+    block.proceed_button.click()
+    qtbot.waitUntil(lambda: any(c[0] == "answer_inquiry" for c in fake_session.calls))

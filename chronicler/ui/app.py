@@ -140,6 +140,7 @@ class MainWindow(QMainWindow):
                 event.ignore()
                 return
             self.runner.stop(self.session.stop if self.session else self.genesis_stop.set)
+            self.runner.join(self.settings.limits.close_wait_s)
         if self.session is not None:
             self.session.close()
             self.session = None
