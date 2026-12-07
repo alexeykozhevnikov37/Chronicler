@@ -1,10 +1,13 @@
 """The tool loop that drives one domain-agent conversation (§8.4, §10.1)."""
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 import anthropic
 
 from .config import Limits
-from .tools import TOOL_SCHEMAS, ToolBox, ToolError, render_minimal
+from .tools import RECALL_TOOL_SCHEMAS, TOOL_SCHEMAS, RecallTools, ToolBox, ToolError, render_minimal
 
 CUT_OFF_TOOL = ("Your output was cut off before this call was complete. Nothing was run. "
                 "Repeat it, writing fewer files per turn.")
@@ -34,47 +37,52 @@ class CallFailed(Exception):
         self.detail = detail
 
 
-class AgentSession:
-    def __init__(self, client, model: str, system: str, box: ToolBox, limits: Limits,
-                 effort: str | None = None, inline_minimal: bool = False,
-                 output_schema: dict | None = None):
+class Stopped(Exception):
+    """The user stopped the run; not a `CallFailed`, so never retried."""
+
+
+class _Session:
+    """The request, loop, cut-off and stop machinery shared by every conversation."""
+
+    def __init__(self, client, model: str, system: str, limits: Limits,
+                 effort: str | None = None, output_schema: dict | None = None,
+                 stop: Callable[[], bool] | None = None):
         self.client = client
         self.model = model
         self.system = system
-        self.box = box
         self.limits = limits
         self.effort = effort
-        self.inline_minimal = inline_minimal
         self.output_schema = output_schema
+        self.stop = stop
+        self.started = ""
+        self.model_seconds = 0.0
         self.messages: list = []
         self.usage = Usage()
         self.turns = 0
 
-    def start(self, brief_text: str) -> str:
-        rendered = render_minimal(self.box.read_necessary_files())
-        if self.inline_minimal:
-            self.messages.append({"role": "user", "content": f"{brief_text}\n\n{rendered}"})
-        else:
-            self.messages.append({"role": "user", "content": brief_text})
-            self.messages.append({"role": "assistant", "content": [
-                {"type": "tool_use", "id": "toolu_minimal", "name": "read_necessary_files", "input": {}}]})
-            self.messages.append({"role": "user", "content": [
-                {"type": "tool_result", "tool_use_id": "toolu_minimal", "content": rendered}]})
-        return self._loop()
+    def _tool_schemas(self) -> list[dict] | None:
+        raise NotImplementedError
+
+    def _run_tool(self, name: str, args) -> str:
+        raise NotImplementedError
 
     def reply(self, text: str) -> str:
         self.messages.append({"role": "user", "content": text})
         return self._loop()
 
     def _request(self):
+        if self.stop is not None and self.stop():
+            raise Stopped()
         kwargs = dict(
             model=self.model,
             system=[{"type": "text", "text": self.system, "cache_control": {"type": "ephemeral"}}],
             cache_control={"type": "ephemeral"},
-            tools=TOOL_SCHEMAS,
             max_tokens=self.limits.max_tokens,
             messages=self.messages,
         )
+        schemas = self._tool_schemas()
+        if schemas is not None:
+            kwargs["tools"] = schemas
         output_config: dict = {}
         if self.effort:
             output_config["effort"] = self.effort
@@ -82,10 +90,13 @@ class AgentSession:
             output_config["format"] = {"type": "json_schema", "schema": self.output_schema}
         if output_config:
             kwargs["output_config"] = output_config
+        t0 = time.monotonic()
         try:
             return self.client.messages.create(**kwargs)
         except anthropic.APIError as e:
             raise CallFailed("api", str(e)) from e
+        finally:
+            self.model_seconds += time.monotonic() - t0
 
     def _loop(self) -> str:
         for _ in range(self.limits.max_turns):
@@ -116,6 +127,32 @@ class AgentSession:
             return {**result, "content": str(e), "is_error": True}
         return result
 
+
+class AgentSession(_Session):
+    def __init__(self, client, model: str, system: str, box: ToolBox, limits: Limits,
+                 effort: str | None = None, inline_minimal: bool = False,
+                 output_schema: dict | None = None,
+                 stop: Callable[[], bool] | None = None):
+        super().__init__(client, model, system, limits, effort, output_schema, stop)
+        self.box = box
+        self.inline_minimal = inline_minimal
+
+    def _tool_schemas(self) -> list[dict] | None:
+        return TOOL_SCHEMAS
+
+    def start(self, brief_text: str) -> str:
+        self.started = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        rendered = render_minimal(self.box.read_necessary_files())
+        if self.inline_minimal:
+            self.messages.append({"role": "user", "content": f"{brief_text}\n\n{rendered}"})
+        else:
+            self.messages.append({"role": "user", "content": brief_text})
+            self.messages.append({"role": "assistant", "content": [
+                {"type": "tool_use", "id": "toolu_minimal", "name": "read_necessary_files", "input": {}}]})
+            self.messages.append({"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "toolu_minimal", "content": rendered}]})
+        return self._loop()
+
     def _run_tool(self, name: str, args) -> str:
         if not isinstance(args, dict):
             raise ToolError(f"Input of {name} must be an object.")
@@ -132,4 +169,36 @@ class AgentSession:
                 raise ToolError("write_file needs string 'path' and 'content'.")
             self.box.write_file(path, content)
             return f"written {path}"
+        raise ToolError(f"Unknown tool: {name}")
+
+
+class ChronSession(_Session):
+    """One Chronicler conversation: structured answers, with recall tools when given (§15)."""
+
+    def __init__(self, client, model: str, system: str, limits: Limits,
+                 effort: str | None = None, stop: Callable[[], bool] | None = None,
+                 tools: RecallTools | None = None):
+        super().__init__(client, model, system, limits, effort, None, stop)
+        self.tools = tools
+
+    def _tool_schemas(self) -> list[dict] | None:
+        return RECALL_TOOL_SCHEMAS if self.tools is not None else None
+
+    def ask(self, content: str | list[dict], schema: dict | None) -> str:
+        self.started = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        self.output_schema = schema
+        self.messages.append({"role": "user", "content": content})
+        return self._loop()
+
+    def _run_tool(self, name: str, args) -> str:
+        if not isinstance(args, dict) or self.tools is None:
+            raise ToolError(f"Unknown tool: {name}")
+        if name == "find":
+            if not isinstance(args.get("name"), str):
+                raise ToolError("find needs a string 'name'.")
+            return self.tools.find(args["name"])
+        if name == "read_file":
+            if not isinstance(args.get("path"), str):
+                raise ToolError("read_file needs a string 'path'.")
+            return self.tools.read_file(args["path"])
         raise ToolError(f"Unknown tool: {name}")

@@ -28,7 +28,7 @@ VERDICT_SCHEMA: dict = _obj(
                             id=_STR)),
     inquiries=_arr(_obj(event=_STR, boundary=_STR)),
     pending=_STRS,
-    preflight=_obj(status=_enum("accepted", "declined", "needs_confirmation", "none"), conflicts=_STRS),
+    preflight=_obj(status=_enum("accepted", "declined", "unclear", "needs_confirmation", "none"), conflicts=_STRS),
     notes=_STR,
 )
 
@@ -98,7 +98,7 @@ def validate_verdict(data: dict, *, mode: str, roles_in_pass: list[str], mandato
             errors.append(f"preflight.status: must be 'none' in an audit, not {status!r}")
     else:
         if status == "none":
-            errors.append("preflight.status: a preflight needs accepted, declined or needs_confirmation")
+            errors.append("preflight.status: a preflight needs accepted, declined, unclear or needs_confirmation")
         for name in ("violations", "canon_changes", "revivals"):
             if data[name]:
                 errors.append(f"{name}: must be empty in a preflight")

@@ -26,6 +26,9 @@ class CallRecord:
     notes: list[str] = field(default_factory=list)
     base: str = ""
     commit: str | None = None
+    started: str = ""
+    seconds: float = 0.0
+    model_seconds: float = 0.0
 
 
 @dataclass
@@ -42,6 +45,17 @@ class PassRecord:
     verdict: dict | None = None
     revivals: list[str] = field(default_factory=list)
     paused: bool = False
+    moves: dict = field(default_factory=lambda: {"archived": [], "revived": [], "restored": []})
+    chronicler: list[dict] = field(default_factory=list)
+
+
+def debug_entry(rec: CallRecord) -> dict:
+    return {"kind": "agent", "name": rec.name, "role": rec.role, "mode": rec.mode,
+            "started": rec.started, "seconds": rec.seconds, "model_seconds": rec.model_seconds,
+            "usage": {"input": rec.usage.input, "output": rec.usage.output},
+            "minimal": list(rec.minimal),
+            "reads": [{"path": r.path, "class": r.cls} for r in rec.reads],
+            "written": list(rec.written), "merged": list(rec.merged), "notes": list(rec.notes)}
 
 
 def record_path(tick: int) -> str:
@@ -105,13 +119,26 @@ def _body(rec: PassRecord) -> str:
         out.append("### Report\n\n" + (_fence(c.report) if c.report is not None else "(none)\n") + "\n")
         u = c.usage
         out.append(f"### Usage\n\ninput {u.input}, output {u.output}, cache read {u.cache_read}, "
-                   f"cache write {u.cache_write}, turns {c.turns}\n\n")
+                   f"cache write {u.cache_write}, turns {c.turns}\n"
+                   f"started {c.started}, {c.seconds:.1f} s, model {c.model_seconds:.1f} s\n\n")
         if c.notes:
             out.append(f"### Notes\n\n{_bullets(c.notes)}\n")
     out.append("## Reads\n\n| agent | minimal set size | extra reads |\n| --- | --- | --- |\n")
     for c in rec.calls:
         extra = [r for r in c.reads if r.path not in set(c.minimal)]
         out.append(f"| {c.name} | {len(c.minimal)} | {len(extra)} |\n")
+    out.append("\n## App moves\n\n")
+    for key in ("archived", "revived", "restored"):
+        out.append(f"- {key}: {', '.join(rec.moves.get(key) or []) or '(none)'}\n")
+    out.append("\n## Chronicler calls\n\n")
+    if rec.chronicler:
+        out.append("| call | started | seconds | input | output |\n| --- | --- | --- | --- | --- |\n")
+        for c in rec.chronicler:
+            u = c.get("usage") or {}
+            out.append(f"| {c['call']} | {c['started']} | {float(c['seconds']):.1f} | "
+                       f"{u.get('input', 0)} | {u.get('output', 0)} |\n")
+    else:
+        out.append("(none)\n")
     out.append(f"\n## Chronicler notes\n\n{_bullets(rec.notes)}\n")
     out.append("## Verdict\n\n" + (_fence(rec.verdict) if rec.verdict is not None else "(none)\n"))
     return "".join(out)

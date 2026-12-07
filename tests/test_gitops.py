@@ -1,4 +1,4 @@
-import subprocess, pytest
+import shutil, subprocess, pytest
 from chronicler.gitops import *
 from chronicler.textio import write_text
 
@@ -34,11 +34,33 @@ def test_start_call_cleans_leftovers(repo):
     repo.start_call("T1-1-factions")
     assert not (repo.agent / W / "factions" / "junk.md").exists()
 
-def test_lock(repo):
+def test_lock_reentrant(repo):
+    other = Repo(repo.main, repo.agent)
     with repo.lock():
+        with repo.lock():
+            pass
+        assert (repo.local_dir / "lock").exists()
         with pytest.raises(LockError):
-            with repo.lock(): pass
+            with other.lock():
+                pass
+    assert not (repo.local_dir / "lock").exists()
     with repo.lock(): pass
+
+def test_no_remote_guard_and_push(tmp_path, world, git_env):
+    r = Repo.init(tmp_path / "w", tmp_path / ".agents/w")
+    shutil.copytree(world, r.main / "worlds/testia")
+    r.commit_main("genesis"); r.tag_prompt(1); r.push_prompt(1); r.setup_agent_folder()
+    assert not r.has_remote() and r.guard().ok
+    r.fetch()
+    assert r.show("P-0001", "worlds/testia/world.yaml").startswith("name: Testia")
+    assert r.show("P-0001", "nope.txt") is None
+    assert r.tag_date("P-0001") == r.tag_date("P-0001")[:10] and len(r.tag_date("P-0001")) == 10
+    r.tag_prompt(2)
+    r.rewind()
+    assert r.live_prompts() == [1]
+
+def test_has_remote(repo):
+    assert repo.has_remote()
 
 def test_guard_abandons_unfinished_work(repo):
     assert repo.guard() == GuardResult(True, None, None)

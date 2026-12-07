@@ -1,21 +1,19 @@
-"""A prompt's step: a run of ticks, with failure handling (§10.10)."""
-from collections.abc import Callable
-from dataclasses import dataclass
+"""A prompt's step: one tick over the whole span, with failure handling (§10.3, §10.10)."""
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 
-from .calendar import Calendar, Span, WorldDate, parse_date, parse_span, split_until, within_limits
+from .calendar import Calendar, Period, Span, WorldDate, parse_date, parse_span, within_limits
 from .call import TickFailed
-from .canon import CanonLine, parse_canon
-from .decree import (Answer, Decree, canon_ids, decree_cap_lines, mandatory_item, preflight,
-                     preflight_call, validate_decree)
-from .index import build_index
+from .canon import parse_canon
+from .decree import Answer, Decree, canon_ids, mandatory_item, preflight_call, validate_decree
+from .notes import NoteChange
 from .record import PassRecord
 from .roles import DISPLAY
-from .runner import CallFailed
+from .runner import CallFailed, Stopped
 from .state import load_state, save_state
 from .textio import read_text, write_text
-from .tick import (App, Paused, TickState, _world_yaml, apply_answer, continue_tick, cut_before,
-                   delegate_proposal, make_ctx, run_tick, run_zero_pass, war_active, zero_pass_state)
-from .verdict import Verdict
+from .tick import App, Paused, TickState, _world_yaml, apply_answer, continue_tick, cut_before, make_ctx, run_tick
 
 
 class StepError(Exception):
@@ -25,10 +23,13 @@ class StepError(Exception):
 @dataclass
 class StepResult:
     prompt: int
-    ticks: list[PassRecord]
+    tick: PassRecord | None
     date: str
-    failure: str | None = None
     paused: dict | None = None
+
+
+def _zero_span() -> dict:
+    return {"years": 0, "months": 0, "days": 0}
 
 
 @dataclass
@@ -36,32 +37,36 @@ class StepState:
     prompts: list[int]
     end: str
     inquiries: int = 0
+    span: dict = field(default_factory=_zero_span)   # {"years", "months", "days"}
+    tick: int | None = None   # set when the step's tick finishes
+    events: list[dict] = field(default_factory=list)   # that tick's events
 
 
-def _run_ticks(app: App, cal: Calendar, step: StepState,
-               first_mandatory: list[dict]) -> tuple[list[PassRecord], str | None, dict | None]:
-    """Run ticks up to `step.end`. Returns (finished ticks, failure, the paused info if it paused)."""
-    repo, world, limits = app.repo, app.main_world, app.cfg.limits
-    end = parse_date(step.end)
-    cur = parse_date(load_state(world).date)
-    records: list[PassRecord] = []
-    mandatory = list(first_mandatory)
-    while cur < end:
-        years = limits.war_tick_years if war_active(build_index(world)) else limits.tick_years
-        period = split_until(cal, cur, end, years)[0]
-        base = repo.head()
-        try:
-            result = run_tick(app, cal, period, mandatory, step)
-        except TickFailed as e:
-            repo.reset_main(base)
-            return records, (f"{DISPLAY.get(e.role, 'Continuity')} failed ({e.reason}); "
-                             f"{cur} to {step.end} was not simulated."), None
-        if isinstance(result, Paused):
-            return records, None, result.info
-        records.append(result)
-        mandatory = []
-        cur = period.end
-    return records, None, None
+def _span_dict(span: Span) -> dict:
+    return {"years": span.years, "months": span.months, "days": span.days}
+
+
+@contextmanager
+def _abandon_on_failure(app: App, before: str) -> Iterator[None]:
+    """A failed or stopped tick leaves nothing: `master` goes back to `before` (§10.10)."""
+    try:
+        yield
+    except TickFailed as e:
+        app.repo.reset_main(before)
+        raise StepError(f"{DISPLAY.get(e.role, 'Continuity')} failed ({e.reason}); "
+                        f"the step was not simulated.") from e
+    except CallFailed as e:   # a Chronicler call of a hook
+        app.repo.reset_main(before)
+        raise StepError(f"Chronicler failed ({e.reason}); the step was not simulated.") from e
+    except Stopped:
+        app.repo.reset_main(before)
+        raise
+
+
+def _run_tick(app: App, cal: Calendar, step: StepState, mandatory: list[dict]) -> PassRecord | Paused:
+    """Run the step's one tick over `Period(today, end)`."""
+    today = parse_date(load_state(app.main_world).date)
+    return run_tick(app, cal, Period(today, parse_date(step.end)), mandatory, step)
 
 
 def _checked_end(wy: dict, cal: Calendar, today: str, span: Span) -> WorldDate:
@@ -79,29 +84,58 @@ def _checked_end(wy: dict, cal: Calendar, today: str, span: Span) -> WorldDate:
     return end
 
 
-def run_step(app: App, span: Span) -> StepResult:
+def _write_note(app: App, note: NoteChange | None, prompt: int, date: str) -> None:
+    """The note is committed inside the prompt, so Undo takes it away with the step (§10.11)."""
+    if note is None:
+        return
+    write_text(app.main_world / "world_notes.md", note.content)
+    app.repo.commit_main(f"[{app.cfg.world}] P{prompt} {date} | note")
+
+
+def _finish(app: App, step: StepState, prompt: int, before: str) -> None:
+    """The end of a step that did not pause: last span, the hook, the commit, the tag and the push.
+    A failure of the hook abandons the prompt; the tag and the push come after it."""
+    world = app.main_world
+    with _abandon_on_failure(app, before):
+        state = load_state(world)
+        state.last_span = dict(step.span)
+        save_state(world, state)
+        if app.end_of_step is not None:
+            app.end_of_step(step)
+        app.repo.commit_main(f"[{app.cfg.world}] P{prompt} {state.date} | end of step")
+    app.repo.tag_prompt(prompt)
+    app.repo.push_prompt(prompt)
+
+
+def _result(app: App, prompt: int, step: StepState, record: PassRecord | Paused,
+            before: str) -> StepResult:
+    if isinstance(record, Paused):
+        return StepResult(prompt, None, load_state(app.main_world).date, paused=record.info)
+    _finish(app, step, prompt, before)
+    return StepResult(prompt, record, load_state(app.main_world).date)
+
+
+def run_step(app: App, span: Span, *, note: NoteChange | None = None) -> StepResult:
     repo, world = app.repo, app.main_world
     with repo.lock():
         g = repo.guard()
         if not g.ok:
-            raise StepError(g.reason)
+            raise StepError(g.blocked)
         before = repo.head()
         state = load_state(world)
         if state.paused:
             raise StepError("a step is paused waiting on an Inquiry")
+        if app.stop.is_set():
+            raise Stopped()
         wy = _world_yaml(world)
         cal = Calendar.from_world(wy)
         end = _checked_end(wy, cal, state.date, span)
         prompt = repo.next_prompt()
-        records, failure, paused = _run_ticks(app, cal, StepState([prompt], str(end)), [])
-        if paused:
-            return StepResult(prompt, records, load_state(world).date, paused=paused)
-        if not records and failure:
-            repo.reset_main(before)
-            raise StepError(failure)
-        repo.tag_prompt(prompt)
-        repo.push_prompt(prompt)
-        return StepResult(prompt, records, load_state(world).date if failure else str(end), failure)
+        step = StepState([prompt], str(end), span=_span_dict(span))
+        with _abandon_on_failure(app, before):
+            _write_note(app, note, prompt, state.date)
+            record = _run_tick(app, cal, step, [])
+        return _result(app, prompt, step, record, before)
 
 
 @dataclass
@@ -110,73 +144,38 @@ class Refused:
     notes: str = ""
 
 
-def run_intervention(app: App, span: Span, decree: Decree, *, confirm: Callable[[Verdict], bool],
-                     pick_replacement: Callable[[list[CanonLine]], str | None]) -> StepResult | Refused:
+def run_intervention(app: App, span: Span, decree: Decree, replaces: list[str], *,
+                     note: NoteChange | None = None) -> StepResult:
+    """A step with a decree as the mandatory item of its tick. Task 8 preflights it before this call."""
     repo, world, cfg = app.repo, app.main_world, app.cfg
     with repo.lock():
         g = repo.guard()
         if not g.ok:
-            raise StepError(g.reason)
+            raise StepError(g.blocked)
         before = repo.head()
         state = load_state(world)
         if state.paused:
             raise StepError("a step is paused waiting on an Inquiry")
+        if app.stop.is_set():
+            raise Stopped()
         wy = _world_yaml(world)
         cal = Calendar.from_world(wy)
-        errors = validate_decree(decree, cal, parse_date(state.date), str(wy.get("magic")) == "none",
-                                 span.is_zero)
+        errors = validate_decree(decree, cal, parse_date(state.date))
         if errors:
             raise StepError("; ".join(errors))
-        end = None if span.is_zero else _checked_end(wy, cal, state.date, span)
+        end = _checked_end(wy, cal, state.date, span)
         prompt = repo.next_prompt()
-        id = f"D-{state.take('decree')}"
-        world_notes = read_text(world / "world_notes.md") if (world / "world_notes.md").exists() else ""
-        ctx = make_ctx(app, cal, zero_pass_state(app, cal, prompt, [], []))
-        try:
-            verdict = preflight(ctx, text=decree.text, kind=decree.kind, about=decree.about,
-                                world_notes=world_notes)
-        except CallFailed as e:
-            raise StepError(f"Continuity failed ({e.reason}); the decree was not applied.") from e
-        status = verdict.preflight["status"]
-        if status == "declined":
-            return Refused("declined", verdict.notes)
-        if status == "needs_confirmation" and not confirm(verdict):
-            return Refused("not confirmed", verdict.notes)
-        known = canon_ids(world)
-        replaces = [c for c in verdict.preflight["conflicts"] if c in known]
-        if decree.kind != "instant":
-            lines = decree_cap_lines(world, cfg.limits)
-            if lines:
-                pick = pick_replacement(lines)
-                if pick is None:
-                    return Refused("no decree chosen to replace")
-                if pick not in {l.id for l in lines}:
-                    return Refused("no decree chosen to replace")
-                if pick not in replaces:
-                    replaces.append(pick)
-        item = mandatory_item(id, decree.kind, decree.text, decree.about, until=decree.until,
-                              replaces=replaces)
-        save_state(world, state)
-        repo.commit_main(f"[{cfg.world}] P{prompt} {state.date} | decree {id}")
-        if end is not None:
-            records, failure, paused = _run_ticks(app, cal, StepState([prompt], str(end)), [item])
-            if paused:
-                return StepResult(prompt, records, load_state(world).date, paused=paused)
-            if not records and failure:
-                repo.reset_main(before)
-                raise StepError(failure)
-            date = load_state(world).date if failure else str(end)
-        else:
-            try:
-                records, failure = [run_zero_pass(app, cal, prompt, "decree", [item], decree.owners)], None
-            except TickFailed as e:
-                repo.reset_main(before)
-                raise StepError(f"{DISPLAY.get(e.role, 'Continuity')} failed ({e.reason}); "
-                                f"the decree was not applied.") from e
-            date = state.date
-        repo.tag_prompt(prompt)
-        repo.push_prompt(prompt)
-        return StepResult(prompt, records, date, failure)
+        step = StepState([prompt], str(end), span=_span_dict(span))
+        with _abandon_on_failure(app, before):
+            _write_note(app, note, prompt, state.date)
+            state = load_state(world)
+            id = f"D-{state.take('decree')}"
+            item = mandatory_item(id, decree.kind, decree.text, decree.about, until=decree.until,
+                                  replaces=list(replaces))
+            save_state(world, state)
+            repo.commit_main(f"[{cfg.world}] P{prompt} {state.date} | decree {id}")
+            record = _run_tick(app, cal, step, [item])
+        return _result(app, prompt, step, record, before)
 
 
 def _boundary_about(world, boundary: str) -> list[str]:
@@ -189,75 +188,66 @@ def _boundary_about(world, boundary: str) -> list[str]:
     return []
 
 
-def answer_inquiry(app: App, answer: Answer, *,
-                   confirm: Callable[[Verdict], bool]) -> StepResult | Refused:
+def answer_inquiry(app: App, answer: Answer) -> StepResult | Refused:
     repo, world, cfg = app.repo, app.main_world, app.cfg
     with repo.lock():
         g = repo.guard()
         if not g.ok:
-            raise StepError(g.reason)
-        before = repo.head()
+            raise StepError(g.blocked)
+        before = repo.head()   # the pause tag: every failure returns to it
         state = load_state(world)
         paused = state.paused
         if not paused:
             raise StepError("no step is paused")
+        if answer.kind not in ("define", "veto") or not answer.text.strip():
+            raise StepError("an answer is a definition or a veto, and it needs text")
+        app.progress({"kind": "phase", "phase": "fate"})
         prompt = repo.next_prompt()
         ts = TickState.from_dict(paused["tick"])
         sp = paused["step"]
-        step = StepState([*sp["prompts"], prompt], str(sp["end"]), int(sp["inquiries"]))
+        step = StepState([*sp["prompts"], prompt], str(sp["end"]), int(sp["inquiries"]),
+                         dict(sp.get("span") or _zero_span()), sp.get("tick"),
+                         list(sp.get("events") or []))
         inq = paused["inquiry"]
-        id, role, question, boundary = inq["id"], inq["agent"], inq["question"], inq["boundary"]
+        id, role, boundary = inq["id"], inq["agent"], inq["boundary"]
         late = bool(paused["late"])
         about = _boundary_about(world, boundary)
         wy = _world_yaml(world)
         cal = Calendar.from_world(wy)
         ctx = make_ctx(app, cal, ts)
-        text = answer.text
-        if answer.kind == "delegate":
-            try:
-                rec = delegate_proposal(app, cal, ts, ctx, role, about, question, boundary)
-            except CallFailed as e:
-                repo.reset_main(before)
-                return Refused("delegate failed", e.reason)
-            proposals = [p for p in rec.report["shared_proposals"] if p["target"] == "canon"]
-            if len(proposals) != 1:
-                repo.reset_main(before)
-                return Refused("delegate failed", f"expected one canon proposal, got {len(proposals)}")
-            text = proposals[0]["text"]
-        if answer.kind in ("define", "delegate"):
+        if answer.kind == "define":
             world_notes = read_text(world / "world_notes.md") if (world / "world_notes.md").exists() else ""
             try:
-                verdict, pre_rec = preflight_call(ctx, text=text, kind="answer", about=about,
+                verdict, pre_rec = preflight_call(ctx, text=answer.text, kind="answer", about=about,
                                                   world_notes=world_notes)
             except CallFailed as e:
                 repo.reset_main(before)
                 raise StepError(f"Continuity failed ({e.reason}); the answer was not applied.") from e
+            except Stopped:
+                repo.reset_main(before)
+                raise
             # Later calls must not reuse a call number; the record keeps the preflight call.
             ts.call_no, ts.spent = ctx.call_no, ctx.spent
             ts.calls.append(pre_rec)
             status = verdict.preflight["status"]
-            if status == "declined":
+            if status in ("unclear", "declined", "needs_confirmation"):
                 repo.reset_main(before)
-                return Refused("declined", verdict.notes)
-            if status == "needs_confirmation" and not confirm(verdict):
-                repo.reset_main(before)
-                return Refused("not confirmed", verdict.notes)
+                return Refused(status, verdict.notes)
             known = canon_ids(world)
             replaces = [c for c in verdict.preflight["conflicts"] if c in known]
             if boundary not in replaces:
                 replaces.append(boundary)
-            item = mandatory_item(id, "answer", text, about, boundary=boundary, replaces=replaces)
+            item = mandatory_item(id, "answer", answer.text, about, boundary=boundary, replaces=replaces)
         else:
-            item = mandatory_item(
-                id, "veto", f"What {question!r} asked about does not happen; the boundary stays open.",
-                about, boundary=boundary)
+            item = mandatory_item(id, "veto", answer.text, about, boundary=boundary)
+            app.progress({"kind": "phase", "phase": "normal"})
         date = str(ts.period.end)
         state = load_state(world)
         state.paused = None
         save_state(world, state)
-        repo.commit_main(f"[{cfg.world}] {ts.pass_id} {date} | answer {id}")
-        ts.mandatory.append(item)
-        try:
+        with _abandon_on_failure(app, before):
+            repo.commit_main(f"[{cfg.world}] {ts.pass_id} {date} | answer {id}")
+            ts.mandatory.append(item)
             if late:
                 counters = load_state(world).counters
                 record_file = world / (rec_path := f"ticks/{ts.tick:04d}.md")
@@ -277,17 +267,7 @@ def answer_inquiry(app: App, answer: Answer, *,
                                 f"calls after this re-run")
             elif item["kind"] == "answer":
                 apply_answer(app, cal, ts, make_ctx(app, cal, ts), role, id)
-            result = continue_tick(app, cal, ts, step)
-        except TickFailed as e:
-            repo.reset_main(before)
-            raise StepError(f"{DISPLAY.get(e.role, 'Continuity')} failed ({e.reason}); "
-                            f"the answer was not applied.") from e
-        if isinstance(result, Paused):
-            return StepResult(prompt, [], load_state(world).date, paused=result.info)
-        records, failure, paused_again = _run_ticks(app, cal, step, [])
-        records.insert(0, result)
-        if paused_again:
-            return StepResult(prompt, records, load_state(world).date, paused=paused_again)
-        repo.tag_prompt(prompt)
-        repo.push_prompt(prompt)
-        return StepResult(prompt, records, load_state(world).date if failure else step.end, failure)
+            if answer.kind == "define":
+                app.progress({"kind": "phase", "phase": "normal"})
+            record = continue_tick(app, cal, ts, step)
+        return _result(app, prompt, step, record, before)

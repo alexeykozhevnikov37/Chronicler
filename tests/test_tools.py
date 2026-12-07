@@ -103,9 +103,3 @@ def test_begin_revision_resets_cap_only(world):
 
 def test_render_minimal():
     assert render_minimal({"a.md": "x", "b.md": ""}) == "=== a.md ===\nx\n=== b.md ===\n(empty)\n"
-
-
-def test_delegate_mode_refuses_writes(world):
-    box = ToolBox("factions", world, [], "delegate", Limits())
-    with pytest.raises(ToolError, match="delegate"):
-        box.write_file("factions/x.md", "x\n")

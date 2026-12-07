@@ -1,5 +1,8 @@
 import pytest
 
+from chronicler.chron import KINDS, prompt_path
+from chronicler.config import DEFAULT_MODELS, AppConfig
+from chronicler.roles import ROLES
 from chronicler.textio import dump_yaml, write_text
 
 
@@ -71,19 +74,31 @@ def world(tmp_path):
 
 
 @pytest.fixture
-def repo(tmp_path, world, monkeypatch):
+def git_env(tmp_path, monkeypatch):
+    empty = tmp_path / "empty.gitconfig"
+    empty.write_text("")
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
+    # Speed only: no fsync, no background gc/maintenance, parallel index preload.
+    settings = {"core.fsync": "none", "core.fsyncObjectFiles": "false", "gc.auto": "0",
+                "maintenance.auto": "false", "core.preloadindex": "true",
+                "core.fsmonitor": "false", "advice.detachedHead": "false"}
+    monkeypatch.setenv("GIT_CONFIG_COUNT", str(len(settings)))
+    for i, (k, v) in enumerate(settings.items()):
+        monkeypatch.setenv(f"GIT_CONFIG_KEY_{i}", k)
+        monkeypatch.setenv(f"GIT_CONFIG_VALUE_{i}", v)
+    for who in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{who}_NAME", "Tester")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "tester@example.com")
+
+
+@pytest.fixture
+def repo(tmp_path, world, git_env):
     import shutil
     import subprocess
 
     from chronicler.gitops import Repo
 
-    empty = tmp_path / "empty.gitconfig"
-    empty.write_text("")
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
-    for who in ("AUTHOR", "COMMITTER"):
-        monkeypatch.setenv(f"GIT_{who}_NAME", "Tester")
-        monkeypatch.setenv(f"GIT_{who}_EMAIL", "tester@example.com")
     remote, main, agent = tmp_path / "remote.git", tmp_path / "main", tmp_path / "agent"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "master", str(remote)], check=True)
     subprocess.run(["git", "clone", "-q", str(remote), str(main)], check=True)
@@ -95,3 +110,30 @@ def repo(tmp_path, world, monkeypatch):
     r.push_prompt(1)
     r.setup_agent_folder()
     return r
+
+
+@pytest.fixture
+def prompts(tmp_path):
+    d = tmp_path / "prompts"
+    d.mkdir()
+    for r in ROLES:
+        (d / f"{r.capitalize()}-system-prompt.md").write_text(f"ROLE={r}\n", encoding="utf-8")
+    for k in KINDS:
+        prompt_path(d, k).write_text(f"ROLE=chronicler KIND={k}\n", encoding="utf-8")
+    return d
+
+
+@pytest.fixture
+def app(repo, prompts):
+    from chronicler.tick import App
+
+    cfg = AppConfig(repo=repo.main, agent=repo.agent, world="testia", prompts_dir=prompts,
+                    models=dict(DEFAULT_MODELS))
+    return App(cfg, repo, None)
+
+
+@pytest.fixture
+def settings(tmp_path, prompts, git_env):
+    from chronicler.config import Settings
+
+    return Settings(worlds_home=tmp_path / "home", prompts_dir=prompts)

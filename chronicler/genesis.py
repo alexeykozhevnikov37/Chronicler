@@ -1,0 +1,381 @@
+"""Genesis: from a premise to a world repository (§5, §6, §10.8, §17.2)."""
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+import yaml
+
+from . import chron
+from .brief import build_continuity_brief
+from .calendar import Calendar, Period, parse_date
+from .call import CallContext, run_continuity_call
+from .canon import check_caps, parse_canon
+from .chron import ChronEnv
+from .config import Settings, world_config
+from .entity import EntityError, parse_entity, validate_entity
+from .gitops import Repo
+from .inbox import Inbox
+from .index import build_index, write_index
+from .lint import lint_world
+from .policy import PathError, normalize_path
+from .record import PassRecord, write_record
+from .report import _STR, _arr, _obj
+from .roles import DOMAIN_ROLES, owner_of
+from .runner import CallFailed, Stopped
+from .state import load_state
+from .technology import parse_tech, validate_tech
+from .textio import dump_yaml, load_yaml, read_text, write_text
+from .world import SHEET_SCHEMA, check_sheet, notes_lines, validate_world_yaml
+from .worlds import AGENTS_DIR, GENESIS_MARKER, remove_tree, clean_unfinished, world_id
+
+CANON_FILES = ("general", "environment", "arcana", "population", "economy", "culture", "factions", "conflicts")
+TECH_FILES = ("general", "arcana", "population", "economy", "culture", "factions", "conflicts")
+WORLD_PATHS = ("world.yaml", "state.yaml", *(f"canon/{n}.md" for n in CANON_FILES),
+               *(f"technology/{n}.yaml" for n in TECH_FILES))
+IMAGE_EXT = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
+
+_YAML_ERRORS = (yaml.YAMLError, ValueError, TypeError, AttributeError)
+_TURN_SCHEMA = _obj(question={"anyOf": [_STR, {"type": "null"}]},
+                    sheet={"anyOf": [SHEET_SCHEMA, {"type": "null"}]})
+_FILES_SCHEMA = _obj(files=_arr(_obj(path=_STR, content=_STR)))
+
+
+@dataclass
+class Premise:
+    name: str
+    description: str
+    image: tuple[str, bytes] | None = None
+
+
+@dataclass
+class Question:
+    text: str
+
+
+@dataclass
+class Sheet:
+    data: dict
+
+
+class GenesisFailed(Exception):
+    """Genesis stopped; the message is for the user."""
+
+
+def _text(content: str) -> str:
+    text = content.replace("\r\n", "\n").replace("\r", "\n")
+    return text if text.endswith("\n") or not text else text + "\n"
+
+
+class GenesisFlow:
+    def __init__(self, settings: Settings, client, progress: Callable[[dict], None],
+                 stop: threading.Event):
+        self.settings = settings
+        self.client = client
+        self.progress = progress
+        self.stop = stop
+        self.call_log: list[dict] = []
+        self.env = ChronEnv(client, settings.models, settings.effort, settings.prompts_dir,
+                            settings.limits, progress, stop.is_set, self.call_log)
+        self.premise: Premise | None = None
+        self.sheet: Sheet | None = None
+        self._log: list[dict] = []      # {"question", "answer"} and {"change"} entries, in order
+        self._asked = 0                 # questions answered in the current round
+        self._pending: str | None = None
+
+    # ---- the conversation ------------------------------------------------
+    def start(self, p: Premise) -> Question | Sheet:
+        name, description = p.name.strip(), p.description.strip()
+        if not name:
+            raise ValueError("the world name must not be empty")
+        if not description:
+            raise ValueError("the description must not be empty")
+        wid = world_id(name)
+        clean_unfinished(self.settings)   # a crashed Genesis leaves a marked folder; disk work only
+        if (Path(self.settings.worlds_home) / wid).exists():
+            raise ValueError(f"a world with the id '{wid}' already exists")
+        if p.image is not None and p.image[0] not in IMAGE_EXT:
+            raise ValueError("the map must be a PNG, JPEG, GIF or WebP picture")
+        return self._advance(lambda: self._reset(Premise(name, description, p.image)))
+
+    def answer(self, text: str) -> Question | Sheet:
+        if not text.strip():
+            raise ValueError("the answer must not be empty")
+        if self._pending is None:
+            raise ValueError("there is no question to answer")
+
+        def apply():
+            self._log.append({"question": self._pending, "answer": text.strip()})
+            self._asked += 1
+            self._pending = None
+        return self._advance(apply)
+
+    def deny(self, changes: str) -> Question | Sheet:
+        if not changes.strip():
+            raise ValueError("the things to change must not be empty")
+        if self.sheet is None:
+            raise ValueError("there is no world sheet to deny")
+
+        def apply():
+            self._log.append({"change": changes.strip()})
+            self._asked = 0
+            self.sheet = None
+        return self._advance(apply)
+
+    def _reset(self, premise: Premise) -> None:
+        self.premise, self.sheet, self._log, self._asked, self._pending = premise, None, [], 0, None
+
+    def _advance(self, apply: Callable[[], None]) -> Question | Sheet:
+        """Change the state, ask the next turn; a failed turn leaves the state as it was."""
+        before = (self.premise, self.sheet, list(self._log), self._asked, self._pending)
+        try:
+            apply()
+            return self._turn()
+        except BaseException:
+            self.premise, self.sheet, self._log, self._asked, self._pending = before
+            raise
+
+    def _qa(self) -> list[dict]:
+        return [dict(e) for e in self._log if "question" in e]
+
+    def _changes(self) -> list[str]:
+        return [e["change"] for e in self._log if "change" in e]
+
+    def _images(self) -> list[tuple[str, bytes]]:
+        return [self.premise.image] if self.premise.image else []
+
+    def _turn(self) -> Question | Sheet:
+        limits, name = self.settings.limits, self.premise.name
+        may_ask = self._asked < limits.genesis_questions
+        payload = {"name": name, "description": self.premise.description, "qa": self._qa(),
+                   "changes": self._changes(), "may_ask": may_ask}
+
+        def check(data: dict) -> list[str]:
+            q, sheet = data["question"], data["sheet"]
+            if (q is None) == (sheet is None):
+                return ["give exactly one of 'question' and 'sheet'"]
+            if sheet is not None:
+                return [f"sheet: {m}" for m in check_sheet(sheet, name, limits)]
+            if not may_ask:
+                return ["question: no more questions may be asked; give the sheet"]
+            return [] if q.strip() else ["question: must not be empty"]
+
+        data = chron.ask(self.env, "genesis_turn", payload, _TURN_SCHEMA, check=check,
+                         images=self._images())
+        if data["sheet"] is not None:
+            self._pending, self.sheet = None, Sheet(data["sheet"])
+            return self.sheet
+        self._pending = data["question"].strip()
+        return Question(self._pending)
+
+    # ---- file checks -----------------------------------------------------
+    def _check_file(self, path: str, content: str) -> list[str]:
+        sheet = self.sheet.data
+        limits = self.settings.limits
+        try:
+            if path == "world.yaml":
+                return validate_world_yaml(load_yaml(content), sheet)
+            if path == "state.yaml":
+                data = load_yaml(content)
+                date = data.get("date") if isinstance(data, dict) else None
+                if date != sheet["calendar"]["start_date"]:
+                    return ["state.yaml: date must be the start date"]
+                return []
+            if path.startswith("canon/"):
+                general = path == "canon/general.md"
+                canon = parse_canon(content, general)
+                return ([f"{path}: canon line is malformed: {raw.strip()!r}" for raw in canon.errors]
+                        + [f"{path}: {m}" for m in check_caps(canon, general, limits)])
+            if path.startswith("technology/"):
+                return [f"{path}: {m}" for m in validate_tech(parse_tech(content), limits)]
+            if owner_of(path) is not None:
+                return validate_entity(parse_entity(content, path), path, limits)
+        except EntityError as e:
+            return [str(e)]
+        except _YAML_ERRORS as e:
+            return [f"{path}: cannot be read: {e}"]
+        return [f"{path}: not a file Genesis writes"]
+
+    def _check_files(self, files: list[dict], allowed: Callable[[str], bool]) -> tuple[list[str], set[str]]:
+        errors: list[str] = []
+        seen: set[str] = set()
+        for f in files:
+            path = f["path"]
+            try:
+                ok = normalize_path(path) == path
+            except PathError:
+                ok = False
+            if not ok:
+                errors.append(f"{path!r}: not a valid path relative to the world folder")
+            elif path in seen:
+                errors.append(f"{path}: written twice")
+            elif not allowed(path):
+                errors.append(f"{path}: not allowed here")
+            else:
+                errors += self._check_file(path, f["content"])
+            seen.add(path)
+        return errors, seen
+
+    def _check_world_files(self, data: dict) -> list[str]:
+        errors, seen = self._check_files(data["files"], lambda p: p in WORLD_PATHS)
+        missing = [p for p in WORLD_PATHS if p not in seen]
+        return errors + ([f"missing files: {', '.join(missing)}"] if missing else [])
+
+    # ---- confirm ---------------------------------------------------------
+    def confirm(self) -> str:
+        if self.sheet is None:
+            raise ValueError("there is no world sheet to confirm")
+        wid = world_id(self.premise.name)
+        home = Path(self.settings.worlds_home)
+        main, agent = home / wid, home / AGENTS_DIR / wid
+        try:
+            clean_unfinished(self.settings)
+        except OSError as e:
+            raise GenesisFailed(f"Genesis failed: {e}") from e
+        if main.exists():
+            raise GenesisFailed(f"A world with the id '{wid}' already exists.")
+        try:
+            return self._build(wid, main, agent)
+        except Stopped:
+            self._remove(main, agent)
+            raise
+        except Exception as e:
+            self._remove(main, agent)
+            if isinstance(e, GenesisFailed):
+                raise
+            if isinstance(e, CallFailed):
+                raise GenesisFailed(f"The Chronicler model's answer failed ({e.reason}): "
+                                    f"{e.detail or 'no detail'}") from e
+            raise GenesisFailed(f"Genesis failed: {e}") from e
+
+    @staticmethod
+    def _remove(*folders: Path) -> None:
+        for folder in folders:
+            try:
+                if folder.exists():
+                    remove_tree(folder)
+            except OSError:
+                pass    # the marker stays in the world folder; the next start cleans it up
+
+    def _write(self, world: Path, files: list[dict]) -> None:
+        for f in files:
+            write_text(world / f["path"], _text(f["content"]))
+
+    def _lint_failure(self, errors) -> GenesisFailed:
+        return GenesisFailed("The world files still fail the checks after one correction:\n"
+                             + "\n".join(f"- {e.message}" for e in errors))
+
+    def _fix(self, world: Path, errors: list[str], paths: list[str]) -> None:
+        named = list(dict.fromkeys(paths))
+        # A named file that does not exist (a violation may name one) is skipped; the fix may create it.
+        current = [{"path": p, "content": read_text(world / p)} for p in named
+                   if (world / p).is_file()]
+        data = chron.ask(self.env, "genesis_fix", {"errors": errors, "files": current}, _FILES_SCHEMA,
+                         check=lambda d: self._check_files(d["files"], lambda p: p in named)[0])
+        self._write(world, data["files"])
+
+    def _lint_and_fix(self, world: Path) -> None:
+        limits = self.settings.limits
+        errors = lint_world(world, limits)
+        if not errors:
+            return
+        self._fix(world, [e.message for e in errors], [e.path for e in errors])
+        errors = lint_world(world, limits)
+        if errors:
+            raise self._lint_failure(errors)
+
+    def _build(self, wid: str, main: Path, agent: Path) -> str:
+        s, sheet = self.settings, self.sheet.data
+        start = sheet["calendar"]["start_date"]
+        repo = Repo.init(main, agent, s.branch)
+        repo.remote = s.remote
+        (repo.local_dir / GENESIS_MARKER).write_text("", encoding="utf-8")
+        world = main / "worlds" / wid
+        premise = {"name": self.premise.name, "description": self.premise.description}
+
+        world_files = chron.ask(
+            self.env, "genesis_world",
+            {"premise": premise, "qa": self._qa(), "changes": self._changes(), "sheet": sheet},
+            _FILES_SCHEMA, check=self._check_world_files, images=self._images())["files"]
+        self._write(world, world_files)
+        write_text(world / "world_notes.md", notes_lines(sheet["world_notes"]))
+
+        entities = chron.ask(
+            self.env, "genesis_entities", {"sheet": sheet, "files": world_files}, _FILES_SCHEMA,
+            check=lambda d: self._check_files(d["files"], lambda p: owner_of(p) is not None)[0])["files"]
+        self._write(world, entities)
+        self._lint_and_fix(world)
+
+        repo.commit_main(f"[{wid}] P1 {start} | genesis files")
+        repo.setup_agent_folder()
+
+        verdict, rec, state = self._audit(wid, repo, world, start)
+        if verdict.violations:
+            self._fix(world, [f"{v['file']}: {v['rule']}. The version that stands: {v['stands']}. "
+                              f"Fix: {v['fix']}" for v in verdict.violations],
+                      [v["file"] for v in verdict.violations])
+            errors = lint_world(world, s.limits)
+            if errors:
+                raise self._lint_failure(errors)
+
+        self._write_record(world, start)
+        index = build_index(world)
+        write_index(world, index)
+        front = {"prompts": [1], "tick": None, "title": self.premise.name, "facts_used": []}
+        write_text(world / "chronicle" / f"P-0001-{start}.md",
+                   "---\n" + dump_yaml(front) + "---\n" + sheet["prolog"].rstrip("\n") + "\n")
+        d = parse_date(start)
+        record = PassRecord(
+            tick=int(state.counters["tick"]), period=Period(d, d), open_threads="", digest="",
+            calls=[rec], name="ticks/P-0001-genesis.md", verdict=asdict(verdict),
+            chronicler=[{k: e[k] for k in ("call", "started", "seconds", "usage")}
+                        for e in self.call_log if e.get("kind") == "chronicler"])
+        write_record(world, record)
+
+        repo.commit_main(f"[{wid}] P1 {start} | genesis")
+        repo.tag_prompt(1)
+        repo.push_prompt(1)
+        (repo.local_dir / GENESIS_MARKER).unlink()
+        return wid
+
+    def _audit(self, wid: str, repo: Repo, world: Path, start: str):
+        cfg = world_config(self.settings, wid)
+        d = parse_date(start)
+        index = build_index(world)
+        state = load_state(world)
+        cal = Calendar.from_world(load_yaml(read_text(world / "world.yaml")))
+        ctx = CallContext(cfg=cfg, repo=repo, client=self.client, cal=cal, tick=int(state.counters["tick"]),
+                          period=Period(d, d), index=index, inbox=Inbox(), state=state, pass_id="P1",
+                          progress=self.progress, stop=self.stop.is_set, call_log=self.call_log)
+        records = [{"id": r.id, "name": r.name, "type": r.type, "owner": r.owner, "status": r.status,
+                    "region": r.region, "summary": r.summary, "links": r.links, "ongoing": r.ongoing,
+                    "as_of": r.as_of} for r in sorted(index.active.values(), key=lambda r: r.id)]
+        packet = {"pass": "P1", "period": None, "mandatory": [], "calls": [], "pending": [],
+                  "index": {"records": records, "tombstones": []}, "findings": {}, "genesis": True}
+        brief = build_continuity_brief("audit", world_notes=read_text(world / "world_notes.md"),
+                                       packet=packet)
+        verdict, rec = run_continuity_call(ctx, brief, "audit", changed_domains=list(DOMAIN_ROLES),
+                                           roles_in_pass=list(DOMAIN_ROLES), mandatory_ids=set())
+        return verdict, rec, state
+
+    def _write_record(self, world: Path, start: str) -> None:
+        p = self.premise
+        write_text(world / "genesis" / "premise.md", _text(f"# {p.name}\n\n{p.description}\n"))
+        if p.image is not None:
+            media, data = p.image
+            target = world / "genesis" / f"map.{IMAGE_EXT[media]}"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        lines = ["# Questions and changes\n"]
+        n = c = 0
+        for e in self._log:
+            if "question" in e:
+                n += 1
+                lines.append(f"\n## Question {n}\n\n{e['question']}\n\nAnswer: {e['answer']}\n")
+            else:
+                c += 1
+                lines.append(f"\n## Things to change {c}\n\n{e['change']}\n")
+        write_text(world / "genesis" / "questions.md", _text("".join(lines)))
+        write_text(world / "genesis" / "sheet.yaml", dump_yaml(self.sheet.data))

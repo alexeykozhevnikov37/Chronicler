@@ -43,6 +43,7 @@ class FakeClient:
 
 DEFAULT_END = "110-01-01"
 _ROLE = re.compile(r"ROLE=(\w+)")
+_KIND = re.compile(r"KIND=(\w+)")
 _FILE = re.compile(r"^=== (.*) ===\n", re.MULTILINE)
 _FENCE = re.compile(r"```yaml\n(.*?)```", re.DOTALL)
 
@@ -65,6 +66,10 @@ def scripted_agent(script):
         system = kwargs["system"][0]["text"]
         role = _ROLE.search(system).group(1)
         messages = kwargs["messages"]
+        if role == "chronicler":
+            kind = _KIND.search(system).group(1)
+            k = sum(1 for m in messages if m["role"] == "assistant")
+            return script[f"chronicler:{kind}"](kwargs)[k]
         files = parse_minimal(messages[2]["content"][0]["content"])
         k = sum(1 for m in messages if m["role"] == "assistant") - 1
         return script[role](files, kwargs)[k]
@@ -172,15 +177,111 @@ def fail_first(script):
     return wrapped
 
 
-def fail_in_tick(n, script):
-    """Refuses every call of its role whose brief period starts in tick `n` (1-based)."""
-    froms = []
+def chron_json(obj):
+    return response(text(json.dumps(obj)))
 
-    def wrapped(files, kwargs):
-        start = brief_of(kwargs)["period"]["from"]
-        if start not in froms:
-            froms.append(start)
-        if froms.index(start) + 1 == n:
-            return [response(stop="refusal")]
-        return script(files, kwargs)
-    return wrapped
+
+def chron_defaults() -> dict:
+    """A quiet answer for every kind of Chronicler call, as a `scripted_agent` script."""
+    answers = {
+        "intake": {"decree": None, "note": None},
+        "span": {"years": 1, "months": 0, "days": 0, "reason": "quiet times"},
+        "boundary": {"trips": []},
+        "inquiry_block": {"brief": "Something stirs. What happens?", "definitions": ["It passes.", "It grows."],
+                          "does_not_happen": "Nothing comes of it."},
+        "confirm_block": {"brief": "Which reading do you mean?", "versions": ["The strict one.", "The loose one."],
+                          "withdraw": "Withdraw the decree."},
+        "end_of_tick": {"digest": "", "open_threads": "", "texture": [], "used_texture": [],
+                        "ongoing_shown": []},
+        "chronicle": {"title": "", "narrative": "", "facts_used": []},
+        "explore_route": {"path": "recall", "question": "", "owners": [], "answer": "", "records": False},
+        "recall": {"answer": ""},
+        "notes": {"notes": [], "summary": ""},
+        "genesis_turn": {"questions": []},
+        "genesis_world": {},
+        "genesis_entities": {"entities": []},
+        "genesis_fix": {},
+    }
+    return {f"chronicler:{k}": (lambda kw, a=a: [chron_json(a)]) for k, a in answers.items()}
+
+
+def payload_of(kwargs) -> dict:
+    content = kwargs["messages"][0]["content"]
+    if isinstance(content, list):
+        content = content[0]["text"]
+    m = _FENCE.search(content)
+    return (load_yaml(m.group(1)) if m else None) or {}
+
+
+QUESTION = {"question": "Who rules the highlands?", "boundary": "b-1"}
+
+
+def raise_once(role):
+    """`role` reports one inquiry on its first tick call and is quiet after."""
+    calls = []   # the variant chosen by the first turn of each call, kept for its later turns
+
+    def script(files, kwargs):
+        if is_first_turn(kwargs):
+            calls.append("raise" if "raise" not in calls else "quiet")
+        fields = {"inquiries": [QUESTION]} if calls[-1] == "raise" else {}
+        return quiet_with(**fields)(files, kwargs)
+    return script
+
+
+def kind_of(kwargs) -> str:
+    m = _KIND.search(kwargs["system"][0]["text"])
+    return m.group(1) if m else None
+
+
+def DECREE(text, kind, until=None, about=()):
+    return {"text": text, "kind": kind, "until": until, "about": list(about)}
+
+
+def intakes(*decrees, note=None):
+    """A Chronicler intake script: the decrees in turn, one per call; the note only on a call that is not
+    decree-only."""
+    calls = []
+
+    def script(kwargs):
+        if not any(m["role"] == "assistant" for m in kwargs["messages"]):
+            calls.append(1)
+        d = decrees[min(len(calls), len(decrees)) - 1] if decrees else None
+        n = {"text": note, "replaces": None} if note and not payload_of(kwargs)["decree_only"] else None
+        return [chron_json({"decree": d, "note": n})]
+    return script
+
+
+def preflights(*statuses, notes="", conflicts=()):
+    """A Continuity script: the preflight statuses in turn (the last repeats), quiet audits."""
+    seen = []
+
+    def script(files, kwargs):
+        if brief_of(kwargs).get("mode") != "preflight":
+            return continuity_with()(files, kwargs)
+        seen.append(1)
+        status = statuses[min(len(seen), len(statuses)) - 1]
+        return [response(text(verdict_text(mode="preflight", notes=notes,
+                                           preflight={"status": status, "conflicts": list(conflicts)})))]
+    return script
+
+
+class Asker:
+    """Answers the choice blocks with the given choices in order and records what it was shown."""
+
+    def __init__(self, *choices, raise_=None):
+        self.choices = list(choices)
+        self.raise_ = raise_
+        self.shown = []
+
+    def __call__(self, block):
+        from chronicler.blocks import ChoiceBlock
+        self.shown.append(ChoiceBlock.from_dict(block.to_dict()))
+        if self.raise_ is not None:
+            raise self.raise_
+        return self.choices.pop(0)
+
+
+def narrating(text):
+    """`chron_defaults()` with a chronicle answer of `text`."""
+    return {**chron_defaults(),
+            "chronicler:chronicle": lambda kw: [chron_json({"title": "T", "narrative": text, "facts_used": []})]}

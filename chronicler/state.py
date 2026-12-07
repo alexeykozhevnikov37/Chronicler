@@ -23,6 +23,8 @@ class State:
     schedule: list[dict] = field(default_factory=list)
     paused: dict | None = None
     counters: dict[str, int] = field(default_factory=_default_counters)
+    last_span: dict | None = None   # {"years", "months", "days"} of the last step
+    ongoing_shown: list[dict] = field(default_factory=list)   # each {"entity", "what"}
 
     def take(self, counter: str) -> int:
         """Return the current value of a counter and increment it (unknown counters start at 1)."""
@@ -59,6 +61,8 @@ def load_state(world: Path) -> State:
     s.schedule = list(data.get("schedule") or [])
     s.paused = data.get("paused")
     s.counters = {**_default_counters(), **{k: int(v) for k, v in (data.get("counters") or {}).items()}}
+    s.last_span = dict(data["last_span"]) if data.get("last_span") else None
+    s.ongoing_shown = list(data.get("ongoing_shown") or [])
     return s
 
 
@@ -66,5 +70,6 @@ def save_state(world: Path, s: State) -> None:
     write_text(Path(world) / "state.yaml", dump_yaml({
         "date": s.date, "open_threads": s.open_threads, "last_tick_digest": s.last_tick_digest,
         "narration": s.narration, "texture_pool": s.texture_pool, "schedule": s.schedule,
-        "paused": s.paused, "counters": s.counters,
+        "paused": s.paused, "counters": s.counters, "last_span": s.last_span,
+        "ongoing_shown": s.ongoing_shown,
     }))

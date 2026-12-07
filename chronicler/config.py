@@ -1,4 +1,5 @@
 """Application configuration. All numeric caps live in Limits."""
+import os
 import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
@@ -8,8 +9,6 @@ from chronicler.roles import DOMAIN_ROLES, ROLES
 
 @dataclass(frozen=True)
 class Limits:
-    tick_years: int = 20
-    war_tick_years: int = 5
     dossier_candidates: int = 30
     dossier_own: int = 12
     dossier_reserved_oldest: int = 2
@@ -31,6 +30,7 @@ class Limits:
     recently_ended_ticks: int = 5
     revision_files: int = 3
     explore_files: int = 5
+    explore_agents: int = 2
     max_turns: int = 50
     recent_change_ticks: int = 3
     max_tokens: int = 16000
@@ -41,6 +41,15 @@ class Limits:
     audit_revisions: int = 3
     inquiries_per_step: int = 2
     call_retries: int = 1
+    genesis_questions: int = 3
+    genesis_corrections: int = 1
+    choice_options: int = 3
+    option_chars: int = 200
+    brief_sentences: int = 3
+    explore_questions: int = 1
+    confirm_preflights: int = 1
+    ongoing_shown: int = 7
+    load_rows: int = 5
 
 
 DEFAULT_MODELS: dict[str, str] = {
@@ -48,6 +57,8 @@ DEFAULT_MODELS: dict[str, str] = {
     "continuity": "claude-sonnet-5-5",
     "chronicler": "claude-sonnet-5-5",
 }
+
+PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
 
 _MODEL_KEYS = frozenset(ROLES) | {"chronicler"}
 
@@ -69,25 +80,46 @@ class AppConfig:
         return f"worlds/{self.world}"
 
 
-def load_config(path: Path) -> AppConfig:
-    data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+@dataclass(frozen=True)
+class Settings:
+    worlds_home: Path
+    branch: str = "master"
+    remote: str = "origin"
+    models: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_MODELS))
+    effort: dict[str, str] = field(default_factory=dict)
+    prompts_dir: Path = PROMPTS_DIR
+    limits: Limits = field(default_factory=Limits)
+
+
+def load_settings(path: Path | None = None) -> Settings:
+    if path is None:
+        env = os.environ.get("CHRONICLER_CONFIG")
+        path = Path(env) if env else Path.home() / ".chronicler" / "chronicler.toml"
+    path = Path(path)
+    data = tomllib.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     app = data.get("app", {})
     lim = data.get("limits", {})
     known = {f.name for f in fields(Limits)}
     for key in lim:
         if key not in known:
             raise ValueError(f"unknown limit: {key}")
-    kwargs = {"repo": Path(app["repo"]), "agent": Path(app["agent"]), "world": app["world"]}
-    for k in ("branch", "remote"):
-        if k in app:
-            kwargs[k] = app[k]
-    if "prompts_dir" in app:
-        kwargs["prompts_dir"] = Path(app["prompts_dir"])
     models = dict(data.get("models", {}))
     effort = dict(data.get("effort", {}))
     for table in (models, effort):
         for key in table:
             if key not in _MODEL_KEYS:
                 raise ValueError(f"unknown role: {key}")
-    return AppConfig(models={**DEFAULT_MODELS, **models}, effort=effort,
-                     limits=Limits(**lim), **kwargs)
+    kwargs = {"worlds_home": Path(app["worlds_home"]) if "worlds_home" in app
+              else Path.home() / "Chronicler" / "worlds"}
+    for k in ("branch", "remote"):
+        if k in app:
+            kwargs[k] = app[k]
+    if "prompts_dir" in app:
+        kwargs["prompts_dir"] = Path(app["prompts_dir"])
+    return Settings(models={**DEFAULT_MODELS, **models}, effort=effort, limits=Limits(**lim), **kwargs)
+
+
+def world_config(s: Settings, world_id: str) -> AppConfig:
+    return AppConfig(repo=s.worlds_home / world_id, agent=s.worlds_home / ".agents" / world_id,
+                     world=world_id, branch=s.branch, remote=s.remote, models=dict(s.models),
+                     effort=dict(s.effort), prompts_dir=s.prompts_dir, limits=s.limits)

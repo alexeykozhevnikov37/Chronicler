@@ -9,10 +9,12 @@ requires-python = ">=3.11"
 dependencies = ["pyyaml", "anthropic", "jsonschema"]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "pytest-xdist"]
 
 [tool.setuptools]
 packages = ["chronicler"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+tmp_path_retention_policy = "none"
+tmp_path_retention_count = 0

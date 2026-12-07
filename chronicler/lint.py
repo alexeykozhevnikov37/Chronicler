@@ -12,9 +12,9 @@ from .config import Limits
 from .entity import Entity, EntityError, parse_entity, validate_entity
 from .index import Index
 from .policy import PathError, can_write, classify, normalize_path
-from .roles import DOMAIN_ROLES
+from .roles import DOMAIN_ROLES, owner_of
 from .technology import TechEntry, parse_tech, validate_tech
-from .textio import read_text
+from .textio import load_yaml, read_text
 
 _READ_ERRORS = (EntityError, ValueError, yaml.YAMLError, UnicodeDecodeError, OSError)
 
@@ -327,3 +327,71 @@ def lint_call(role: str, mode: str, before: Path, after: Path, changed: list[str
 def passing_files(changed: list[str], errors: list[LintError]) -> list[str]:
     bad = {e.path for e in errors}
     return [p for p in changed if p not in bad]
+
+
+# --- the whole world (Genesis) ------------------------------------------
+
+_TOP_FILES = frozenset({"world.yaml", "world_notes.md", "state.yaml", "inbox.yaml", "index.yaml"})
+_FLAT_DIRS = {"chronicle": ".md", "ticks": ".md"}
+
+
+def _world_kind(path: str) -> str | None:
+    """`entity`, `canon`, `technology` or `other` for a path of the section 6 layout, else None."""
+    parts = path.split("/")
+    if path in _TOP_FILES:
+        return "other"
+    if len(parts) == 2 and parts[0] == "genesis":
+        return "other"
+    if len(parts) == 2 and parts[0] in _FLAT_DIRS and parts[1].endswith(_FLAT_DIRS[parts[0]]):
+        return "other"
+    if _kind_of("continuity", path) in ("canon", "technology"):
+        return _kind_of("continuity", path)
+    if owner_of(path) is not None or (len(parts) == 3 and parts[0] == "_archive"
+                                      and owner_of("/".join(parts[1:])) is not None):
+        return "entity"
+    return None
+
+
+def _state_period(world: Path) -> Period | None:
+    try:
+        d = parse_date(str((load_yaml(read_text(world / "state.yaml")) or {}).get("date")))
+    except (ValueError, AttributeError, *_READ_ERRORS):
+        return None
+    return Period(d, d)
+
+
+def lint_world(world: Path, limits: Limits) -> list[LintError]:
+    """Every file of a world folder: layout, parse, entity, duplicate, link, date, tech and canon caps."""
+    world = Path(world)
+    ctx = _Ctx("continuity", "genesis", world, world, [], Index(), limits, _state_period(world), [])
+    for f in sorted(p for p in world.rglob("*") if p.is_file()):
+        path = f.relative_to(world).as_posix()
+        try:
+            ok = normalize_path(path) == path
+        except PathError:
+            ok = False
+        kind = _world_kind(path) if ok else None
+        if kind is None:
+            ctx.path_errors.append(LintError(path, "path", f"{path}: not a file of the world layout"))
+            continue
+        ctx.changed.append(path)
+        if kind == "other":
+            if path.endswith(".yaml"):
+                try:
+                    load_yaml(read_text(f))
+                except _READ_ERRORS as err:
+                    _perr(ctx, path, f"cannot parse yaml: {err}")
+            continue
+        ctx.eligible.append(path)
+        ctx.kind[path] = kind
+        if kind == "entity":
+            ctx.created.add(path)
+            _load_entity(ctx, path)
+        elif kind == "technology":
+            _load_tech(ctx, path)
+    _load_canon(ctx)
+    errors: list[LintError] = []
+    for rule in (_rule_path, _rule_parse, _rule_entity, _rule_duplicate, _rule_link, _rule_date,
+                 _rule_tech, _rule_canon_caps):
+        errors += rule(ctx)
+    return errors

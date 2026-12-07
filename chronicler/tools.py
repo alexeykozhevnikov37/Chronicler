@@ -3,9 +3,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from chronicler.config import Limits
+from chronicler.index import Index
 from chronicler.policy import PathError, can_read, can_write, classify, normalize_path
 from chronicler.roles import DOMAIN_ROLES, FOLDER, TECH_FILE, TECH_READ
-from chronicler.textio import read_text, write_text
+from chronicler.textio import dump_yaml, read_text, write_text
 
 
 class ToolError(Exception):
@@ -87,7 +88,7 @@ class ToolBox:
         return text
 
     def write_file(self, path: str, content: str) -> None:
-        if self.mode in ("preflight", "delegate"):
+        if self.mode == "preflight":
             raise ToolError(f"writes are not allowed in {self.mode} mode")
         p, full = self._resolve(path, can_write)
         cap = {"revision": self.limits.revision_files, "explore": self.limits.explore_files}.get(self.mode)
@@ -103,6 +104,51 @@ class ToolBox:
             self._capped.append(p)
         if p not in self.written:
             self.written.append(p)
+
+
+class RecallTools:
+    """Read-only tools of the Chronicler model: a name lookup and a policed file read."""
+
+    def __init__(self, world: Path, index: Index, allow_ticks: bool):
+        self.world = Path(world)
+        self.index = index
+        self.allow_ticks = allow_ticks
+        self.reads: list[str] = []
+
+    def find(self, name: str) -> str:
+        out = []
+        for h in self.index.find(name):
+            if hasattr(h, "summary"):
+                out.append({"id": h.id, "name": h.name, "type": h.type, "status": h.status,
+                            "path": h.path, "summary": h.summary, "as_of": h.as_of})
+            else:
+                out.append({"id": h.id, "name": h.name, "type": h.type, "fate": h.fate,
+                            "epitaph": h.epitaph, "ended": h.ended})
+        return dump_yaml(out)
+
+    def _allowed(self, p: str) -> bool:
+        if classify("chronicler", p) in ("own", "foreign", "canon", "technology"):
+            return True
+        parts = p.split("/")
+        folders = ("chronicle", "ticks") if self.allow_ticks else ("chronicle",)
+        return len(parts) == 2 and parts[0] in folders and parts[1].endswith(".md") and len(parts[1]) > 3
+
+    def read_file(self, path: str) -> str:
+        try:
+            p = normalize_path(path)
+        except PathError as e:
+            raise ToolError(str(e)) from e
+        if not self._allowed(p):
+            raise ToolError(f"path {p!r} cannot be read")
+        full = (self.world / p).resolve()
+        if not full.is_relative_to(self.world.resolve()) or not full.is_file():
+            raise ToolError(f"file {p!r} does not exist")
+        try:
+            text = read_text(full)
+        except (OSError, UnicodeDecodeError) as e:
+            raise ToolError(f"cannot read {p!r}: {e}") from e
+        self.reads.append(p)
+        return text
 
 
 def render_minimal(files: dict[str, str]) -> str:
@@ -145,6 +191,32 @@ TOOL_SCHEMAS: list[dict] = [
                 "content": {"type": "string", "description": "Complete new text of the file."},
             },
             "required": ["path", "content"],
+            "additionalProperties": False,
+        },
+    },
+]
+
+RECALL_TOOL_SCHEMAS: list[dict] = [
+    {
+        "name": "find",
+        "description": "Look up a name or alias of an entity in the index, tombstones included.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {"name": {"type": "string", "description": "A name, alias or id."}},
+            "required": ["name"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "read_file",
+        "description": "Read one entity file, canon, technology or chronicle file by its path "
+                       "relative to the world folder, for example factions/karth.md.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {"path": {"type": "string", "description": "Path relative to the world folder."}},
+            "required": ["path"],
             "additionalProperties": False,
         },
     },

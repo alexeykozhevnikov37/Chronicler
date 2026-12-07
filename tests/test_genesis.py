@@ -1,0 +1,324 @@
+import copy
+import json
+import threading
+
+import pytest
+
+from chronicler.chron import ChronEnv
+from chronicler.genesis import GenesisFailed, GenesisFlow, Premise, Question, Sheet
+from chronicler.gitops import Repo
+from chronicler.runner import CallFailed, Stopped
+from chronicler.textio import dump_yaml, load_yaml, read_text
+from chronicler.world import SHEET_SCHEMA, check_sheet, notes_lines, validate_world_yaml
+from chronicler.worlds import GENESIS_MARKER, list_worlds
+from chronicler.config import Limits
+from tests.conftest import _ent
+from tests.fakes import (FakeClient, chron_json, continuity_with, payload_of, scripted_agent)
+
+MONTHS = [{"name": f"M{i:02d}", "days": 30} for i in range(1, 13)]
+SEASONS = [{"name": n, "months": [f"M{i:02d}" for i in range(s, s + 3)]}
+           for n, s in (("Spring", 1), ("Summer", 4), ("Autumn", 7), ("Winter", 10))]
+SHEET = {"name": "Valdoria", "tone": "plain", "magic": "low", "magic_notes": "Rare and costly.",
+         "prolog": "Karth is a grain kingdom of the lowlands, and the year is 100.",
+         "world_notes": ["Name places plainly."],
+         "calendar": {"months": MONTHS, "seasons": SEASONS, "start_date": "100-01-01"}}
+
+CANON_NAMES = ("general", "environment", "arcana", "population", "economy", "culture", "factions", "conflicts")
+TECH_NAMES = ("general", "arcana", "population", "economy", "culture", "factions", "conflicts")
+
+
+def seq(*items):
+    """A Chronicler script: each response (a correction included) is the next item, the last one repeats."""
+    used = []
+
+    def script(kwargs):
+        k = sum(1 for m in kwargs["messages"] if m["role"] == "assistant")
+        used.append(1)
+        return [None] * k + [chron_json(items[min(len(used), len(items)) - 1])]
+    return script
+
+
+def quiet_continuity():
+    return {"continuity": continuity_with()}
+
+
+def _files(d):
+    return [{"path": p, "content": c} for p, c in d.items()]
+
+
+def _world_files():
+    out = {"world.yaml": dump_yaml({
+        "name": "Valdoria", "tone": "plain", "style": "chronicle", "magic": "low",
+        "magic_notes": "Rare and costly.", "start_date": "100-01-01",
+        "calendar": {"months": MONTHS, "seasons": SEASONS},
+        "time_scale_limits": {"min": "1d", "max": "100y"}, "prolog": SHEET["prolog"]}),
+        "state.yaml": dump_yaml({
+            "date": "100-01-01", "open_threads": "", "last_tick_digest": "", "narration": "",
+            "texture_pool": [], "schedule": [], "paused": None,
+            "counters": {"tick": 1, "decree": 1, "inquiry": 1}})}
+    for n in CANON_NAMES:
+        out[f"canon/{n}.md"] = f"# {n.capitalize()} canon\n\n"
+    out["canon/general.md"] = (
+        "# General canon\n\n## World\n- [c-1] (about: karth) Grain is the wealth of the lowlands. (source: genesis)\n\n"
+        "## Boundaries\n- [b-1] (about: velm) TRIPWIRE: who rules the highlands is unknown. (source: genesis)\n\n"
+        "## Decrees\n")
+    for n in TECH_NAMES:
+        out[f"technology/{n}.yaml"] = "[]\n"
+    return out
+
+
+WORLD_FILES = _files(_world_files())
+ENTITY_FILES = _files({
+    "factions/karth.md": _ent("karth", "Karth", "state", "lowlands", "A grain kingdom.",
+                              [{"to": "karth-city", "rel": "capital", "since": "90-01-01"}], []),
+    "factions/velm.md": _ent("velm", "Velm", "state", "highlands", "A mountain hold.", [], []),
+    "population/karth-city.md": _ent("karth-city", "Karth City", "city", "lowlands", "About 20,000 people.", [], []),
+    "conflicts/border-feud.md": _ent("border-feud", "Border Feud", "feud", "lowlands", "Raids.",
+                                     [{"to": "karth", "rel": "party", "since": "99-01-01"}],
+                                     [{"what": "raids", "since": "99-01-01"}])})
+
+
+@pytest.fixture
+def client_for():
+    return lambda script: FakeClient(scripted_agent(script))
+
+
+@pytest.fixture
+def existing_world(settings, world):
+    import shutil
+    home = settings.worlds_home
+    r = Repo.init(home / "testia", home / ".agents" / "testia")
+    shutil.copytree(world, r.main / "worlds" / "testia")
+    r.commit_main("genesis")
+    r.tag_prompt(1)
+
+
+def full_script(**over):
+    return {**quiet_continuity(), "chronicler:genesis_turn": seq({"question": None, "sheet": SHEET}),
+            "chronicler:genesis_world": seq({"files": WORLD_FILES}),
+            "chronicler:genesis_entities": seq({"files": ENTITY_FILES}), **over}
+
+
+def flow_of(settings, client_for, script, image=None):
+    flow = GenesisFlow(settings, client_for(script), print, threading.Event())
+    flow.start(Premise("Valdoria", "A grain world.", image))
+    return flow
+
+
+def gone(settings):
+    return (not (settings.worlds_home / "valdoria").exists()
+            and not (settings.worlds_home / ".agents" / "valdoria").exists())
+
+
+def test_questions_capped_then_sheet(settings, client_for):
+    turns = [{"question": f"Q{i}?", "sheet": None} for i in range(1, 4)] + [{"question": None, "sheet": SHEET}]
+    flow = GenesisFlow(settings, client_for({"chronicler:genesis_turn": seq(*turns)}), print, threading.Event())
+    step = flow.start(Premise("Valdoria", "A grain world.", None))
+    for _ in range(3):
+        assert isinstance(step, Question)
+        step = flow.answer("Yes.")
+    assert isinstance(step, Sheet)
+    assert payload_of(flow.client.calls[-1])["may_ask"] is False
+    assert payload_of(flow.client.calls[0])["may_ask"] is True and isinstance(flow.env, ChronEnv)
+
+
+def test_deny_never_sends_old_sheet(settings, client_for):
+    flow = GenesisFlow(settings, client_for({"chronicler:genesis_turn": seq(
+        {"question": None, "sheet": SHEET}, {"question": None, "sheet": {**SHEET, "tone": "grim"}})}), print, threading.Event())
+    flow.start(Premise("Valdoria", "A grain world.", None))
+    flow.deny("Make it grim.")
+    p = payload_of(flow.client.calls[-1])
+    assert p["changes"] == ["Make it grim."] and "sheet" not in p and SHEET["prolog"] not in json.dumps(p)
+
+
+@pytest.mark.parametrize("name", ["", "???", "Testia!"])
+def test_bad_names_refused_before_calls(settings, existing_world, client_for, name):
+    flow = GenesisFlow(settings, client_for({}), print, threading.Event())
+    with pytest.raises(ValueError):
+        flow.start(Premise(name, "x", None))
+    assert flow.client.calls == []
+
+
+def test_blank_input_refused(settings, client_for):
+    flow = GenesisFlow(settings, client_for({"chronicler:genesis_turn": seq({"question": "Q?", "sheet": None})}),
+                       print, threading.Event())
+    with pytest.raises(ValueError):
+        flow.start(Premise("Valdoria", "  ", None))
+    flow.start(Premise("Valdoria", "A grain world.", None))
+    for bad in ("", "  "):
+        with pytest.raises(ValueError):
+            flow.answer(bad)
+    assert len(flow.client.calls) == 1
+
+
+def test_confirm_creates_world(settings, client_for):
+    flow = flow_of(settings, client_for, full_script(), ("image/png", b"\x89PNG"))
+    wid = flow.confirm()
+    r = Repo(settings.worlds_home / wid, settings.worlds_home / ".agents" / wid)
+    w = r.main / "worlds" / wid
+    assert r.live_prompts() == [1] and (w / "genesis/map.png").exists() and (w / "ticks/P-0001-genesis.md").exists()
+    assert read_text(next((w / "chronicle").glob("P-0001-*.md"))).endswith(SHEET["prolog"] + "\n")
+    assert not (r.local_dir / GENESIS_MARKER).exists() and [x.id for x in list_worlds(settings)] == ["valdoria"]
+    assert read_text(w / "world_notes.md") == "- [n-01] Name places plainly. (source: P-0001)\n"
+    assert (w / "index.yaml").exists() and (r.agent / "worlds/valdoria/world.yaml").exists()
+    assert r._m("log", "-1", "--format=%s").strip() == "[valdoria] P1 100-01-01 | genesis"
+    assert load_yaml(read_text(w / "ticks/P-0001-genesis.md").split("---\n")[1])["paused"] is False
+    assert b"\r" not in (w / "canon/general.md").read_bytes()
+
+
+def test_record_holds_answers_and_changes_but_not_denied_sheets(settings, client_for):
+    grim = {**SHEET, "tone": "grim", "world_notes": []}
+    grim_files = _world_files()
+    grim_files["world.yaml"] = grim_files["world.yaml"].replace("tone: plain", "tone: grim")
+    script = full_script(**{"chronicler:genesis_world": seq({"files": _files(grim_files)}),
+                            "chronicler:genesis_turn": seq(
+        {"question": "Magic?", "sheet": None}, {"question": None, "sheet": SHEET},
+        {"question": None, "sheet": grim})})
+    flow = flow_of(settings, client_for, script, ("image/png", b"\x89PNG"))
+    flow.answer("Low.")
+    flow.deny("Make it grim.")
+    wid = flow.confirm()
+    w = settings.worlds_home / wid / "worlds" / wid
+    qs = read_text(w / "genesis/questions.md")
+    assert qs.index("Magic?") < qs.index("Low.") < qs.index("Make it grim.")
+    assert load_yaml(read_text(w / "genesis/sheet.yaml"))["tone"] == "grim"
+    assert "A grain world." in read_text(w / "genesis/premise.md") and "plain" not in read_text(w / "genesis/sheet.yaml")
+    world_call = next(c for c in flow.client.calls if "genesis_world" in c["system"][0]["text"])
+    assert payload_of(world_call)["sheet"]["tone"] == "grim" and "plain" not in json.dumps(payload_of(world_call))
+    assert world_call["messages"][0]["content"][1]["type"] == "image"
+    assert read_text(w / "world_notes.md") == ""
+
+
+def test_confirm_failure_cleans_up(settings, client_for):
+    flow = GenesisFlow(settings, client_for({"chronicler:genesis_turn": seq({"question": None, "sheet": SHEET}),
+        "chronicler:genesis_world": seq({"files": []}, {"files": []})}), print, threading.Event())
+    flow.start(Premise("Valdoria", "A grain world.", None))
+    with pytest.raises(GenesisFailed):
+        flow.confirm()
+    assert gone(settings) and flow.sheet is not None
+
+
+def test_stop_cleans_up_and_reraises(settings, client_for):
+    stop = threading.Event()
+    flow = GenesisFlow(settings, client_for(full_script()), print, stop)
+    flow.start(Premise("Valdoria", "A grain world.", None))
+    stop.set()
+    with pytest.raises(Stopped):
+        flow.confirm()
+    assert gone(settings)
+
+
+def test_lint_errors_get_one_fix(settings, client_for):
+    bad = [{**f, "content": f["content"].replace("to: karth-city", "to: ghost")} if f["path"] == "factions/karth.md" else f
+           for f in ENTITY_FILES]
+    fixed = [f for f in ENTITY_FILES if f["path"] == "factions/karth.md"]
+    flow = flow_of(settings, client_for, full_script(**{
+        "chronicler:genesis_entities": seq({"files": bad}),
+        "chronicler:genesis_fix": seq({"files": fixed})}))
+    wid = flow.confirm()
+    fix = payload_of(next(c for c in flow.client.calls if "genesis_fix" in c["system"][0]["text"]))
+    assert [f["path"] for f in fix["files"]] == ["factions/karth.md"] and "ghost" in fix["files"][0]["content"]
+    assert any("ghost" in e for e in fix["errors"])
+    assert "ghost" not in read_text(settings.worlds_home / wid / "worlds" / wid / "factions/karth.md")
+
+
+def test_lint_still_failing_after_the_fix_cleans_up(settings, client_for):
+    bad = [{**f, "content": f["content"].replace("to: karth-city", "to: ghost")} if f["path"] == "factions/karth.md" else f
+           for f in ENTITY_FILES]
+    flow = flow_of(settings, client_for, full_script(**{
+        "chronicler:genesis_entities": seq({"files": bad}), "chronicler:genesis_fix": seq({"files": [bad[0]]})}))
+    with pytest.raises(GenesisFailed, match="ghost"):
+        flow.confirm()
+    assert gone(settings)
+
+
+def test_audit_violations_get_one_fix(settings, client_for):
+    violation = {"agent": "factions", "file": "factions/velm.md", "rule": "Velm rules the highlands",
+                 "stands": "the highlands are unruled", "fix": "drop the claim"}
+    velm = [{"path": "factions/velm.md",
+             "content": _ent("velm", "Velm", "state", "highlands", "A hold with no ruler.", [], [])}]
+    flow = flow_of(settings, client_for, full_script(**{
+        "continuity": continuity_with(audit={"violations": [violation]}),
+        "chronicler:genesis_fix": seq({"files": velm})}))
+    wid = flow.confirm()
+    fix = payload_of(next(c for c in flow.client.calls if "genesis_fix" in c["system"][0]["text"]))
+    assert "Velm rules the highlands" in fix["errors"][0] and [f["path"] for f in fix["files"]] == ["factions/velm.md"]
+    assert "no ruler" in read_text(settings.worlds_home / wid / "worlds" / wid / "factions/velm.md")
+
+
+def test_world_files_must_match_the_sheet_and_layout(settings, client_for):
+    wrong = _world_files()
+    wrong["world.yaml"] = wrong["world.yaml"].replace("tone: plain", "tone: grim")
+    flow = flow_of(settings, client_for, full_script(**{"chronicler:genesis_world": seq({"files": _files(wrong)})}))
+    with pytest.raises(GenesisFailed, match="tone"):
+        flow.confirm()
+    assert gone(settings)
+
+
+def test_check_sheet():
+    lim = Limits()
+    assert check_sheet(SHEET, "Valdoria", lim) == []
+    bad = copy.deepcopy(SHEET)
+    bad["name"] = "Other"
+    bad["prolog"] = " "
+    bad["world_notes"] = ["x"] * (lim.notes_max + 1) + ["y" * (lim.note_chars + 1)]
+    bad["calendar"]["start_date"] = "100-13-01"
+    bad["calendar"]["seasons"] = [{"name": "Spring", "months": ["Nope"]}]
+    text = "\n".join(check_sheet(bad, "Valdoria", lim))
+    for word in ("name", "prolog", "notes", "start_date", "Nope"):
+        assert word in text
+    broken = {**SHEET, "calendar": {"months": [], "seasons": [], "start_date": "1-01-01"}}
+    assert check_sheet(broken, "Valdoria", lim)
+    assert SHEET_SCHEMA["properties"]["magic"]["enum"] == ["none", "low", "medium", "high"]
+
+
+def test_validate_world_yaml():
+    data = load_yaml(_world_files()["world.yaml"])
+    assert validate_world_yaml(data, SHEET) == []
+    for key, value, word in (("magic", "high", "magic"), ("prolog", "x", "prolog"), ("start_date", "101-01-01", "start_date"),
+                             ("time_scale_limits", {"min": "0d", "max": "1y"}, "min"),
+                             ("time_scale_limits", {"min": "2y", "max": "1y"}, "min"),
+                             ("time_scale_limits", {"min": "soon", "max": "1y"}, "min"),
+                             ("calendar", {"months": MONTHS[:6], "seasons": []}, "calendar")):
+        assert word in "\n".join(validate_world_yaml({**data, key: value}, SHEET)), key
+    assert "style" in "\n".join(validate_world_yaml({k: v for k, v in data.items() if k != "style"}, SHEET))
+
+
+def test_notes_lines():
+    assert notes_lines(["a", "b"]) == "- [n-01] a (source: P-0001)\n- [n-02] b (source: P-0001)\n"
+    assert notes_lines([]) == ""
+
+
+def test_start_cleans_an_unfinished_folder_of_the_same_name(settings, client_for):
+    half = Repo.init(settings.worlds_home / "valdoria", settings.worlds_home / ".agents" / "valdoria")
+    (half.local_dir / GENESIS_MARKER).write_text("", encoding="utf-8")
+    flow = GenesisFlow(settings, client_for({"chronicler:genesis_turn": seq({"question": None, "sheet": SHEET})}),
+                       print, threading.Event())
+    assert isinstance(flow.start(Premise("Valdoria", "A grain world.", None)), Sheet)
+    assert not (settings.worlds_home / "valdoria").exists()
+
+
+def test_deny_restarts_the_question_count(settings, client_for):
+    turns = ([{"question": f"Q{i}?", "sheet": None} for i in range(1, 4)] + [{"question": None, "sheet": SHEET}]
+             + [{"question": f"R{i}?", "sheet": None} for i in range(1, 4)] + [{"question": None, "sheet": SHEET}])
+    flow = GenesisFlow(settings, client_for({"chronicler:genesis_turn": seq(*turns)}), print, threading.Event())
+    step = flow.start(Premise("Valdoria", "A grain world.", None))
+    for _ in range(3):
+        step = flow.answer("Yes.")
+    assert isinstance(step, Sheet)
+    step = flow.deny("Change it.")
+    assert payload_of(flow.client.calls[-1])["may_ask"] is True and isinstance(step, Question)
+    for _ in range(3):
+        step = flow.answer("Again.")
+    assert isinstance(step, Sheet) and payload_of(flow.client.calls[-1])["may_ask"] is False
+
+
+def test_failed_turn_rolls_the_flow_back(settings, client_for):
+    flow = GenesisFlow(settings, client_for({"chronicler:genesis_turn": seq(
+        {"question": "Q?", "sheet": None}, {"question": None, "sheet": None}, {"question": None, "sheet": None},
+        {"question": None, "sheet": SHEET})}), print, threading.Event())
+    flow.start(Premise("Valdoria", "A grain world.", None))
+    with pytest.raises(CallFailed):
+        flow.answer("Yes.")
+    assert flow._log == [] and flow._asked == 0 and flow._pending == "Q?"
+    assert isinstance(flow.answer("Yes."), Sheet) and payload_of(flow.client.calls[-1])["qa"][0]["answer"] == "Yes."

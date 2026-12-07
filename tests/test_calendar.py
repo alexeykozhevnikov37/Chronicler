@@ -26,15 +26,6 @@ def test_add_and_clamp():
     assert UNEVEN.add(WorldDate(1, 1, 31), Span(months=1)) == WorldDate(1, 2, 30)
     assert UNEVEN.year_days == 90
 
-def test_split_ticks():
-    s = WorldDate(100, 1, 1)
-    t = split_ticks(CAL, s, Span(years=24), 20)
-    assert [str(p.end) for p in t] == ["112-01-01", "124-01-01"]
-    assert t[0].start == s and t[1].start == t[0].end
-    assert len(split_ticks(CAL, s, Span(years=24), 5)) == 5
-    assert len(split_ticks(CAL, s, Span(days=1), 20)) == 1
-    assert split_ticks(CAL, s, Span(), 20) == []
-
 def test_limits_and_period():
     s = WorldDate(100, 1, 1)
     assert within_limits(CAL, s, Span(days=1), Span(days=1), Span(years=100))
@@ -48,10 +39,3 @@ def test_from_world_and_season(world):
     assert cal.year_days == 360
     assert cal.season_of(WorldDate(100, 5, 1)) == "Summer"
     assert cal.valid(WorldDate(100, 12, 30)) and not cal.valid(WorldDate(100, 12, 31))
-
-
-def test_split_until_matches_split_ticks():
-    cal = Calendar([(f"M{i:02d}", 30) for i in range(1, 13)], [])
-    s = WorldDate(100, 1, 1)
-    assert split_until(cal, s, cal.add(s, Span(years=50)), 20) == split_ticks(cal, s, Span(years=50), 20)
-    assert len(split_until(cal, s, WorldDate(110, 1, 1), 5)) == 2

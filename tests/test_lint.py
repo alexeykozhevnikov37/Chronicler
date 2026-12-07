@@ -114,3 +114,27 @@ def test_unparseable_dossier_file_is_an_as_of_error(world, tmp_path):
     write_text(after / "factions" / "velm.md", "garbage")
     errs = run(world, after, [], own=["factions/velm.md"])
     assert [(e.path, e.rule) for e in errs] == [("factions/velm.md", "as_of")]
+
+
+def test_lint_world_clean_world_has_no_errors(world):
+    assert lint_world(world, Limits()) == []
+
+
+def test_lint_world_every_file_and_the_layout(world, tmp_path):
+    w = tmp_path / "w"
+    shutil.copytree(world, w)
+    write_text(w / "notes" / "x.txt", "x")
+    write_text(w / "factions" / "bad.md", "---\nid: [x\n---\n")
+    shutil.copy(w / "factions" / "velm.md", w / "factions" / "karthia.md")
+    edit(w, "factions/karthia.md", id="karthia", name="the grain kingdom",
+         links=[{"to": "ghost", "rel": "ally", "since": "105-01-01"}])
+    write_text(w / "canon" / "economy.md", "".join(f"- [e-{i}] (about: ) x (source: s)\n" for i in range(41)))
+    write_text(w / "technology" / "economy.yaml", "- {id: t-x, name: X, status: odd, since: 1-01-01}\n")
+    write_text(w / "population" / "bad-date.md", read_text(w / "factions" / "velm.md").replace("id: velm", "id: bad-date").replace("name: Velm", "name: Bad").replace(
+        "as_of: 100-01-01", "as_of: tomorrow"))
+    errs = lint_world(w, Limits())
+    assert {(e.path, e.rule) for e in errs} >= {
+        ("notes/x.txt", "path"), ("factions/bad.md", "parse"), ("factions/karthia.md", "duplicate"),
+        ("factions/karthia.md", "link"), ("canon/economy.md", "canon_caps"),
+        ("technology/economy.yaml", "tech"), ("population/bad-date.md", "entity")}
+    assert not any(e.path in ("factions/velm.md", "conflicts/border-feud.md") for e in errs)
