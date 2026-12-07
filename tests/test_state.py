@@ -25,3 +25,12 @@ def test_texture(world):
     assert len(s.texture_pool) == 10 and s.texture_pool[0]["added_tick"] == 5
     s.use_texture(["e14"])
     assert all(t["event"] != "e14" for t in s.texture_pool)
+
+def test_last_span_and_ongoing_shown_roundtrip(world):
+    s = load_state(world)
+    assert s.last_span is None and s.ongoing_shown == []
+    s.last_span = {"years": 2, "months": 0, "days": 5}
+    s.ongoing_shown = [{"entity": "karth", "what": "fighting"}]
+    save_state(world, s)
+    s2 = load_state(world)
+    assert s2.last_span == s.last_span and s2.ongoing_shown == s.ongoing_shown

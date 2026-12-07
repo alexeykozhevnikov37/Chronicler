@@ -1,7 +1,6 @@
 """World calendar: dates (Y-MM-DD), spans, date arithmetic and tick splitting."""
 from __future__ import annotations
 
-import math
 import re
 from dataclasses import dataclass
 
@@ -109,21 +108,6 @@ class Calendar:
             if d.month in months:
                 return name
         return ""
-
-
-def split_ticks(cal: Calendar, start: WorldDate, span: Span, max_years: int) -> list[Period]:
-    if span.is_zero:
-        return []
-    return split_until(cal, start, cal.add(start, span), max_years)
-
-
-def split_until(cal: Calendar, start: WorldDate, end: WorldDate, max_years: int) -> list[Period]:
-    total = cal.days_between(start, end)
-    if total <= 0:
-        return []
-    n = max(1, math.ceil(total / (max_years * cal.year_days)))
-    bounds = [start] + [cal.add_days(start, round(i * total / n)) for i in range(1, n + 1)]
-    return [Period(bounds[i], bounds[i + 1]) for i in range(n)]
 
 
 def within_limits(cal: Calendar, start: WorldDate, span: Span,

@@ -9,8 +9,6 @@ from chronicler.roles import DOMAIN_ROLES, ROLES
 
 @dataclass(frozen=True)
 class Limits:
-    tick_years: int = 20
-    war_tick_years: int = 5
     dossier_candidates: int = 30
     dossier_own: int = 12
     dossier_reserved_oldest: int = 2

@@ -15,7 +15,7 @@ from .config import AppConfig
 from .dossier import Dossier, DossierItem, build_dossier, select_upstream_events
 from .gitops import Repo
 from .inbox import load_inbox, save_inbox
-from .index import Index, archive_sweep, build_index, restore, write_index
+from .index import archive_sweep, build_index, restore, write_index
 from .packet import build_packet, call_summary, changed_domains
 from .record import CallRecord, PassRecord, ids_in, last_reads, read_recent, write_record
 from .roles import DOMAIN_ROLES, owner_of, role_of_event
@@ -39,6 +39,9 @@ class App:
     progress: Callable[[dict], None] = lambda e: None
     stop: threading.Event = field(default_factory=threading.Event)
     call_log: list[dict] = field(default_factory=list)
+    # Plan 4 sets the hooks: the Chronicler model's end-of-tick call and the step's last work.
+    end_of_tick: "Callable[[TickState, CallContext], None] | None" = None
+    end_of_step: "Callable[[StepState], None] | None" = None
 
     @property
     def env(self) -> ChronEnv:
@@ -53,11 +56,6 @@ class App:
     @property
     def agent_world(self) -> Path:
         return self.cfg.agent / self.cfg.world_rel
-
-
-def war_active(index: Index) -> bool:
-    return any(r.owner == "conflict" and r.type == "war" and r.status == "active"
-               for r in index.active.values())
 
 
 def _world_yaml(world: Path) -> dict:
@@ -406,6 +404,8 @@ def end_tick(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
     if not ts.zero_time:
         ctx.state.date = end
         ctx.state.age_texture(ts.tick, limits)
+        if app.end_of_tick is not None:
+            app.end_of_tick(ts, ctx)
     save_state(world, ctx.state)
     record = _pass_record(app, ts, ctx, name)
     app.call_log.append({"kind": "moves", **ts.moves})
@@ -445,7 +445,8 @@ def _maybe_pause(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
         "late": bool(first["late"]),
         "raise_base": ts.done[raising]["base"],
         "tick": ts.to_dict(),
-        "step": {"prompts": list(step.prompts), "end": step.end, "inquiries": step.inquiries},
+        "step": {"prompts": list(step.prompts), "end": step.end, "inquiries": step.inquiries,
+                 "span": dict(step.span), "tick": step.tick, "events": copy.deepcopy(step.events)},
         "lead_up": [e["summary"] for e in ts.events],
     }
     write_record(world, _pass_record(app, ts, ctx, paused=True), resume=True)
@@ -472,7 +473,12 @@ def continue_tick(app: App, cal: Calendar, ts: TickState,
         paused = _maybe_pause(app, cal, ts, ctx, step, late)
         if paused is not None:
             return paused
-    return end_tick(app, cal, ts, ctx)
+    record = end_tick(app, cal, ts, ctx)
+    if step is not None:
+        step.tick = ts.tick
+        step.events = [{k: e.get(k) for k in ("id", "date", "summary", "importance", "caused_by")}
+                       for e in ts.events]
+    return record
 
 
 def run_tick(app: App, cal: Calendar, period: Period, mandatory=(),
@@ -491,22 +497,6 @@ def cut_before(ts: TickState, role: str) -> None:
     ts.verdict = None
     ts.revivals = []
     ts.spent = len(ts.done)   # the kept calls are the only ones that count; `call_no` keeps growing
-
-
-def delegate_proposal(app: App, cal: Calendar, ts: TickState, ctx: CallContext, role: str,
-                      about: list[str], question: str, boundary: str) -> CallRecord:
-    """The raising agent proposes a definition; its call writes nothing."""
-    revision = [f"Propose a definition for this question, within the rules: {question} "
-                f"(boundary {boundary}). Return it as one shared_proposals entry with target canon. "
-                f"Write no files."]
-    brief, dossier = _brief_and_dossier(app, cal, ts, ctx, _recent(app, ts), role, [], about, revision)
-    try:
-        rec = run_agent_call(ctx, role, brief, [i.path for i in dossier.own],
-                             dossier.foreign_paths, mode="delegate", file_report=False)
-    finally:
-        _sync(ts, ctx)
-    ts.calls.append(rec)  # in the pass record, not in `done`: it changed nothing for the audit
-    return rec
 
 
 def apply_answer(app: App, cal: Calendar, ts: TickState, ctx: CallContext, role: str,

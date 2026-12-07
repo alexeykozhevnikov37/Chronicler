@@ -22,6 +22,9 @@ def test_valid_audit_and_preflight():
     d = audit_ok(); d.update(mode="preflight", preflight={"status": "needs_confirmation", "conflicts": ["d-1"]})
     v, errs = check(d, mode="preflight")
     assert errs == [] and v.preflight["conflicts"] == ["d-1"]
+    d.update(preflight={"status": "unclear", "conflicts": []}, notes="It asks a question.")
+    v, errs = check(d, mode="preflight")
+    assert errs == [] and v.preflight["status"] == "unclear"
 
 
 @pytest.mark.parametrize("mutate,field", [

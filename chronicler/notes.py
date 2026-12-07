@@ -16,6 +16,16 @@ class Note:
     source: str
 
 
+@dataclass
+class NoteChange:
+    content: str   # the whole new world_notes.md
+    summary: str   # one line for the message
+
+
+def render_notes(notes: list[Note]) -> str:
+    return "".join(f"- [{n.id}] {n.text} (source: {n.source})\n" for n in notes)
+
+
 def parse_notes(text: str) -> tuple[list[Note], list[str]]:
     notes: list[Note] = []
     errors: list[str] = []

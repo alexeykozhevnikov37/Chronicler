@@ -23,7 +23,7 @@ def test_followups_capped_one_per_agent_and_call_name_source(app):  # noqa: F811
     out = [{"to": r, "kind": "effect", "about": [], "when": "105-01-01", "urgent": True, "text": f"to {r} {n}"}
            for r in ("environment", "population", "economy", "factions") for n in (1, 2)]
     app.client = FakeClient(scripted_agent({**quiet_all(), "conflict": quiet_with(inbox_out=out)}))
-    rec = run_step(app, Span(years=1)).ticks[0]
+    rec = run_step(app, Span(years=1)).tick
     served = [c.role for c in rec.calls if c.mode == "revision"]
     assert len(served) == 3 and len(set(served)) == 3       # sources are call names: importance 0, still served
 
@@ -41,7 +41,7 @@ def test_followup_requests_are_ordinary(app):  # noqa: F811
     conflict = quiet_with(inbox_out=[{"to": "factions", "kind": "effect", "about": [], "when": "105-01-01",
                                       "urgent": True, "text": "Raise the walls."}])
     app.client = FakeClient(scripted_agent({**quiet_all(), "conflict": conflict, "factions": factions}))
-    rec = run_step(app, Span(years=1)).ticks[0]
+    rec = run_step(app, Span(years=1)).tick
     assert [c.role for c in rec.calls if c.mode == "revision"] == ["factions"]
     filed = load_inbox(app.main_world).pending_for("population")
     assert filed and all(not i.urgent for i in filed)

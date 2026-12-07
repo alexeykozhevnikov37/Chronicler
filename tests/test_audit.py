@@ -26,7 +26,7 @@ def archive_entity(app, id_, sweep=True):
 
 def test_audit_last_with_packet(app):
     app.client = FakeClient(scripted_agent(quiet_all()))
-    rec = run_step(app, Span(years=10)).ticks[0]
+    rec = run_step(app, Span(years=10)).tick
     assert rec.calls[-1].role == "continuity" and rec.verdict["result"] == "pass"
     b = brief_of([c for c in app.client.calls if role_of(c) == "continuity"][0])
     assert b["mode"] == "audit" and [c["role"] for c in b["calls"]] == list(DOMAIN_ROLES)
@@ -38,7 +38,7 @@ def test_violations_revised_and_carried(app):
     app.client = FakeClient(scripted_agent({**quiet_all(), "continuity": continuity_with(audit={"violations": [
         v("factions", "factions/karth.md"), v("economy", "canon/general.md"),
         v("population", "factions/velm.md"), v("conflict", "conflicts/border-feud.md")]})}))
-    rec = run_step(app, Span(years=10)).ticks[0]
+    rec = run_step(app, Span(years=10)).tick
     rev = [c for c in rec.calls if c.mode == "revision"]
     assert [c.role for c in rev] == ["factions", "economy", "population"]
     assert rev[0].brief["dossier"]["own"] == [{"path": "factions/karth.md", "reason": "violation"}]
@@ -66,13 +66,13 @@ def test_revival_restored_next_tick(app):
 
     app.client = FakeClient(scripted_agent({**quiet_all(), "continuity": continuity}))
     r = run_step(app, Span(years=10))
-    assert r.ticks[0].revivals == ["velm"] and not (app.main_world / "factions/velm.md").exists()
-    assert r.ticks[0].moves["revived"] == ["velm"] and r.ticks[0].moves["restored"] == []
+    assert r.tick.revivals == ["velm"] and not (app.main_world / "factions/velm.md").exists()
+    assert r.tick.moves["revived"] == ["velm"] and r.tick.moves["restored"] == []
     assert app.call_log[-1] == {"kind": "moves", "archived": [], "revived": ["velm"], "restored": []}
     assert "revived: velm" in (app.main_world / "ticks/0001.md").read_text(encoding="utf-8")
     r = run_step(app, Span(years=10))
     assert (app.main_world / "factions/velm.md").exists()
-    assert r.ticks[0].moves["restored"] == ["velm"]
+    assert r.tick.moves["restored"] == ["velm"]
     assert app.call_log[-1]["kind"] == "moves" and app.call_log[-1]["restored"] == ["velm"]
 
 
@@ -83,8 +83,8 @@ def test_moves_archived_and_chronicler_calls(app):
     app.progress = lambda e: app.call_log.append(entry) if entry not in app.call_log else None
     app.client = FakeClient(scripted_agent(quiet_all()))
     r = run_step(app, Span(years=10))
-    assert r.ticks[0].moves["archived"] == ["velm"]
-    assert r.ticks[0].chronicler == [{"call": "during", "started": "x", "seconds": 1.0,
+    assert r.tick.moves["archived"] == ["velm"]
+    assert r.tick.chronicler == [{"call": "during", "started": "x", "seconds": 1.0,
                                       "usage": {"input": 1, "output": 1}}]
 
 

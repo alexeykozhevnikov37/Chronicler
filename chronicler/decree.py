@@ -8,7 +8,6 @@ from .call import CallContext, run_continuity_call
 from .canon import CanonLine, parse_canon
 from .config import Limits
 from .record import CallRecord
-from .roles import DOMAIN_ROLES
 from .textio import read_text
 from .verdict import Verdict
 
@@ -21,14 +20,10 @@ class Decree:
     kind: str
     until: str | None
     about: list[str] = field(default_factory=list)
-    owners: list[str] = field(default_factory=list)
 
 
-def validate_decree(d: Decree, cal: Calendar, today: WorldDate, magic_none: bool,
-                    zero_time: bool = False) -> list[str]:
+def validate_decree(d: Decree, cal: Calendar, today: WorldDate) -> list[str]:
     errors: list[str] = []
-    if zero_time and not d.owners:
-        errors.append("a zero-time decree needs owners: the roles to call")
     if not d.text.strip():
         errors.append("the decree text is empty")
     if d.kind not in KINDS:
@@ -44,11 +39,6 @@ def validate_decree(d: Decree, cal: Calendar, today: WorldDate, magic_none: bool
             errors.append(f"until {d.until} must be later than {today}")
     elif d.until is not None:
         errors.append(f"a {d.kind} decree has no until")
-    for o in d.owners:
-        if o not in DOMAIN_ROLES:
-            errors.append(f"owner {o!r} is not a domain role")
-        elif o == "arcana" and magic_none:
-            errors.append("arcana does not run in a world without magic")
     return errors
 
 
@@ -88,18 +78,6 @@ def preflight(ctx: CallContext, *, text: str, kind: str, about: list[str], world
 
 @dataclass
 class Answer:
+    """An Inquiry answer: `define` (the user's text or a chosen definition) or `veto` (the chosen option 4)."""
     kind: str
-    text: str = ""
-
-
-def parse_answer(text: str) -> Answer | None:
-    """`define <text>`, `veto` or `delegate`; the first word is case-insensitive."""
-    parts = text.strip().split(None, 1)
-    if not parts:
-        return None
-    kind, rest = parts[0].lower(), (parts[1].strip() if len(parts) > 1 else "")
-    if kind == "define" and rest:
-        return Answer("define", rest)
-    if kind in ("veto", "delegate") and not rest:
-        return Answer(kind)
-    return None
+    text: str

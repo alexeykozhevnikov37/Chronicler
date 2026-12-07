@@ -88,7 +88,7 @@ class ToolBox:
         return text
 
     def write_file(self, path: str, content: str) -> None:
-        if self.mode in ("preflight", "delegate"):
+        if self.mode == "preflight":
             raise ToolError(f"writes are not allowed in {self.mode} mode")
         p, full = self._resolve(path, can_write)
         cap = {"revision": self.limits.revision_files, "explore": self.limits.explore_files}.get(self.mode)

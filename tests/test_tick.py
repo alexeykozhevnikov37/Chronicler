@@ -10,7 +10,6 @@ from chronicler.roles import DOMAIN_ROLES, ROLES
 from chronicler.state import load_state
 from chronicler.textio import dump_yaml, load_yaml, read_text, write_text
 from chronicler.step import StepError, run_step
-from tests.conftest import _ent
 from tests.fakes import (FakeClient, brief_of, first_user_text, is_first_turn, quiet_all,
                          quiet_with, role_of, scripted_agent)
 
@@ -35,12 +34,6 @@ def _publish(app):
 @pytest.fixture
 def app_no_magic(app):
     return _magic(app, "none")
-
-
-def add_war_entity(app):
-    write_text(app.main_world / "conflicts" / "great-war.md", _ent(
-        "great-war", "Great War", "war", "lowlands", "A war.", [], [{"what": "fighting", "since": "99-01-01"}]))
-    _publish(app)
 
 
 def _edit(app, rel, fn):
@@ -73,20 +66,13 @@ def test_one_step_one_tick(app):
     assert read_recent(app.main_world, 2, 1)[0]["tick"] == 1
     subjects = app.repo._m("log", "--format=%s").splitlines()
     assert "[testia] T1 110-01-01 | start" in subjects
-    assert subjects[0] == "[testia] T1 110-01-01 | end of tick"
+    assert subjects[0] == "[testia] P2 110-01-01 | end of step"
+    assert subjects[1] == "[testia] T1 110-01-01 | end of tick"
 
 
 def _no_calls(app):
     """Tick-boundary and start-phase tests need no agent calls."""
     app.cfg = replace(app.cfg, limits=replace(app.cfg.limits, calls_per_tick=0))
-
-
-def test_span_split_and_war(app):
-    _no_calls(app)
-    app.client = FakeClient(scripted_agent(quiet_all()))
-    assert len(run_step(app, Span(years=30)).ticks) == 2
-    add_war_entity(app)
-    assert [str(t.period.end) for t in run_step(app, Span(years=10)).ticks] == ["135-01-01", "140-01-01"]
 
 
 def test_magic_none_skips_arcana(app_no_magic):
@@ -104,8 +90,6 @@ def test_upstream_reaches_later_agent(app):
 
 
 def test_request_and_due_cross_ticks(app):
-    app.cfg = replace(app.cfg, limits=replace(app.cfg.limits, tick_years=5))
-
     def tick_one(brief):
         return brief["period"]["to"] == "105-01-01"
 
@@ -127,7 +111,8 @@ def test_request_and_due_cross_ticks(app):
 
     app.client = FakeClient(scripted_agent({**quiet_all(), "conflict": conflict, "economy": economy,
                                             "factions": factions}))
-    run_step(app, Span(years=10))
+    run_step(app, Span(years=5))
+    run_step(app, Span(years=5))
     assert "req-T1-1" in first_user_text(app.client, "factions", tick=2)
     assert "kind: due" in first_user_text(app.client, "economy", tick=2)
     assert load_inbox(app.main_world).pending_for("factions") == []
@@ -147,7 +132,7 @@ def test_unlink_not_duplicated(app):
 def test_ceiling_and_refusals(app):
     app.cfg = replace(app.cfg, limits=replace(app.cfg.limits, calls_per_tick=3))
     app.client = FakeClient(scripted_agent(quiet_all()))
-    rec = run_step(app, Span(years=1)).ticks[0]
+    rec = run_step(app, Span(years=1)).tick
     assert [c.role for c in rec.calls] == [*DOMAIN_ROLES[:2], "continuity"]
     assert rec.notes == ["call ceiling of 3 reached; agents from population on did not run"]
     head = app.repo.head()

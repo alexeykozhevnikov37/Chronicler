@@ -177,20 +177,6 @@ def fail_first(script):
     return wrapped
 
 
-def fail_in_tick(n, script):
-    """Refuses every call of its role whose brief period starts in tick `n` (1-based)."""
-    froms = []
-
-    def wrapped(files, kwargs):
-        start = brief_of(kwargs)["period"]["from"]
-        if start not in froms:
-            froms.append(start)
-        if froms.index(start) + 1 == n:
-            return [response(stop="refusal")]
-        return script(files, kwargs)
-    return wrapped
-
-
 def chron_json(obj):
     return response(text(json.dumps(obj)))
 
@@ -222,3 +208,18 @@ def payload_of(kwargs) -> dict:
         content = content[0]["text"]
     m = _FENCE.search(content)
     return (load_yaml(m.group(1)) if m else None) or {}
+
+
+QUESTION = {"question": "Who rules the highlands?", "boundary": "b-1"}
+
+
+def raise_once(role):
+    """`role` reports one inquiry on its first tick call and is quiet after."""
+    calls = []   # the variant chosen by the first turn of each call, kept for its later turns
+
+    def script(files, kwargs):
+        if is_first_turn(kwargs):
+            calls.append("raise" if "raise" not in calls else "quiet")
+        fields = {"inquiries": [QUESTION]} if calls[-1] == "raise" else {}
+        return quiet_with(**fields)(files, kwargs)
+    return script

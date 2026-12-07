@@ -4,7 +4,7 @@ import pytest
 def test_limits_defaults():
     from chronicler.config import Limits
     l = Limits()
-    assert (l.tick_years, l.war_tick_years, l.dossier_own, l.max_turns) == (20, 5, 12, 50)
+    assert (l.dossier_own, l.max_turns) == (12, 50)
 
 
 def test_settings_defaults_and_file(tmp_path, monkeypatch):
