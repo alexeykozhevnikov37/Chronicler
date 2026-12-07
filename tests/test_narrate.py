@@ -61,7 +61,10 @@ def test_chronicle_entry_and_facts(app):
                                                         "facts_used": ["evt-T1-eco-1", "karth", "c-1"]})]}))
     r = run_step(app, Span(years=10))
     assert chronicle_text(app.main_world, r.prompt) == "The grain failed.\n"
-    assert (app.main_world / f"chronicle/P-{r.prompt:04d}-110-01-01.md").exists()
+    entry = read_text(app.main_world / f"chronicle/P-{r.prompt:04d}-110-01-01.md")
+    fm = load_yaml(entry.split("---")[1])
+    assert fm == {"prompts": [r.prompt], "tick": 1, "title": "t",
+                  "facts_used": ["evt-T1-eco-1", "karth", "c-1"]}
 
 
 def test_paused_step_chronicle_covers_both_prompts(app):
