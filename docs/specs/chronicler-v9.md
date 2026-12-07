@@ -117,9 +117,10 @@ Written once at Genesis and immutable. Any change to it fails the lint.
 | `start_date` | The first date, in the fixed date form |
 | `calendar` | `months`: an ordered list, each with `name` and `days`. `seasons`: a list, each with `name` and the months it covers. |
 | `time_scale_limits` | Shortest and longest span of a step (default 1 day to 100 years) |
-| `special_rules` | World rules, such as "The dead stay dead" |
 
 There is no technology field. Technology lives in `technology/`.
+
+There is `world_notes.md` file.
 
 **Dates.** Every stored date has the form `Y-MM-DD`, for example `431-06-12`, where `MM` is the month's position in `calendar.months`. This holds for `state.yaml`, `as_of`, `since`, `until`, `when`, schedule entries, event dates and periods. The lint rejects any other form in those fields. Seasons are labels only; they appear in narrative text.
 
@@ -134,7 +135,7 @@ The world repository is separate from the application's code. Its path is config
 ```
 worlds/<world>/
   world.yaml                    immutable
-  world_notes.md                the user's standing notes; empty by default
+  world_notes.md                the user's standing notes; created by Genesis and empty by default
   state.yaml
   inbox.yaml
   index.yaml                    generated
