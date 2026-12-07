@@ -543,5 +543,6 @@ def run_zero_pass(app: App, cal: Calendar, prompt: int, kind: str, mandatory: li
     for rid in ts.revivals:
         if rid in ctx.index.tombstones:
             restore(world, ctx.index, rid)
+            ts.moves["restored"].append(rid)
             ctx.index = build_index(world)
     return end_tick(app, cal, ts, ctx, name=f"ticks/P-{prompt:04d}-{kind}.md")

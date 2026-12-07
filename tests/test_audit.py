@@ -5,6 +5,7 @@ from chronicler.inbox import load_inbox
 from chronicler.roles import DOMAIN_ROLES
 from chronicler.textio import write_text
 from chronicler.step import run_step
+from chronicler.tick import TickState
 from tests.fakes import (FakeClient, brief_of, continuity_with, quiet_all, quiet_with,
                          revision_refuses, role_of, scripted_agent)
 from tests.test_tick import _publish, app  # noqa: F401
@@ -66,3 +67,48 @@ def test_revival_restored_next_tick(app):
     assert r.ticks[0].revivals == ["velm"] and not (app.main_world / "factions/velm.md").exists()
     run_step(app, Span(years=10))
     assert (app.main_world / "factions/velm.md").exists()
+
+
+def test_moves_revived_restored_and_logged(app):
+    archive_entity(app, "velm")
+    revive = continuity_with(audit={"revivals": [{"id": "velm", "approved": True, "reason": "returns"}]})
+    passes = continuity_with()
+
+    def continuity(files, kwargs):
+        return (passes if (app.main_world / "factions/velm.md").exists() else revive)(files, kwargs)
+
+    app.client = FakeClient(scripted_agent({**quiet_all(), "continuity": continuity}))
+    r = run_step(app, Span(years=10))
+    assert r.ticks[0].moves["revived"] == ["velm"] and r.ticks[0].moves["restored"] == []
+    assert app.call_log[-1] == {"kind": "moves", "archived": [], "revived": ["velm"], "restored": []}
+    assert "revived: velm" in (app.main_world / "ticks/0001.md").read_text(encoding="utf-8")
+    r = run_step(app, Span(years=10))
+    assert r.ticks[0].moves["restored"] == ["velm"]
+    assert app.call_log[-1]["kind"] == "moves" and app.call_log[-1]["restored"] == ["velm"]
+
+
+def test_moves_archived_and_chronicler_calls(app):
+    world = app.main_world
+    path = next(r.path for r in build_index(world).active.values() if r.id == "velm")
+    e = load_entity(world / path, path)
+    e.status, e.fate, e.ongoing = "ended", "fell", []
+    write_text(world / path, dump_entity(e))
+    _publish(app)
+    entry = {"kind": "chronicler", "call": "during", "started": "x", "seconds": 1.0,
+             "usage": {"input": 1, "output": 1}}
+    app.progress = lambda e: app.call_log.append(entry) if entry not in app.call_log else None
+    app.client = FakeClient(scripted_agent(quiet_all()))
+    r = run_step(app, Span(years=10))
+    assert r.ticks[0].moves["archived"] == ["velm"]
+    assert r.ticks[0].chronicler == [{"call": "during", "started": "x", "seconds": 1.0,
+                                      "usage": {"input": 1, "output": 1}}]
+
+
+def test_tickstate_moves_round_trip_and_default():
+    from chronicler.calendar import Period, WorldDate
+    ts = TickState(1, "T1", Period(WorldDate(100, 1, 1), WorldDate(110, 1, 1)), False, [], [], [], [], 0,
+                   [], None, [], [], None, [], moves={"archived": ["a"], "revived": ["b"], "restored": []})
+    d = ts.to_dict()
+    assert TickState.from_dict(d).moves == ts.moves
+    del d["moves"]
+    assert TickState.from_dict(d).moves == {"archived": [], "revived": [], "restored": []}

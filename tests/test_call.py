@@ -1,6 +1,7 @@
 import pytest
 
-from chronicler.call import CallContext, NOTE_REVISION_INVALID, commit_subject, run_agent_call
+from chronicler.call import (CallContext, NOTE_REVISION_INVALID, commit_subject, run_agent_call,
+                             run_continuity_call)
 from chronicler.calendar import Calendar, Period, WorldDate
 from chronicler.config import AppConfig, DEFAULT_MODELS
 from chronicler.entity import dump_entity, parse_entity
@@ -10,7 +11,7 @@ from chronicler.report import REPORT_SCHEMA
 from chronicler.roles import ROLES
 from chronicler.runner import CallFailed
 from chronicler.state import State
-from tests.fakes import (FakeClient, bump_as_of, quiet_with, report_text, response,
+from tests.fakes import (FakeClient, continuity_with, bump_as_of, quiet_with, report_text, response,
                          scripted_agent, text, tool)
 
 W = "worlds/testia"
@@ -126,3 +127,28 @@ def test_call_timings_progress_and_log(ctx):
     assert events == [{"kind": "agent", "role": "factions", "mode": "tick"}]
     assert rec.started and rec.seconds >= rec.model_seconds >= 0
     assert ctx.call_log[-1]["name"] == rec.name and ctx.call_log[-1]["merged"] == ["factions/karth.md"]
+
+
+def test_failed_agent_call_is_logged(ctx):
+    events = []
+    ctx.progress = events.append
+    ctx.client = FakeClient(scripted_agent({"factions": lambda f, k: [response(stop="refusal")]}))
+    with pytest.raises(CallFailed):
+        run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
+    assert events == [{"kind": "agent", "role": "factions", "mode": "tick"}]
+    assert ctx.call_log[-1]["failed"] == "refusal" and ctx.call_log[-1]["role"] == "factions"
+
+
+def test_continuity_call_progress_log_and_failure(ctx):
+    events = []
+    ctx.progress = events.append
+    ctx.client = FakeClient(scripted_agent({"continuity": continuity_with()}))
+    _verdict, rec = run_continuity_call(ctx, {"mode": "preflight"}, "preflight", changed_domains=[],
+                                        roles_in_pass=[], mandatory_ids=set())
+    assert events == [{"kind": "agent", "role": "continuity", "mode": "preflight"}]
+    assert rec.started and ctx.call_log[-1]["name"] == rec.name and "failed" not in ctx.call_log[-1]
+    ctx.client = FakeClient(scripted_agent({"continuity": lambda f, k: [response(stop="refusal")]}))
+    with pytest.raises(CallFailed):
+        run_continuity_call(ctx, {"mode": "preflight"}, "preflight", changed_domains=[],
+                            roles_in_pass=[], mandatory_ids=set())
+    assert ctx.call_log[-1]["failed"] == "refusal" and ctx.call_log[-1]["role"] == "continuity"
