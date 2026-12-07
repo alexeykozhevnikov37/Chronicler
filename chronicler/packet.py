@@ -97,31 +97,36 @@ def _target(x) -> str | None:
     return x if isinstance(x, str) else None
 
 
+def _targets(world: Path, r, errors: list[dict]) -> list[str]:
+    """Ids a record links to or refers to; an unreadable file is reported in `errors`."""
+    out = [_target(x) for x in r.links]
+    try:
+        out += [_target(x) for x in load_entity(Path(world) / r.path, r.path).refs]
+    except (EntityError, UnicodeDecodeError, OSError) as e:
+        errors.append({"path": r.path, "error": str(e)})
+    return [t for t in out if t]
+
+
 def _index_slice(world: Path, index: Index, merged: list[str]) -> dict:
+    errors: list[dict] = []
     chosen = {r.id: r for r in index.active.values() if r.path in merged}
-    tomb_ids: set[str] = set()
-    for r in list(chosen.values()):
-        targets = [_target(x) for x in r.links]
-        try:
-            targets += [_target(x) for x in load_entity(Path(world) / r.path, r.path).refs]
-        except (EntityError, UnicodeDecodeError, OSError):
-            pass
-        for t in targets:
-            if t in index.active:
-                chosen.setdefault(t, index.active[t])
-            elif t in index.tombstones:
-                tomb_ids.add(t)
     for r in list(chosen.values()):
         for x in r.links:
-            if _target(x) in index.tombstones:
-                tomb_ids.add(_target(x))
+            if _target(x) in index.active:
+                chosen.setdefault(_target(x), index.active[_target(x)])
+    tomb_ids: set[str] = set()
+    for r in chosen.values():
+        tomb_ids |= {t for t in _targets(world, r, errors) if t in index.tombstones}
     records = [{"id": r.id, "name": r.name, "type": r.type, "owner": r.owner, "status": r.status,
                 "region": r.region, "summary": r.summary, "links": r.links, "ongoing": r.ongoing,
                 "as_of": r.as_of} for r in sorted(chosen.values(), key=lambda r: r.id)]
     tombs = [{"id": t.id, "name": t.name, "type": t.type, "region": t.region, "fate": t.fate,
               "epitaph": t.epitaph, "ended": t.ended}
              for t in (index.tombstones[i] for i in sorted(tomb_ids))]
-    return {"records": records, "tombstones": tombs}
+    out = {"records": records, "tombstones": tombs}
+    if errors:
+        out["errors"] = errors
+    return out
 
 
 def build_packet(*, repo: Repo, cfg: AppConfig, world: Path, pass_id: str, period: dict | None,

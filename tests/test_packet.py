@@ -56,3 +56,60 @@ def test_continuity_briefs(world):
     assert b["about"] == [{"id": "velm", "status": "active"}, {"id": "nowhere", "status": "unknown"}]
     assert build_continuity_brief("audit", world_notes="n", packet={"pass": "T1"}) == \
         {"mode": "audit", "pass": "T1", "world_notes": "n"}
+
+
+def _tomb(i):
+    return Tombstone(i, i.title(), [], "person", "factions", "lowlands", "died", "gone", "99-01-01",
+                     f"_archive/factions/{i}.md")
+
+
+def test_index_slice_tombstones_and_errors(ctx):  # noqa: F811
+    world = ctx.cfg.repo / ctx.cfg.world_rel
+    ix = build_index(world)
+    ix.tombstones["t-link"], ix.tombstones["t-ref"] = _tomb("t-link"), _tomb("t-ref")
+    ix.active["karth"].links.append({"to": "t-link", "rel": "x", "since": "1-01-01"})
+    k = world / "factions/karth.md"
+    k.write_text(k.read_text(encoding="utf-8").replace("refs: []", "refs:\n- to: t-ref\n  rel: old"),
+                 encoding="utf-8")
+    s = {"role": "factions", "merged": ["factions/karth.md"], "commit": None}
+    p = _packet(ctx, ix, [_summary(**s)])
+    assert [t["id"] for t in p["index"]["tombstones"]] == ["t-link", "t-ref"]
+    assert "errors" not in p["index"]
+    k.write_text("not an entity", encoding="utf-8")
+    p = _packet(ctx, ix, [_summary(**s)])
+    assert p["index"]["errors"][0]["path"] == "factions/karth.md"
+    assert {r["id"] for r in p["index"]["records"]} == {"karth", "karth-city"}
+
+
+def _summary(role, merged, commit, name="n"):
+    return {"name": name, "role": role, "mode": "tick", "period": None, "mandatory": [], "events": [],
+            "inquiries": [], "tagged_log": [], "shared_proposals": [], "read_log": [],
+            "merged": merged, "base": "", "commit": commit}
+
+
+def _packet(ctx, ix, calls):
+    return build_packet(repo=ctx.repo, cfg=ctx.cfg, world=ctx.cfg.repo / ctx.cfg.world_rel,
+                        pass_id="T1", period=None, calls=calls, inbox=ctx.inbox, index=ix, tick=1,
+                        today=WorldDate(110, 1, 1))
+
+
+def test_packet_calls_pending_and_ordering(ctx):  # noqa: F811
+    ctx.inbox.add(1, "conflict", "factions", "effect", ["karth"], "100-01-01", "x", True, "Do it.")
+    calls = [_summary("factions", ["factions/karth.md"], None, "a"),
+             _summary("continuity", [], None, "b"), _summary("economy", ["x"], None, "c"),
+             _summary("culture", [], None, "d")]
+    assert changed_domains(calls) == ["economy", "factions"]
+    p = _packet(ctx, ctx.index, calls)
+    assert [c["name"] for c in p["calls"]] == ["a", "c", "d"]
+    assert all(c["diff"] == "" for c in p["calls"])
+    assert p["pending"] == [{"id": "req-T1-1", "from": "conflict", "to": "factions", "kind": "effect",
+                             "about": ["karth"], "when": "100-01-01", "urgent": True, "text": "Do it."}]
+
+
+def test_about_status_ended_and_tombstone(world):
+    ix = build_index(world)
+    ix.active["velm"].status = "ended"
+    ix.tombstones["old-king"] = _tomb("old-king")
+    assert about_status(ix, ["velm", "old-king", "karth"]) == [
+        {"id": "velm", "status": "ended"}, {"id": "old-king", "status": "tombstone"},
+        {"id": "karth", "status": "active"}]
