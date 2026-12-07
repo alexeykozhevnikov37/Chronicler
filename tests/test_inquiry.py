@@ -78,6 +78,14 @@ def test_define_resumes_tick(app):
     assert "# Tick 1, resumed" in (app.main_world / "ticks/0001.md").read_text(encoding="utf-8")
 
 
+def test_answer_preflight_brief_carries_the_question(app):
+    app.client = FakeClient(scripted_agent({**quiet_all(), "economy": raise_once("economy")}))
+    run_step(app, Span(years=10))
+    answer_inquiry(app, Answer("define", "The Velm clans rule the highlands."))
+    pre = [brief_of(c) for c in app.client.calls if role_of(c) == "continuity" and brief_of(c)["mode"] == "preflight"]
+    assert pre[-1]["kind"] == "answer" and pre[-1]["question"] == QUESTION["question"]
+
+
 def test_veto_runs_no_call(app):
     app.client = FakeClient(scripted_agent({**quiet_all(), "economy": raise_once("economy")}))
     run_step(app, Span(years=10))

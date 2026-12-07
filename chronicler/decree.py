@@ -65,9 +65,10 @@ def mandatory_item(id: str, kind: str, text: str, about: list[str], *, until: st
 
 
 def preflight_call(ctx: CallContext, *, text: str, kind: str, about: list[str],
-                   world_notes: str) -> tuple[Verdict, CallRecord]:
+                   world_notes: str, question: str | None = None) -> tuple[Verdict, CallRecord]:
     brief = build_continuity_brief("preflight", world_notes=world_notes, text=text, kind=kind,
-                                   about=about_status(ctx.index, about), date=ctx.state.date)
+                                   about=about_status(ctx.index, about), date=ctx.state.date,
+                                   question=question)
     return run_continuity_call(ctx, brief, "preflight", changed_domains=[],
                                roles_in_pass=[], mandatory_ids=set())
 

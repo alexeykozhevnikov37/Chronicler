@@ -76,8 +76,10 @@ def about_status(index: Index, ids: list[str]) -> list[dict]:
 
 def build_continuity_brief(mode: str, *, world_notes: str, packet: dict | None = None,
                            text: str | None = None, kind: str | None = None,
-                           about: list[dict] | None = None, date: str | None = None) -> dict:
+                           about: list[dict] | None = None, date: str | None = None,
+                           question: str | None = None) -> dict:
     if mode == "audit":
         return {"mode": "audit", **(packet or {}), "world_notes": world_notes}
-    return {"mode": "preflight", "text": text, "kind": kind, "about": about or [],
+    asked = {"question": question} if question else {}
+    return {"mode": "preflight", "text": text, "kind": kind, **asked, "about": about or [],
             "date": date, "world_notes": world_notes}

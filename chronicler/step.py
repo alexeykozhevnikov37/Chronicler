@@ -225,7 +225,7 @@ def answer_inquiry(app: App, answer: Answer) -> StepResult | Refused:
             world_notes = read_text(world / "world_notes.md") if (world / "world_notes.md").exists() else ""
             try:
                 verdict, pre_rec = preflight_call(ctx, text=answer.text, kind="answer", about=about,
-                                                  world_notes=world_notes)
+                                                  world_notes=world_notes, question=inq["question"])
             except CallFailed as e:
                 repo.reset_main(before)
                 raise StepError(f"Continuity failed ({e.reason}); the answer was not applied.") from e

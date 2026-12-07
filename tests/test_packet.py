@@ -56,6 +56,9 @@ def test_continuity_briefs(world):
                                about=about_status(ix, ["velm", "nowhere"]), date="110-01-01")
     assert list(b) == ["mode", "text", "kind", "about", "date", "world_notes"]
     assert b["about"] == [{"id": "velm", "status": "active"}, {"id": "nowhere", "status": "unknown"}]
+    q = build_continuity_brief("preflight", world_notes="", text="Velm.", kind="answer", question="Who rules?")
+    assert list(q) == ["mode", "text", "kind", "question", "about", "date", "world_notes"]
+    assert q["question"] == "Who rules?"
     assert build_continuity_brief("audit", world_notes="n", packet={"pass": "T1"}) == \
         {"mode": "audit", "pass": "T1", "world_notes": "n"}
 
