@@ -122,3 +122,49 @@ def test_domain_prompt_has_no_skill_or_mode_branch(role):
     text = read(DOMAIN_FILES[role])
     assert not re.search(r"\bskills?\b", text, re.I)
     assert not re.search(r"`mode`|explore", text, re.I)
+
+
+# --- Continuity prompt --------------------------------------------------------
+
+CONTINUITY = "Continuity-system-prompt.md"
+
+
+def test_continuity_prompt_has_no_stale_text():
+    text = read(CONTINUITY)
+    assert "{world_stub}" not in text
+    assert "chronicle-domain" not in text
+    assert "`needs`" not in text
+    assert not re.search(r"\b(git|commit|commits|committed)\b", text, re.I)
+    assert "two tools" not in text
+
+
+def test_continuity_example_matches_verdict_schema():
+    jsonschema.validate(report_example(read(CONTINUITY)), VERDICT_SCHEMA)
+
+
+def test_continuity_prompt_has_no_preflight_branch_or_skill():
+    text = read(CONTINUITY)
+    assert not re.search(r"\bskills?\b", text, re.I)
+    assert report_example(text)["preflight"]["status"] == "none"
+    assert "needs_confirmation" not in text and "`unclear`" not in text
+
+
+def test_continuity_prompt_covers_genesis_audit():
+    text = read(CONTINUITY)
+    assert "genesis" in text.lower()
+    assert "`genesis: true`" in text
+
+
+def test_continuity_caps_match_limits():
+    text, lim = read(CONTINUITY), Limits()
+    assert f"{lim.canon_world} world-level lines" in text
+    assert f"{lim.canon_domain} lines" in text
+    assert f"{lim.canon_boundaries} open boundaries" in text
+    assert f"{lim.canon_decrees} standing decrees" in text
+    assert f"{lim.canon_line_chars} characters" in text
+    assert f"about {lim.tech_entries} entries" in text
+    for pat, want in ((r"(\d+) world-level lines", lim.canon_world), (r"(\d+) open boundaries", lim.canon_boundaries),
+                      (r"(\d+) standing decrees", lim.canon_decrees), (r"(\d+) lines", lim.canon_domain),
+                      (r"(\d+) characters", lim.canon_line_chars), (r"about (\d+) entries", lim.tech_entries)):
+        for n in re.findall(pat, text):
+            assert int(n) == want, (pat, n)
