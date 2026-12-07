@@ -81,7 +81,7 @@ def test_one_step_one_tick(app):
     app.client = FakeClient(scripted_agent(quiet_all()))
     r = run_step(app, Span(years=10))
     roles = [role_of(c) for c in app.client.calls if is_first_turn(c)]
-    assert roles == list(DOMAIN_ROLES)
+    assert roles == [*DOMAIN_ROLES, "continuity"]
     assert r.prompt == 2 and app.repo.live_prompts()[-1] == 2 and r.date == "110-01-01"
     st = load_state(app.main_world)
     assert st.date == "110-01-01" and st.counters["tick"] == 2
@@ -163,8 +163,8 @@ def test_ceiling_and_refusals(app):
     app.cfg = replace(app.cfg, limits=replace(app.cfg.limits, calls_per_tick=3))
     app.client = FakeClient(scripted_agent(quiet_all()))
     rec = run_step(app, Span(years=1)).ticks[0]
-    assert len(rec.calls) == 3
-    assert rec.notes == ["call ceiling of 3 reached; agents from economy on did not run"]
+    assert [c.role for c in rec.calls] == [*DOMAIN_ROLES[:2], "continuity"]
+    assert rec.notes == ["call ceiling of 3 reached; agents from population on did not run"]
     head = app.repo.head()
     with pytest.raises(StepError):
         run_step(app, Span(years=101))

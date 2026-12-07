@@ -1,20 +1,22 @@
 """One pass of the domain agents (tick) and one step of the world (spec §10.3)."""
 import copy
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from .brief import build_brief, select_recently_ended
-from .call import CallContext, call_with_retry, run_agent_call
+from .brief import build_brief, build_continuity_brief, select_recently_ended
+from .call import CallContext, call_with_retry, run_agent_call, run_continuity_call
 from .calendar import Calendar, Period, Span, parse_date, parse_span, split_until, within_limits
 from .config import AppConfig
-from .dossier import build_dossier, select_upstream_events
+from .dossier import Dossier, DossierItem, build_dossier, select_upstream_events
 from .gitops import Repo
 from .inbox import load_inbox, save_inbox
-from .index import Index, archive_sweep, build_index, write_index
-from .packet import call_summary
+from .index import Index, archive_sweep, build_index, restore, write_index
+from .packet import build_packet, call_summary, changed_domains
 from .record import CallRecord, PassRecord, ids_in, last_reads, read_recent, write_record
-from .roles import DOMAIN_ROLES
+from .roles import DOMAIN_ROLES, owner_of
+from .runner import CallFailed
 from .state import load_state, save_state
+from .verdict import Verdict
 from .textio import load_yaml, read_text
 
 
@@ -112,7 +114,7 @@ def _sync(ts: TickState, ctx: CallContext) -> None:
 def _finish_call(ts: TickState, ctx: CallContext, rec: CallRecord) -> None:
     ts.calls.append(rec)
     ts.done.append(call_summary(rec))
-    ts.events.extend(rec.report["events"])
+    ts.events.extend(rec.report.get("events") or [])
     _sync(ts, ctx)
 
 
@@ -124,6 +126,13 @@ def start_tick(app: App, cal: Calendar, period: Period, mandatory: list[dict]) -
     tick = state.take("tick")
     inbox = load_inbox(world)
     index = build_index(world)
+    start_notes: list[str] = []
+    prev = read_recent(world, tick, 1)
+    for rid in (prev[0].get("revivals") or []) if prev else []:
+        if rid in index.tombstones:
+            restore(world, index, rid)
+            start_notes.append(f"revived {rid}")
+            index = build_index(world)
     _moved, unlinks = archive_sweep(world, index)
     for owner, linker, ended in unlinks:
         about = [linker, ended]
@@ -146,12 +155,12 @@ def start_tick(app: App, cal: Calendar, period: Period, mandatory: list[dict]) -
         tick=tick, pass_id=f"T{tick}", period=period, zero_time=False, mandatory=list(mandatory),
         roles=roles, events=[], ran=[], call_no=0,
         start_active=[i for i, r in index.active.items() if r.status == "active"],
-        next_role=None, notes=[], revivals=[], verdict=None, done=[])
+        next_role=None, notes=start_notes, revivals=[], verdict=None, done=[])
 
 
 def _brief_and_dossier(app: App, cal: Calendar, ts: TickState, ctx: CallContext, recent: list[dict],
                        role: str, pending: list, extra_seeds: list[str],
-                       revision: list[str] | None = None):
+                       revision: list[str] | None = None, dossier: Dossier | None = None):
     limits = app.cfg.limits
     world = app.main_world
     world_notes = read_text(world / "world_notes.md") if (world / "world_notes.md").exists() else ""
@@ -163,10 +172,11 @@ def _brief_and_dossier(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
         r = ctx.index.active.get(i)
         if r is not None and r.region not in regions:
             regions.append(r.region)
-    dossier = build_dossier(
-        role, ctx.index, cal, today, limits, seeds=seeds, regions=regions,
-        recently_changed=list(ids_in(recent, "changed", limits.recent_change_ticks)),
-        upstream=upstream_ids, last_reads=last_reads(recent, role))
+    if dossier is None:
+        dossier = build_dossier(
+            role, ctx.index, cal, today, limits, seeds=seeds, regions=regions,
+            recently_changed=list(ids_in(recent, "changed", limits.recent_change_ticks)),
+            upstream=upstream_ids, last_reads=last_reads(recent, role))
     upstream = select_upstream_events(ts.events, seeds, [i.id for i in dossier.own], limits)
     recently_ended = select_recently_ended(
         ctx.index, ids_in(recent, "ended", limits.recently_ended_ticks), role,
@@ -191,7 +201,7 @@ def run_agents(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> list
     mandatory_about = [a for m in ts.mandatory for a in m.get("about") or []]
     start = ts.roles.index(ts.next_role) if ts.next_role in ts.roles else 0
     for role in ts.roles[start:]:
-        if ctx.call_no >= limits.calls_per_tick:
+        if ctx.call_no >= limits.calls_per_tick - 1:
             ts.notes.append(f"call ceiling of {limits.calls_per_tick} reached; "
                             f"agents from {role} on did not run")
             break
@@ -235,6 +245,68 @@ def run_followups(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> N
         _finish_call(ts, ctx, rec)
 
 
+def run_audit(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> Verdict:
+    world = app.main_world
+    period = None if ts.zero_time else {"from": str(cal.add_days(ts.period.start, 1)),
+                                        "to": str(ts.period.end)}
+    packet = build_packet(repo=app.repo, cfg=app.cfg, world=world, pass_id=ts.pass_id, period=period,
+                          calls=ts.done, inbox=ctx.inbox, index=ctx.index, tick=ts.tick,
+                          today=ts.period.end)
+    world_notes = read_text(world / "world_notes.md") if (world / "world_notes.md").exists() else ""
+    brief = build_continuity_brief("audit", world_notes=world_notes, packet=packet)
+    domains = changed_domains(ts.done)
+    mandatory_ids = {m["id"] for m in ts.mandatory}
+    try:
+        verdict, rec = call_with_retry(
+            ctx, "continuity",
+            lambda: run_continuity_call(ctx, brief, "audit", changed_domains=domains,
+                                        roles_in_pass=list(ctx.ran), mandatory_ids=mandatory_ids),
+            ts.notes)
+    finally:
+        _sync(ts, ctx)
+    _finish_call(ts, ctx, rec)
+    ts.verdict = asdict(verdict)
+    return verdict
+
+
+def apply_verdict(app: App, cal: Calendar, ts: TickState, ctx: CallContext, verdict: Verdict) -> None:
+    limits = app.cfg.limits
+    world = app.main_world
+    recent = _recent(app, ts)
+    by_path = {r.path: r.id for r in ctx.index.active.values()}
+    for n, v in enumerate(verdict.violations):
+        text = f"{v['rule']}. The version that stands: {v['stands']}. Fix: {v['fix']}"
+        file_id = by_path.get(v["file"])
+        served = False
+        if n < limits.audit_revisions and ctx.call_no < limits.calls_per_tick:
+            exists = (world / v["file"]).is_file()
+            mine = exists and owner_of(v["file"]) == v["agent"]
+            dossier = Dossier([DossierItem(file_id or Path(v["file"]).stem, v["file"], "violation")],
+                              [], []) if mine else Dossier()
+            revision = [f"{v['file']}: {v['rule']}. The version that stands: {v['stands']}. "
+                        f"Fix: {v['fix']}"]
+            brief, dossier = _brief_and_dossier(app, cal, ts, ctx, recent, v["agent"], [], [],
+                                                revision, dossier)
+            try:
+                rec = run_agent_call(ctx, v["agent"], brief, [i.path for i in dossier.own], [],
+                                     mode="revision")
+                served = True
+            except CallFailed as e:
+                ts.notes.append(f"revision for {v['agent']} failed ({e.reason}); violation carried")
+            finally:
+                _sync(ts, ctx)
+            if served:
+                _finish_call(ts, ctx, rec)
+        if not served:
+            ctx.inbox.add(ts.tick, "continuity", v["agent"], "violation",
+                          [file_id] if file_id else [], str(ts.period.end),
+                          f"audit-{ts.pass_id}", False, text)
+    save_inbox(world, ctx.inbox)
+    ts.revivals = [r["id"] for r in verdict.revivals if r["approved"]]
+    for q in verdict.inquiries:
+        ts.notes.append(f"late inquiry: {q['event']} {q['boundary']}")
+
+
 def end_tick(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> PassRecord:
     cfg, repo, limits = app.cfg, app.repo, app.cfg.limits
     world = app.main_world
@@ -266,6 +338,7 @@ def run_tick(app: App, cal: Calendar, period: Period, mandatory=()) -> PassRecor
     ctx = make_ctx(app, cal, ts)
     run_agents(app, cal, ts, ctx)
     run_followups(app, cal, ts, ctx)
+    apply_verdict(app, cal, ts, ctx, run_audit(app, cal, ts, ctx))
     return end_tick(app, cal, ts, ctx)
 
 

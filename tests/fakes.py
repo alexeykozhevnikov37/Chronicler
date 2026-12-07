@@ -142,3 +142,12 @@ def continuity_with(audit=None, preflight=None, writes=None):
 def quiet_all() -> dict:
     from chronicler.roles import DOMAIN_ROLES
     return {**{r: quiet_with() for r in DOMAIN_ROLES}, "continuity": continuity_with()}
+
+
+def revision_refuses(script):
+    """Behaves like `script`, except that a revision call (brief has `revision`) is refused."""
+    def wrapped(files, kwargs):
+        if "revision" in brief_of(kwargs):
+            return [response(stop="refusal")]
+        return script(files, kwargs)
+    return wrapped
