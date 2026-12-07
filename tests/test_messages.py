@@ -46,3 +46,49 @@ def test_abandon_running(tmp_path):
     log.add("intervene", "The king dies.", after=1)
     log.abandon_running()
     assert log.last().state == "abandoned" and log.last().parts[0].text == ABANDONED
+
+
+def _confirm(kind="confirm"):
+    return Part("block", None, block={"kind": kind})
+
+
+def test_prune_then_abandon_running_confirmation(tmp_path):
+    path = tmp_path / "m.jsonl"
+    log = MessageLog(path)
+    m = log.add("intervene", "The king dies.", after=1)
+    m.parts = [Part("note", None, "Checking."), _confirm()]
+    log.prune([1])
+    assert m.state == "running"
+    log.abandon_running()
+    again = MessageLog(path)
+    assert again.last().state == "abandoned"
+    assert [(p.type, p.text) for p in again.last().parts] == [("failure", ABANDONED)]
+
+
+def test_prune_pauses_only_inquiry_and_keeps_states(tmp_path):
+    path = tmp_path / "m.jsonl"
+    log = MessageLog(path)
+    a = log.add("intervene", "x", after=1); a.state = "done"; a.parts = [_confirm()]
+    b = log.add("intervene", "y", after=1); b.state = "failed"; b.parts = [_confirm("cap")]
+    c = log.add("observe", "z", after=1); c.prompts = [2]; c.state = "done"
+    c.parts = [Part("block", 2, block={"kind": "inquiry"}, chosen={"option": 1, "text": "t", "prompt": 2})]
+    log.prune([1, 2])
+    assert [m.state for m in log.items] == ["done", "failed", "done"]
+    assert c.parts[0].chosen is not None
+    log.abandon_running()
+    assert [m.state for m in MessageLog(path).items] == ["done", "failed", "done"]
+
+
+def test_abandon_running_leaves_paused_and_done(tmp_path):
+    log = MessageLog(tmp_path / "m.jsonl")
+    a = log.add("observe", "a", after=1); a.state = "paused"; a.parts = [Part("text", None, "keep")]
+    b = log.add("observe", "b", after=1); b.state = "done"
+    log.abandon_running()
+    assert [m.state for m in log.items] == ["paused", "done"] and a.parts[0].text == "keep"
+
+
+def test_prune_promptless_after_none_is_kept(tmp_path):
+    log = MessageLog(tmp_path / "m.jsonl")
+    e = log.add("explore", "Who?", after=None); e.state = "done"
+    log.prune([])
+    assert log.items == [e]

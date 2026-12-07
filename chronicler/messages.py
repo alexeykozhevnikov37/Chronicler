@@ -67,7 +67,12 @@ class MessageLog:
     def prune(self, live: list[int]) -> None:
         alive = set(live)
         for index, m in enumerate(self.items):
-            gone = (m.prompts[0] not in alive) if m.prompts else (m.after not in alive)
+            if m.prompts:
+                gone = m.prompts[0] not in alive
+            else:
+                # A promptless message with after=None ran before any prompt existed:
+                # there is nothing it could belong to, so it is kept.
+                gone = m.after is not None and m.after not in alive
             if gone:
                 del self.items[index:]
                 break
@@ -77,7 +82,10 @@ class MessageLog:
             for part in m.parts:
                 if part.chosen is not None and part.chosen.get("prompt") not in alive:
                     part.chosen = None
-            if any(p.type == "block" and p.chosen is None for p in m.parts):
+            # Only Inquiry blocks survive a restart (§17.7); others wait on a live worker.
+            if m.state != "running" and any(
+                    p.type == "block" and p.chosen is None and (p.block or {}).get("kind") == "inquiry"
+                    for p in m.parts):
                 m.state = "paused"
         self.save()
 
