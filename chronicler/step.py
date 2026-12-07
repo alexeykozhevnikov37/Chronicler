@@ -144,9 +144,10 @@ class Refused:
     notes: str = ""
 
 
-def run_intervention(app: App, span: Span, decree: Decree, replaces: list[str], *,
+def run_intervention(app: App, span: Span,
+                     decrees: list[tuple[Decree, list[str]]], *,
                      note: NoteChange | None = None) -> StepResult:
-    """A step with a decree as the mandatory item of its tick. Task 8 preflights it before this call."""
+    """A step with decrees as mandatory items of its tick. Each entry is (decree, replaces)."""
     repo, world, cfg = app.repo, app.main_world, app.cfg
     with repo.lock():
         g = repo.guard()
@@ -160,21 +161,26 @@ def run_intervention(app: App, span: Span, decree: Decree, replaces: list[str], 
             raise Stopped()
         wy = _world_yaml(world)
         cal = Calendar.from_world(wy)
-        errors = validate_decree(decree, cal, parse_date(state.date))
-        if errors:
-            raise StepError("; ".join(errors))
+        for decree, _ in decrees:
+            errors = validate_decree(decree, cal, parse_date(state.date))
+            if errors:
+                raise StepError("; ".join(errors))
         end = _checked_end(wy, cal, state.date, span)
         prompt = repo.next_prompt()
         step = StepState([prompt], str(end), span=_span_dict(span))
         with _abandon_on_failure(app, before):
             _write_note(app, note, prompt, state.date)
             state = load_state(world)
-            id = f"D-{state.take('decree')}"
-            item = mandatory_item(id, decree.kind, decree.text, decree.about, until=decree.until,
-                                  replaces=list(replaces))
+            items = []
+            ids = []
+            for decree, replaces in decrees:
+                id = f"D-{state.take('decree')}"
+                ids.append(id)
+                items.append(mandatory_item(id, decree.kind, decree.text, decree.about,
+                                            until=decree.until, replaces=list(replaces)))
             save_state(world, state)
-            repo.commit_main(f"[{cfg.world}] P{prompt} {state.date} | decree {id}")
-            record = _run_tick(app, cal, step, [item])
+            repo.commit_main(f"[{cfg.world}] P{prompt} {state.date} | decrees {', '.join(ids)}")
+            record = _run_tick(app, cal, step, items)
         return _result(app, prompt, step, record, before)
 
 

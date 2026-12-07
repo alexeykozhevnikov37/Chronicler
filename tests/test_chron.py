@@ -75,10 +75,41 @@ def test_context_has_no_pause(app):
     assert "paused" not in c["state"] and c["world"]["name"] == "Testia"
 
 
-def test_placeholder_prompts_exist():
+def test_prompts_exist():
     for k in KINDS:
-        assert prompt_path(PROMPTS_DIR, k).read_text(encoding="utf-8") == (
-            f"Placeholder for the Chronicler {k} call. Phase 5 writes this prompt.\n")
+        text = prompt_path(PROMPTS_DIR, k).read_text(encoding="utf-8")
+        assert text.endswith("\n") and (text.startswith("# Chronicler") or text == (
+            f"Placeholder for the Chronicler {k} call. Phase 5 writes this prompt.\n"))
+
+
+def test_roll_tool_validates_and_stays_in_range():
+    import random
+
+    from chronicler.tools import RollTool
+
+    r = RollTool(random.Random(1))
+    assert all(2 <= int(r.roll_rnd(2, 6)) <= 6 for _ in range(50)) and r.roll_rnd(4, 4) == "4"
+    for a, b in ((3, 2), (1.5, 2), ("1", 2), (True, 2), (None, 2)):
+        with pytest.raises(ToolError):
+            r.roll_rnd(a, b)
+
+
+def test_roll_tool_loop(app):
+    import random
+
+    from chronicler.tools import RollTool
+    from tests.fakes import response, text, tool
+
+    def script(kw):
+        if len(kw["messages"]) == 1:
+            return response(tool("roll_rnd", {"a": 5, "b": 5}, "t1"), stop="tool_use")
+        return response(text('{"x": 1}'))
+
+    app.client = FakeClient(script)
+    out = ask(app.env, "span", {}, SCHEMA, roll=RollTool(random.Random(0)))
+    first, second = app.client.calls
+    assert out == {"x": 1} and [t["name"] for t in first["tools"]] == ["roll_rnd"]
+    assert second["messages"][-1]["content"][0]["content"] == "5"
 
 
 def test_recall_tool_loop(app):

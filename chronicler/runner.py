@@ -7,7 +7,8 @@ from datetime import datetime, timezone
 import anthropic
 
 from .config import Limits
-from .tools import RECALL_TOOL_SCHEMAS, TOOL_SCHEMAS, RecallTools, ToolBox, ToolError, render_minimal
+from .tools import (RECALL_TOOL_SCHEMAS, ROLL_TOOL_SCHEMA, TOOL_SCHEMAS, RecallTools, RollTool, ToolBox,
+                    ToolError, render_minimal)
 
 CUT_OFF_TOOL = ("Your output was cut off before this call was complete. Nothing was run. "
                 "Repeat it, writing fewer files per turn.")
@@ -177,12 +178,15 @@ class ChronSession(_Session):
 
     def __init__(self, client, model: str, system: str, limits: Limits,
                  effort: str | None = None, stop: Callable[[], bool] | None = None,
-                 tools: RecallTools | None = None):
+                 tools: RecallTools | None = None, roll: RollTool | None = None):
         super().__init__(client, model, system, limits, effort, None, stop)
         self.tools = tools
+        self.roll = roll
 
     def _tool_schemas(self) -> list[dict] | None:
-        return RECALL_TOOL_SCHEMAS if self.tools is not None else None
+        schemas = (list(RECALL_TOOL_SCHEMAS) if self.tools is not None else []) \
+            + ([ROLL_TOOL_SCHEMA] if self.roll is not None else [])
+        return schemas or None
 
     def ask(self, content: str | list[dict], schema: dict | None) -> str:
         self.started = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -191,7 +195,11 @@ class ChronSession(_Session):
         return self._loop()
 
     def _run_tool(self, name: str, args) -> str:
-        if not isinstance(args, dict) or self.tools is None:
+        if not isinstance(args, dict):
+            raise ToolError(f"Unknown tool: {name}")
+        if name == "roll_rnd" and self.roll is not None:
+            return self.roll.roll_rnd(args.get("a"), args.get("b"))
+        if self.tools is None:
             raise ToolError(f"Unknown tool: {name}")
         if name == "find":
             if not isinstance(args.get("name"), str):

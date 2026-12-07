@@ -101,12 +101,12 @@ def test_preflight_brief_has_about_status_and_kind(app):
 
 def test_intake_check_rejects_bad_answers(app):
     client(app, **{"chronicler:intake": lambda kw: [
-        chron_json({"decree": DECREE("x", "instant", about=["nobody"]), "note": None}),
-        chron_json({"decree": None, "note": {"text": "Name towns in the old tongue.", "replaces": None}})]})
+        chron_json({"decrees": [DECREE("x", "instant", about=["nobody"])], "notes": []}),
+        chron_json({"decrees": [], "notes": [{"text": "Name towns in the old tongue.", "replaces": None}]})]})
     got = intake(app, "Name towns in the old tongue.")
-    assert got.decree is None and got.note == "Name towns in the old tongue."
+    assert got.decrees == [] and got.notes[0].text == "Name towns in the old tongue."
     client(app, **{"chronicler:intake": intakes(DECREE("Tithes end.", "permanent"), note="n")})
-    assert intake(app, "Tithes end.", decree_only=True).note is None
+    assert intake(app, "Tithes end.", decree_only=True).notes == []
 
 
 def test_write_note_keeps_sources_and_numbers_new(app):

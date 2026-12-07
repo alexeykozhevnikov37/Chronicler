@@ -1,4 +1,5 @@
 """The three file tools an agent may call, with a read log."""
+import random
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -151,6 +152,24 @@ class RecallTools:
         return text
 
 
+class RollTool:
+    """The Chronicler model's dice: a whole number from a to b inclusive, drawn by the app."""
+
+    def __init__(self, rng: random.Random | None = None):
+        self.rng = rng or random.Random()
+        self.rolls: list[tuple[int, int, int]] = []
+
+    def roll_rnd(self, a, b) -> str:
+        for v in (a, b):
+            if isinstance(v, bool) or not isinstance(v, int):
+                raise ToolError("roll_rnd needs whole numbers 'a' and 'b'.")
+        if a > b:
+            raise ToolError(f"roll_rnd needs a <= b, got a={a}, b={b}.")
+        n = self.rng.randint(a, b)
+        self.rolls.append((a, b, n))
+        return str(n)
+
+
 def render_minimal(files: dict[str, str]) -> str:
     out = []
     for path, text in files.items():
@@ -195,6 +214,19 @@ TOOL_SCHEMAS: list[dict] = [
         },
     },
 ]
+
+ROLL_TOOL_SCHEMA: dict = {
+    "name": "roll_rnd",
+    "description": "Roll a random whole number from a to b inclusive. Use the result as it is.",
+    "strict": True,
+    "input_schema": {
+        "type": "object",
+        "properties": {"a": {"type": "integer", "description": "Lowest possible number."},
+                       "b": {"type": "integer", "description": "Highest possible number, not below a."}},
+        "required": ["a", "b"],
+        "additionalProperties": False,
+    },
+}
 
 RECALL_TOOL_SCHEMAS: list[dict] = [
     {

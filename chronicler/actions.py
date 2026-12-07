@@ -13,23 +13,25 @@ from .notes import Note, NoteChange, parse_notes, render_notes, validate_notes
 from .state import load_state
 from .step import StepError, StepResult, run_intervention, run_step
 from .textio import read_text
+from .tools import RollTool
 from .tick import App, _world_yaml, make_ctx, zero_pass_state
 from .verdict import Verdict
 
 _STR = {"type": "string"}
 _NULL = {"type": "null"}
 
+_DECREE_OBJ = {
+    "type": "object", "required": ["text", "kind", "until", "about"], "additionalProperties": False,
+    "properties": {"text": _STR, "kind": {"type": "string", "enum": ["instant", "timed", "permanent"]},
+                   "until": {"anyOf": [_STR, _NULL]}, "about": {"type": "array", "items": _STR}}}
+_NOTE_OBJ = {
+    "type": "object", "required": ["text", "replaces"], "additionalProperties": False,
+    "properties": {"text": _STR, "replaces": {"anyOf": [_STR, _NULL]}}}
 _INTAKE_SCHEMA = {
-    "type": "object", "required": ["decree", "note"], "additionalProperties": False,
+    "type": "object", "required": ["decrees", "notes"], "additionalProperties": False,
     "properties": {
-        "decree": {"anyOf": [{
-            "type": "object", "required": ["text", "kind", "until", "about"], "additionalProperties": False,
-            "properties": {"text": _STR, "kind": {"type": "string", "enum": ["instant", "timed", "permanent"]},
-                           "until": {"anyOf": [_STR, _NULL]}, "about": {"type": "array", "items": _STR}}},
-            _NULL]},
-        "note": {"anyOf": [{
-            "type": "object", "required": ["text", "replaces"], "additionalProperties": False,
-            "properties": {"text": _STR, "replaces": {"anyOf": [_STR, _NULL]}}}, _NULL]}}}
+        "decrees": {"type": "array", "items": _DECREE_OBJ},
+        "notes": {"type": "array", "items": _NOTE_OBJ}}}
 
 _INT = {"type": "integer", "minimum": 0}
 _SPAN_SCHEMA = {
@@ -56,10 +58,15 @@ class Declined(Exception):
 
 
 @dataclass
+class IntakeNote:
+    text: str
+    replaces: str | None
+
+
+@dataclass
 class Intake:
-    decree: Decree | None
-    note: str | None
-    replaces_note: str | None
+    decrees: list[Decree]
+    notes: list[IntakeNote]
 
 
 @dataclass
@@ -82,27 +89,32 @@ def intake(app: App, text: str, *, decree_only: bool = False) -> Intake:
     note_ids = {n.id for n in parse_notes(_world_notes(app))[0]}
 
     def check(data: dict) -> list[str]:
-        d, n = data["decree"], None if decree_only else data["note"]
+        decrees, notes = data["decrees"], data["notes"]
         errors: list[str] = []
-        if d is None and (decree_only or n is None):
-            errors.append("the answer needs a decree" if decree_only
-                          else "the text is neither a decree nor a note")
-        if d is not None:
-            errors += validate_decree(Decree(d["text"], d["kind"], d["until"], list(d["about"])), cal, today)
-            errors += [f"about id {a!r} is not an active entity" for a in d["about"] if a not in active]
-        if n is not None:
+        if not decrees and (decree_only or not notes):
+            errors.append("the answer needs at least one decree" if decree_only
+                          else "the text must contain at least one decree or one note")
+        if decree_only and notes:
+            errors.append("notes must be empty when decree_only is true")
+        for i, d in enumerate(decrees):
+            pfx = f"decrees[{i}]: " if len(decrees) > 1 else ""
+            errors += [pfx + e for e in validate_decree(
+                Decree(d["text"], d["kind"], d["until"], list(d["about"])), cal, today)]
+            errors += [f"{pfx}about id {a!r} is not an active entity"
+                       for a in d["about"] if a not in active]
+        for i, n in enumerate(notes):
+            pfx = f"notes[{i}]: " if len(notes) > 1 else ""
             if not n["text"].strip():
-                errors.append("the note text is empty")
+                errors.append(f"{pfx}the note text is empty")
             if n["replaces"] is not None and n["replaces"] not in note_ids:
-                errors.append(f"replaces {n['replaces']!r} is not an existing note id")
+                errors.append(f"{pfx}replaces {n['replaces']!r} is not an existing note id")
         return errors
 
     data = chron.ask(app.env, "intake", {"context": chron.context(world), "text": text,
                                          "decree_only": decree_only}, _INTAKE_SCHEMA, check=check)
-    d = data["decree"]
-    decree = Decree(d["text"], d["kind"], d["until"], list(d["about"])) if d else None
-    n = None if decree_only else data["note"]
-    return Intake(decree, n["text"] if n else None, n["replaces"] if n else None)
+    decrees = [Decree(d["text"], d["kind"], d["until"], list(d["about"])) for d in data["decrees"]]
+    notes = [IntakeNote(n["text"], n["replaces"]) for n in data["notes"]]
+    return Intake(decrees, notes)
 
 
 def span_words(span: Span) -> str:
@@ -133,7 +145,7 @@ def _emit_span(app: App, span: Span) -> None:
     app.progress({"kind": "span", "years": span.years, "months": span.months, "days": span.days})
 
 
-def choose_span(app: App, decree_text: str | None) -> Span:
+def choose_span(app: App, decree_texts: list[str]) -> Span:
     world = app.main_world
 
     def check(data: dict) -> list[str]:
@@ -141,8 +153,9 @@ def choose_span(app: App, decree_text: str | None) -> Span:
             if not (data["years"] or data["months"] or data["days"]) else []
 
     wy = _world_yaml(world)
-    data = chron.ask(app.env, "span", {"context": chron.context(world), "decree": decree_text,
-                                       "limits": wy.get("time_scale_limits")}, _SPAN_SCHEMA, check=check)
+    data = chron.ask(app.env, "span", {"context": chron.context(world), "decrees": decree_texts,
+                                       "limits": wy.get("time_scale_limits")}, _SPAN_SCHEMA, check=check,
+                    roll=RollTool())
     span = Span(data["years"], data["months"], data["days"])
     cal, start, lo, hi = _scale(app)
 
@@ -189,7 +202,7 @@ def run_observe(app: App, span: Span | None) -> Outcome:
     with app.repo.lock():
         _checked(app, span)
         if span is None:
-            span = choose_span(app, None)
+            span = choose_span(app, [])
         else:
             _emit_span(app, span)
         return Outcome(run_step(app, span), None, False)
@@ -205,7 +218,7 @@ def _confirm(app: App, cal: Calendar, prompt: int, decree: Decree, verdict: Verd
         if error := choice_error(choice):
             block.error = error
             continue
-        decree = intake(app, choice.text, decree_only=True).decree
+        decree = intake(app, choice.text, decree_only=True).decrees[0]
         for _ in range(app.cfg.limits.confirm_preflights):
             verdict = _preflight(app, cal, prompt, decree)
             if verdict.preflight["status"] != "needs_confirmation":
@@ -237,6 +250,32 @@ def _cap(decree: Decree, lines, limits, ask: Callable[[ChoiceBlock], Choice]) ->
         block.error = "No standing decree matches that text."
 
 
+def _preflight_decree(app: App, cal: Calendar, prompt: int, decree: Decree,
+                      ask: Callable[[ChoiceBlock], Choice],
+                      ) -> tuple[Decree | None, list[str], bool]:
+    """Run preflight, confirmation and cap for one decree. Returns (decree, replaces, withdrawn)."""
+    limits = app.cfg.limits
+    world = app.main_world
+    verdict = _preflight(app, cal, prompt, decree)
+    status = verdict.preflight["status"]
+    if status == "declined":
+        raise Declined(verdict.notes)
+    if status == "unclear":
+        raise InputRejected(verdict.notes)
+    if status == "needs_confirmation":
+        decree, verdict = _confirm(app, cal, prompt, decree, verdict, ask)
+        if decree is None:
+            return None, [], True
+    known = canon_ids(world)
+    replaces = [c for c in verdict.preflight["conflicts"] if c in known]
+    lines = decree_cap_lines(world, limits) if decree.kind != "instant" else []
+    if lines:
+        picked = _cap(decree, lines, limits, ask)
+        if picked not in replaces:
+            replaces.append(picked)
+    return decree, replaces, False
+
+
 def run_intervene(app: App, text: str, span: Span | None,
                   ask: Callable[[ChoiceBlock], Choice]) -> Outcome:
     repo, world, limits = app.repo, app.main_world, app.cfg.limits
@@ -249,32 +288,24 @@ def run_intervene(app: App, text: str, span: Span | None,
         _checked(app, span)
         prompt = repo.next_prompt()
         taken = intake(app, text)
-        decree, replaces, withdrawn = taken.decree, [], False
-        if decree is not None:
+        decree_pairs: list[tuple[Decree, list[str]]] = []
+        withdrawn = False
+        if taken.decrees:
             cal = Calendar.from_world(_world_yaml(world))
-            verdict = _preflight(app, cal, prompt, decree)
-            status = verdict.preflight["status"]
-            if status == "declined":
-                raise Declined(verdict.notes)
-            if status == "unclear":
-                raise InputRejected(verdict.notes)
-            if status == "needs_confirmation":
-                decree, verdict = _confirm(app, cal, prompt, decree, verdict, ask)
-                withdrawn = decree is None
-            if decree is not None:
-                known = canon_ids(world)
-                replaces = [c for c in verdict.preflight["conflicts"] if c in known]
-                lines = decree_cap_lines(world, limits) if decree.kind != "instant" else []
-                if lines:
-                    picked = _cap(decree, lines, limits, ask)
-                    if picked not in replaces:
-                        replaces.append(picked)
+            for decree in taken.decrees:
+                d, replaces, w = _preflight_decree(app, cal, prompt, decree, ask)
+                if d is None:
+                    withdrawn = True
+                else:
+                    decree_pairs.append((d, replaces))
         if span is None:
-            span = choose_span(app, decree.text if decree else None)
+            span = choose_span(app, [d.text for d, _ in decree_pairs])
         else:
             _emit_span(app, span)
-        note = write_note(app, taken.note, taken.replaces_note, prompt) if taken.note else None
-        summary = note.summary if note else None
-        if decree is None:
-            return Outcome(run_step(app, span, note=note), summary, withdrawn)
-        return Outcome(run_intervention(app, span, decree, replaces, note=note), summary, False)
+        note_change = None
+        for n in taken.notes:
+            note_change = write_note(app, n.text, n.replaces, prompt)
+        summary = note_change.summary if note_change else None
+        if not decree_pairs:
+            return Outcome(run_step(app, span, note=note_change), summary, withdrawn)
+        return Outcome(run_intervention(app, span, decree_pairs, note=note_change), summary, False)

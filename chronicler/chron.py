@@ -13,7 +13,7 @@ from .report import ReportError, parse_report
 from .runner import CallFailed, ChronSession, Stopped
 from .state import load_state
 from .textio import dump_yaml, load_yaml, read_text
-from .tools import RecallTools
+from .tools import RecallTools, RollTool
 
 KINDS = ("intake", "span", "boundary", "inquiry_block", "confirm_block", "end_of_tick", "chronicle",
          "explore_route", "recall", "notes", "genesis_turn", "genesis_world", "genesis_entities",
@@ -50,7 +50,8 @@ def _errors(raw: str, validator: Draft202012Validator, check) -> tuple[dict | No
 
 def ask(env: ChronEnv, kind: str, payload: dict, schema: dict, *,
         check: Callable[[dict], list[str]] | None = None,
-        images: list[tuple[str, bytes]] = (), tools: RecallTools | None = None) -> dict:
+        images: list[tuple[str, bytes]] = (), tools: RecallTools | None = None,
+        roll: RollTool | None = None) -> dict:
     env.progress({"kind": "chronicler", "call": kind})
     text = f"Your input:\n\n```yaml\n{dump_yaml(payload)}```\n"
     content: str | list[dict] = text
@@ -61,7 +62,7 @@ def ask(env: ChronEnv, kind: str, payload: dict, schema: dict, *,
             for media, data in images]
     system = prompt_path(env.prompts_dir, kind).read_text(encoding="utf-8")
     session = ChronSession(env.client, env.models["chronicler"], system, env.limits,
-                           env.effort.get("chronicler"), env.stop, tools)
+                           env.effort.get("chronicler"), env.stop, tools, roll)
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     t0 = time.monotonic()
     failed = None

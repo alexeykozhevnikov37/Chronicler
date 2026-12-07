@@ -246,8 +246,9 @@ def intakes(*decrees, note=None):
         if not any(m["role"] == "assistant" for m in kwargs["messages"]):
             calls.append(1)
         d = decrees[min(len(calls), len(decrees)) - 1] if decrees else None
-        n = {"text": note, "replaces": None} if note and not payload_of(kwargs)["decree_only"] else None
-        return [chron_json({"decree": d, "note": n})]
+        ds = [d] if d else []
+        ns = [{"text": note, "replaces": None}] if note and not payload_of(kwargs)["decree_only"] else []
+        return [chron_json({"decrees": ds, "notes": ns})]
     return script
 
 

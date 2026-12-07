@@ -117,7 +117,7 @@ def test_end_of_step_failure_abandons_intervention(app):
     app.end_of_step = lambda step: (_ for _ in ()).throw(CallFailed("refusal"))
     app.client = FakeClient(scripted_agent(quiet_all()))
     with pytest.raises(StepError, match="Chronicler failed"):
-        run_intervention(app, Span(years=1), Decree("Velm swears.", "instant", None, ["velm"]), [])
+        run_intervention(app, Span(years=1), [(Decree("Velm swears.", "instant", None, ["velm"]), [])])
     assert app.repo.head() == head and app.repo.live_prompts() == live
 
 
