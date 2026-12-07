@@ -184,7 +184,7 @@ def chron_json(obj):
 def chron_defaults() -> dict:
     """A quiet answer for every kind of Chronicler call, as a `scripted_agent` script."""
     answers = {
-        "intake": {"decrees": [], "questions": []},
+        "intake": {"decree": None, "note": None},
         "span": {"years": 1, "months": 0, "days": 0, "reason": "quiet times"},
         "boundary": {"trips": []},
         "inquiry_block": {"brief": "Something stirs. What happens?", "definitions": ["It passes.", "It grows."],
@@ -196,7 +196,7 @@ def chron_defaults() -> dict:
         "chronicle": {"title": "", "narrative": "", "facts_used": []},
         "explore_route": {"route": "recall"},
         "recall": {"answer": ""},
-        "notes": {"notes": []},
+        "notes": {"notes": [], "summary": ""},
         "genesis_turn": {"questions": []},
         "genesis_world": {},
         "genesis_entities": {"entities": []},
@@ -226,3 +226,55 @@ def raise_once(role):
         fields = {"inquiries": [QUESTION]} if calls[-1] == "raise" else {}
         return quiet_with(**fields)(files, kwargs)
     return script
+
+
+def kind_of(kwargs) -> str:
+    return _KIND.search(kwargs["system"][0]["text"]).group(1)
+
+
+def DECREE(text, kind, until=None, about=()):
+    return {"text": text, "kind": kind, "until": until, "about": list(about)}
+
+
+def intakes(*decrees, note=None):
+    """A Chronicler intake script: the decrees in turn, one per call; the note only on a call that is not
+    decree-only."""
+    calls = []
+
+    def script(kwargs):
+        if not any(m["role"] == "assistant" for m in kwargs["messages"]):
+            calls.append(1)
+        d = decrees[min(len(calls), len(decrees)) - 1] if decrees else None
+        n = {"text": note, "replaces": None} if note and not payload_of(kwargs)["decree_only"] else None
+        return [chron_json({"decree": d, "note": n})]
+    return script
+
+
+def preflights(*statuses, notes="", conflicts=()):
+    """A Continuity script: the preflight statuses in turn (the last repeats), quiet audits."""
+    seen = []
+
+    def script(files, kwargs):
+        if brief_of(kwargs).get("mode") != "preflight":
+            return continuity_with()(files, kwargs)
+        seen.append(1)
+        status = statuses[min(len(seen), len(statuses)) - 1]
+        return [response(text(verdict_text(mode="preflight", notes=notes,
+                                           preflight={"status": status, "conflicts": list(conflicts)})))]
+    return script
+
+
+class Asker:
+    """Answers the choice blocks with the given choices in order and records what it was shown."""
+
+    def __init__(self, *choices, raise_=None):
+        self.choices = list(choices)
+        self.raise_ = raise_
+        self.shown = []
+
+    def __call__(self, block):
+        from chronicler.blocks import ChoiceBlock
+        self.shown.append(ChoiceBlock.from_dict(block.to_dict()))
+        if self.raise_ is not None:
+            raise self.raise_
+        return self.choices.pop(0)
