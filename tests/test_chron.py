@@ -61,9 +61,10 @@ def test_recall_tools_policy(world):
     assert t.read_file("canon/general.md") and t.read_file("technology/general.yaml") is not None
     assert t.read_file("chronicle/P-0001-100-01-01.md") == "text\n"
     for bad in ("state.yaml", "ticks/0001.md", "_archive/factions/x.md", "genesis/x.md", "../x",
-                str(world / "canon" / "general.md"), "canon\\general.md", "C:/x/canon/general.md"):
+                str(world / "canon" / "general.md"), "..\\state.yaml", "_archive\\factions\\x.md", "C:/x/canon/general.md"):
         with pytest.raises(ToolError):
             t.read_file(bad)
+    assert t.read_file("factions\\karth.md") == t.read_file("factions/karth.md")
     assert t.reads[0] == "factions/karth.md" and "ticks/0001.md" not in t.reads
     assert RecallTools(world, build_index(world), allow_ticks=True).read_file("ticks/0001.md") == "text\n"
 
