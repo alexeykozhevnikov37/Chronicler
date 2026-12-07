@@ -7,6 +7,7 @@ from .calendar import Calendar, WorldDate, parse_date
 from .call import CallContext, run_continuity_call
 from .canon import CanonLine, parse_canon
 from .config import Limits
+from .record import CallRecord
 from .roles import DOMAIN_ROLES
 from .textio import read_text
 from .verdict import Verdict
@@ -73,12 +74,16 @@ def mandatory_item(id: str, kind: str, text: str, about: list[str], *, until: st
             "boundary": boundary, "replaces": list(replaces)}
 
 
-def preflight(ctx: CallContext, *, text: str, kind: str, about: list[str], world_notes: str) -> Verdict:
+def preflight_call(ctx: CallContext, *, text: str, kind: str, about: list[str],
+                   world_notes: str) -> tuple[Verdict, CallRecord]:
     brief = build_continuity_brief("preflight", world_notes=world_notes, text=text, kind=kind,
                                    about=about_status(ctx.index, about), date=ctx.state.date)
-    verdict, _rec = run_continuity_call(ctx, brief, "preflight", changed_domains=[],
-                                        roles_in_pass=[], mandatory_ids=set())
-    return verdict
+    return run_continuity_call(ctx, brief, "preflight", changed_domains=[],
+                               roles_in_pass=[], mandatory_ids=set())
+
+
+def preflight(ctx: CallContext, *, text: str, kind: str, about: list[str], world_notes: str) -> Verdict:
+    return preflight_call(ctx, text=text, kind=kind, about=about, world_notes=world_notes)[0]
 
 
 @dataclass
@@ -89,8 +94,10 @@ class Answer:
 
 def parse_answer(text: str) -> Answer | None:
     """`define <text>`, `veto` or `delegate`; the first word is case-insensitive."""
-    word, _, rest = text.strip().partition(" ")
-    kind, rest = word.lower(), rest.strip()
+    parts = text.strip().split(None, 1)
+    if not parts:
+        return None
+    kind, rest = parts[0].lower(), (parts[1].strip() if len(parts) > 1 else "")
     if kind == "define" and rest:
         return Answer("define", rest)
     if kind in ("veto", "delegate") and not rest:

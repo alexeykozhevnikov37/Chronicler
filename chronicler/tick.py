@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from .brief import build_brief, build_continuity_brief, select_recently_ended
 from .call import CallContext, call_with_retry, run_agent_call, run_continuity_call
 from .calendar import Calendar, Period, parse_date
+from .canon import parse_canon
 from .config import AppConfig
 from .dossier import Dossier, DossierItem, build_dossier, select_upstream_events
 from .gitops import Repo
@@ -72,6 +73,7 @@ class TickState:
     done: list[dict]
     calls: list[CallRecord] = field(default_factory=list)
     agents_done: bool = False
+    spent: int = 0   # call attempts, the ceiling budget; `call_no` only names calls
 
     def to_dict(self) -> dict:
         return copy.deepcopy({
@@ -81,7 +83,7 @@ class TickState:
             "events": self.events, "ran": self.ran, "call_no": self.call_no,
             "start_active": self.start_active, "next_role": self.next_role, "notes": self.notes,
             "revivals": self.revivals, "verdict": self.verdict, "done": self.done,
-            "agents_done": self.agents_done,
+            "agents_done": self.agents_done, "spent": self.spent,
         })
 
     @classmethod
@@ -95,7 +97,7 @@ class TickState:
                    start_active=list(d["start_active"] or []), next_role=d.get("next_role"),
                    notes=list(d["notes"] or []), revivals=list(d["revivals"] or []),
                    verdict=d.get("verdict"), done=list(d["done"] or []),
-                   agents_done=bool(d.get("agents_done", False)))
+                   agents_done=bool(d.get("agents_done", False)), spent=int(d.get("spent", 0)))
 
 
 @dataclass
@@ -108,13 +110,14 @@ def make_ctx(app: App, cal: Calendar, ts: TickState) -> CallContext:
     world = app.main_world
     return CallContext(cfg=app.cfg, repo=app.repo, client=app.client, cal=cal, tick=ts.tick,
                        period=ts.period, index=build_index(world), inbox=load_inbox(world),
-                       state=load_state(world), ran=list(ts.ran), call_no=ts.call_no,
+                       state=load_state(world), ran=list(ts.ran), call_no=ts.call_no, spent=ts.spent,
                        pass_id=ts.pass_id)
 
 
 def _sync(ts: TickState, ctx: CallContext) -> None:
     ts.ran = list(ctx.ran)
     ts.call_no = ctx.call_no
+    ts.spent = ctx.spent
 
 
 def _finish_call(ts: TickState, ctx: CallContext, rec: CallRecord) -> None:
@@ -212,7 +215,7 @@ def run_agents(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> list
     start = ts.roles.index(ts.next_role) if ts.next_role in ts.roles else 0
     for n in range(start, len(ts.roles)):
         role = ts.roles[n]
-        if ctx.call_no >= limits.calls_per_tick - 1:
+        if ctx.spent >= limits.calls_per_tick - 1:
             ts.notes.append(f"call ceiling of {limits.calls_per_tick} reached; "
                             f"agents from {role} on did not run")
             break
@@ -249,7 +252,7 @@ def run_followups(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> N
     items = ctx.inbox.urgent_for_followup(ctx.ran, importance, limits.followups_per_tick)
     recent = _recent(app, ts)
     for item in items:
-        if ctx.call_no + 1 >= limits.calls_per_tick:
+        if ctx.spent + 1 >= limits.calls_per_tick:
             ts.notes.append("call ceiling reached; follow-ups left for the next tick")
             break
         revision = [f"Apply the urgent request {item.id} now: {item.text}"]
@@ -277,12 +280,18 @@ def run_audit(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> Verdi
     brief = build_continuity_brief("audit", world_notes=world_notes, packet=packet)
     domains = changed_domains(ts.done)
     mandatory_ids = {m["id"] for m in ts.mandatory}
+    event_ids = {e["id"] for e in ts.events}
+    general = world / "canon" / "general.md"
+    boundary_ids = ({l.id for l in parse_canon(read_text(general), general=True).sections.get("boundaries", [])}
+                    if general.is_file() else set())
     try:
+        # The audit always runs, so it keeps no slot in reserve.
         verdict, rec = call_with_retry(
             ctx, "continuity",
             lambda: run_continuity_call(ctx, brief, "audit", changed_domains=domains,
-                                        roles_in_pass=list(ctx.ran), mandatory_ids=mandatory_ids),
-            ts.notes)
+                                        roles_in_pass=list(ctx.ran), mandatory_ids=mandatory_ids,
+                                        event_ids=event_ids, boundary_ids=boundary_ids),
+            ts.notes, reserve=0)
     finally:
         _sync(ts, ctx)
     _finish_call(ts, ctx, rec)
@@ -291,17 +300,23 @@ def run_audit(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> Verdi
 
 
 def apply_verdict(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
-                  verdict: Verdict) -> list[dict]:
+                  verdict: Verdict, step: "StepState | None" = None) -> list[dict]:
     """Serve the violations. Returns the late-trip triggers of the verdict."""
     limits = app.cfg.limits
     world = app.main_world
     recent = _recent(app, ts)
     by_path = {r.path: r.id for r in ctx.index.active.values()}
-    for n, v in enumerate(verdict.violations):
+    first = role_of_event(verdict.inquiries[0]["event"]) if verdict.inquiries else None
+    # A late trip that will pause the tick resets it, which discards any revision made now;
+    # nothing is carried, and the re-run audit rules again.
+    will_pause = (first is not None and not ts.zero_time and step is not None
+                  and step.inquiries < limits.inquiries_per_step
+                  and _raising_index(ts.done, first) is not None)
+    for n, v in enumerate([] if will_pause else verdict.violations):
         text = f"{v['rule']}. The version that stands: {v['stands']}. Fix: {v['fix']}"
         file_id = by_path.get(v["file"])
         served = False
-        if n < limits.audit_revisions and ctx.call_no < limits.calls_per_tick:
+        if n < limits.audit_revisions and ctx.spent < limits.calls_per_tick:
             exists = (world / v["file"]).is_file()
             mine = exists and owner_of(v["file"]) == v["agent"]
             dossier = Dossier([DossierItem(file_id or Path(v["file"]).stem, v["file"], "violation")],
@@ -388,6 +403,8 @@ def _maybe_pause(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
         return None
     ts.notes.extend(f"deferred inquiry from {t['agent']}: {t['question']}" for t in rest)
     step.inquiries += 1
+    if first["late"]:
+        ts.revivals = []   # the reset discards this audit, so no revival of it is recorded
     id = f"I-{ctx.state.take('inquiry')}"
     ctx.state.paused = {
         "inquiry": {"id": id, "question": first["question"], "boundary": first["boundary"],
@@ -417,7 +434,7 @@ def continue_tick(app: App, cal: Calendar, ts: TickState,
         if paused is not None:
             return paused
     run_followups(app, cal, ts, ctx)
-    late = apply_verdict(app, cal, ts, ctx, run_audit(app, cal, ts, ctx))
+    late = apply_verdict(app, cal, ts, ctx, run_audit(app, cal, ts, ctx), step)
     if late:
         paused = _maybe_pause(app, cal, ts, ctx, step, late)
         if paused is not None:
@@ -440,6 +457,7 @@ def cut_before(ts: TickState, role: str) -> None:
     ts.agents_done = False
     ts.verdict = None
     ts.revivals = []
+    ts.spent = len(ts.done)   # the kept calls are the only ones that count; `call_no` keeps growing
 
 
 def delegate_proposal(app: App, cal: Calendar, ts: TickState, ctx: CallContext, role: str,
@@ -466,8 +484,10 @@ def apply_answer(app: App, cal: Calendar, ts: TickState, ctx: CallContext, role:
     brief, dossier = _brief_and_dossier(app, cal, ts, ctx, _recent(app, ts), role, [], about, revision)
     own, foreign = [i.path for i in dossier.own], dossier.foreign_paths
     try:
+        # Like the audit, this revision always runs and is counted: no slot stays in reserve.
         rec = call_with_retry(
-            ctx, role, lambda: run_agent_call(ctx, role, brief, own, foreign, mode="revision"), ts.notes)
+            ctx, role, lambda: run_agent_call(ctx, role, brief, own, foreign, mode="revision"), ts.notes,
+            reserve=0)
     finally:
         _sync(ts, ctx)
     _finish_call(ts, ctx, rec)

@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from .calendar import Calendar, Span, WorldDate, parse_date, parse_span, split_until, within_limits
 from .call import TickFailed
 from .canon import CanonLine, parse_canon
-from .decree import Answer, Decree, canon_ids, decree_cap_lines, mandatory_item, preflight, validate_decree
+from .decree import (Answer, Decree, canon_ids, decree_cap_lines, mandatory_item, preflight,
+                     preflight_call, validate_decree)
 from .index import build_index
 from .record import PassRecord
 from .roles import DISPLAY
@@ -149,6 +150,8 @@ def run_intervention(app: App, span: Span, decree: Decree, *, confirm: Callable[
                 pick = pick_replacement(lines)
                 if pick is None:
                     return Refused("no decree chosen to replace")
+                if pick not in {l.id for l in lines}:
+                    return Refused("no decree chosen to replace")
                 if pick not in replaces:
                     replaces.append(pick)
         item = mandatory_item(id, decree.kind, decree.text, decree.about, until=decree.until,
@@ -224,10 +227,14 @@ def answer_inquiry(app: App, answer: Answer, *,
         if answer.kind in ("define", "delegate"):
             world_notes = read_text(world / "world_notes.md") if (world / "world_notes.md").exists() else ""
             try:
-                verdict = preflight(ctx, text=text, kind="answer", about=about, world_notes=world_notes)
+                verdict, pre_rec = preflight_call(ctx, text=text, kind="answer", about=about,
+                                                  world_notes=world_notes)
             except CallFailed as e:
                 repo.reset_main(before)
                 raise StepError(f"Continuity failed ({e.reason}); the answer was not applied.") from e
+            # Later calls must not reuse a call number; the record keeps the preflight call.
+            ts.call_no, ts.spent = ctx.call_no, ctx.spent
+            ts.calls.append(pre_rec)
             status = verdict.preflight["status"]
             if status == "declined":
                 repo.reset_main(before)

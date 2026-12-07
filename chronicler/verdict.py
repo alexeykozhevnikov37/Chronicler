@@ -56,7 +56,8 @@ def _schema_errors(data) -> list[str]:
 
 
 def validate_verdict(data: dict, *, mode: str, roles_in_pass: list[str], mandatory_ids: set[str],
-                     index: Index) -> tuple[Verdict | None, list[str]]:
+                     index: Index, event_ids: set[str] = frozenset(),
+                     boundary_ids: set[str] = frozenset()) -> tuple[Verdict | None, list[str]]:
     errors = _schema_errors(data)
     if errors:
         return None, errors
@@ -89,6 +90,10 @@ def validate_verdict(data: dict, *, mode: str, roles_in_pass: list[str], mandato
             if role is None or role not in roles_in_pass:
                 errors.append(f"inquiries[{i}].event: {it['event']!r} is not an event of a role "
                               f"that ran in this pass ({', '.join(roles_in_pass)})")
+            elif it["event"] not in event_ids:
+                errors.append(f"inquiries[{i}].event: {it['event']!r} is not an event of this pass")
+            if it["boundary"] not in boundary_ids:
+                errors.append(f"inquiries[{i}].boundary: {it['boundary']!r} is not an open boundary")
         if status != "none":
             errors.append(f"preflight.status: must be 'none' in an audit, not {status!r}")
     else:

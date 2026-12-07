@@ -10,9 +10,10 @@ def audit_ok() -> dict:
             "preflight": {"status": "none", "conflicts": []}, "notes": "None."}
 
 
-def check(d, mode="audit"):
+def check(d, mode="audit", event_ids=(), boundary_ids=()):
     return validate_verdict(d, mode=mode, roles_in_pass=["environment", "economy"],
-                            mandatory_ids=set(), index=Index())
+                            mandatory_ids=set(), index=Index(), event_ids=set(event_ids),
+                            boundary_ids=set(boundary_ids))
 
 
 def test_valid_audit_and_preflight():
@@ -40,6 +41,16 @@ def test_invalid_verdicts_named(mutate, field):
     d = audit_ok(); mutate(d)
     v, errs = check(d)
     assert v is None and any(e.startswith(field) for e in errs)
+
+
+def test_late_inquiry_needs_a_known_event_and_boundary():
+    d = audit_ok(); d["inquiries"] = [{"event": "evt-T1-eco-1", "boundary": "b-1"}]
+    v, errs = check(d, event_ids={"evt-T1-eco-1"}, boundary_ids={"b-1"})
+    assert errs == [] and v.inquiries == d["inquiries"]
+    v, errs = check(d, event_ids={"evt-T1-eco-2"}, boundary_ids={"b-1"})
+    assert v is None and [e.split(":")[0] for e in errs] == ["inquiries[0].event"]
+    v, errs = check(d, event_ids={"evt-T1-eco-1"}, boundary_ids={"b-2"})
+    assert v is None and [e.split(":")[0] for e in errs] == ["inquiries[0].boundary"]
 
 
 def test_preflight_needs_status():

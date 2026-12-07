@@ -38,6 +38,7 @@ class CallContext:
     state: State
     ran: list[str] = field(default_factory=list)
     call_no: int = 0
+    spent: int = 0  # call attempts so far: the ceiling budget; `call_no` only names calls
     pass_id: str = ""
 
     def __post_init__(self):
@@ -70,13 +71,18 @@ class TickFailed(Exception):
         self.detail = detail
 
 
-def call_with_retry(ctx: CallContext, role: str, fn: Callable[[], T], notes: list[str]) -> T:
+def call_with_retry(ctx: CallContext, role: str, fn: Callable[[], T], notes: list[str],
+                    reserve: int = 1) -> T:
+    """Run `fn`, retrying a failed call while a call slot is left (`reserve` slots stay free)."""
     attempts = ctx.cfg.limits.call_retries + 1
     for n in range(attempts):
         try:
             return fn()
         except CallFailed as e:
             if n == attempts - 1:
+                raise TickFailed(role, e.reason, e.detail) from e
+            if ctx.spent + reserve >= ctx.cfg.limits.calls_per_tick:
+                notes.append(f"{role} call failed ({e.reason}); no call slot left to retry")
                 raise TickFailed(role, e.reason, e.detail) from e
             notes.append(f"{role} call failed ({e.reason}); retried")
     raise AssertionError("unreachable")
@@ -142,6 +148,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
     end = str(ctx.period.end)
 
     ctx.call_no += 1
+    ctx.spent += 1
     name = f"{ctx.pass_id}-{ctx.call_no}-{role}"
     repo.commit_main(f"[{cfg.world}] {ctx.pass_id} {end} | app")
     base = repo.start_call(name)
@@ -192,13 +199,16 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
 
 
 def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_domains: list[str],
-                        roles_in_pass: list[str], mandatory_ids: set[str]) -> tuple[Verdict, CallRecord]:
+                        roles_in_pass: list[str], mandatory_ids: set[str],
+                        event_ids: frozenset[str] | set[str] = frozenset(),
+                        boundary_ids: frozenset[str] | set[str] = frozenset()) -> tuple[Verdict, CallRecord]:
     cfg, repo, limits = ctx.cfg, ctx.repo, ctx.cfg.limits
     main_w, agent_w = cfg.repo / cfg.world_rel, cfg.agent / cfg.world_rel
     end = str(ctx.period.end)
     role = "continuity"
 
     ctx.call_no += 1
+    ctx.spent += 1
     name = f"{ctx.pass_id}-{ctx.call_no}-{role}"
     repo.commit_main(f"[{cfg.world}] {ctx.pass_id} {end} | app")
     base = repo.start_call(name)
@@ -215,7 +225,8 @@ def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_dom
             except ReportError as e:
                 return None, [str(e)]
             return validate_verdict(data, mode=mode, roles_in_pass=roles_in_pass,
-                                    mandatory_ids=mandatory_ids, index=ctx.index)
+                                    mandatory_ids=mandatory_ids, index=ctx.index,
+                                    event_ids=event_ids, boundary_ids=boundary_ids)
 
         verdict = _converse(session, render_brief(brief), check, limits, "verdict")
         merged: list[str] = []

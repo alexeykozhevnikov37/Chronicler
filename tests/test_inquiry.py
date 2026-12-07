@@ -10,6 +10,7 @@ from chronicler.step import Refused, StepError, answer_inquiry, run_step
 from tests.fakes import (FakeClient, brief_of, continuity_with, first_brief, is_first_turn,
                          quiet_all, quiet_with, report_text, response, role_of, scripted_agent,
                          text, verdict_text)
+from tests.test_audit import archive_entity
 from tests.test_tick import app  # noqa: F401  (fixture)
 
 QUESTION = {"question": "Who rules the highlands?", "boundary": "b-1"}
@@ -37,7 +38,7 @@ def raise_once(role, delegate_text=None):
     return script
 
 
-def late_once(event, boundary):
+def late_once(event, boundary, revivals=()):
     """Continuity reports one late inquiry in its first audit, then behaves like `continuity_with()`."""
     seen = []
     base = continuity_with()
@@ -49,7 +50,7 @@ def late_once(event, boundary):
             ids = [m["id"] for m in brief.get("mandatory") or []]
             return [response(text(verdict_text(
                 mandatory=[{"id": i, "reflected": True} for i in ids],
-                inquiries=[{"event": event, "boundary": boundary}])))]
+                inquiries=[{"event": event, "boundary": boundary}], revivals=list(revivals))))]
         return base(files, kwargs)
     return script
 
@@ -198,6 +199,41 @@ def test_late_trip_resets_to_raising_agent(app):
     assert st.date == "110-01-01"
 
 
+def test_late_trip_discards_revivals_of_the_reset_audit(app):
+    archive_entity(app, "velm")
+    revival = [{"id": "velm", "approved": True, "reason": "returns"}]
+    app.client = FakeClient(scripted_agent({
+        **quiet_all(), "continuity": late_once("evt-T1-pop-1", "b-1", revivals=revival),
+        "population": quiet_with(events=[POP_EVENT])}))
+    r = run_step(app, Span(years=10))
+    assert r.paused["late"] is True and r.paused["tick"]["revivals"] == []
+    answer_inquiry(app, Answer("define", "The clans rule."), confirm=lambda v: True)
+    assert read_recent(app.main_world, 2, 1)[0]["revivals"] == []   # the re-run audit approved nothing
+    run_step(app, Span(years=1))
+    assert not (app.main_world / "factions/velm.md").exists()
+
+
+def test_late_trip_reruns_every_role_after_the_raiser_despite_the_ceiling(app):
+    app.cfg = replace(app.cfg, limits=replace(app.cfg.limits, calls_per_tick=10))
+    conflict = quiet_with(
+        events=[{"id": "evt-T1-con-1", "date": "105-01-01", "summary": "Velm is conquered.",
+                 "caused_by": [], "affects": ["velm"], "importance": 5}],
+        inbox_out=[{"to": "factions", "kind": "effect", "about": ["velm"], "when": "105-01-01",
+                    "urgent": True, "text": "Velm is now ruled by Karth.", "source": "evt-T1-con-1"}])
+    app.client = FakeClient(scripted_agent({
+        **quiet_all(), "continuity": late_once("evt-T1-pop-1", "b-1"),
+        "population": quiet_with(events=[POP_EVENT]), "conflict": conflict}))
+    run_step(app, Span(years=10))
+    paused = load_state(app.main_world).paused
+    assert paused["tick"]["call_no"] == 9 and paused["tick"]["spent"] == 9   # 7 agents, a follow-up, the audit
+    r = answer_inquiry(app, Answer("define", "The clans rule."), confirm=lambda v: True)
+    for role in ("population", "economy", "culture", "factions", "conflict"):
+        firsts = [c for c in app.client.calls if is_first_turn(c) and role_of(c) == role
+                  and brief_of(c).get("mode") == "tick" and "revision" not in brief_of(c)]
+        assert len(firsts) == 2, role
+    assert not any("call ceiling" in n for n in r.ticks[0].notes)
+
+
 def test_failed_resume_stays_paused_and_rewind_returns_to_pause(app):
     app.client = FakeClient(scripted_agent({**quiet_all(), "economy": raise_once("economy")}))
     run_step(app, Span(years=10))
@@ -215,4 +251,5 @@ def test_failed_resume_stays_paused_and_rewind_returns_to_pause(app):
 def test_parse_answer():
     assert parse_answer("DEFINE  The clans rule.") == Answer("define", "The clans rule.")
     assert parse_answer("veto") == Answer("veto") and parse_answer("delegate") == Answer("delegate")
+    assert parse_answer("define	The clans rule.") == Answer("define", "The clans rule.")
     assert parse_answer("define") is None and parse_answer("veto now") is None and parse_answer("hello") is None

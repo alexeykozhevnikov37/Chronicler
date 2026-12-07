@@ -61,6 +61,15 @@ def test_cap_without_pick_refuses(app):
     assert r == Refused("no decree chosen to replace") and app.repo.head() == head
 
 
+def test_cap_pick_must_be_an_offered_line(app):
+    app.cfg = replace(app.cfg, limits=replace(app.cfg.limits, canon_decrees=1))
+    head = app.repo.head()
+    app.client = FakeClient(scripted_agent(quiet_all()))
+    r = run_intervention(app, Span(years=1), Decree("Tithes end.", "permanent", None, [], []),
+                         confirm=ok_confirm, pick_replacement=lambda lines: "not-a-decree")
+    assert r == Refused("no decree chosen to replace") and app.repo.head() == head
+
+
 def test_zero_time_decree(app):
     app.client = FakeClient(scripted_agent({**quiet_all(), "factions": quiet_with(events=[
         {"id": "evt-P2-fac-1", "date": "100-01-01", "summary": "Velm swears fealty.", "caused_by": [],
