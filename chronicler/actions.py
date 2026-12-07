@@ -206,7 +206,10 @@ def _confirm(app: App, cal: Calendar, prompt: int, decree: Decree, verdict: Verd
             block.error = error
             continue
         decree = intake(app, choice.text, decree_only=True).decree
-        verdict = _preflight(app, cal, prompt, decree)
+        for _ in range(app.cfg.limits.confirm_preflights):
+            verdict = _preflight(app, cal, prompt, decree)
+            if verdict.preflight["status"] != "needs_confirmation":
+                break
         status = verdict.preflight["status"]
         if status == "declined":
             raise Declined(verdict.notes)
@@ -221,7 +224,10 @@ def _cap(decree: Decree, lines, limits, ask: Callable[[ChoiceBlock], Choice]) ->
     while True:
         choice = ask(block)
         if choice.option != 1:
-            return block.ids[choice.option - 2]
+            if 0 <= choice.option - 2 < len(block.ids):
+                return block.ids[choice.option - 2]
+            block.error = "Pick one of the listed decrees, or name one."
+            continue
         if error := choice_error(choice):
             block.error = error
             continue
@@ -241,11 +247,11 @@ def run_intervene(app: App, text: str, span: Span | None,
         if load_state(world).paused:
             raise StepError("a step is paused waiting on an Inquiry")
         _checked(app, span)
+        prompt = repo.next_prompt()
         taken = intake(app, text)
         decree, replaces, withdrawn = taken.decree, [], False
         if decree is not None:
             cal = Calendar.from_world(_world_yaml(world))
-            prompt = repo.next_prompt()
             verdict = _preflight(app, cal, prompt, decree)
             status = verdict.preflight["status"]
             if status == "declined":
@@ -267,7 +273,7 @@ def run_intervene(app: App, text: str, span: Span | None,
             span = choose_span(app, decree.text if decree else None)
         else:
             _emit_span(app, span)
-        note = write_note(app, taken.note, taken.replaces_note, repo.next_prompt()) if taken.note else None
+        note = write_note(app, taken.note, taken.replaces_note, prompt) if taken.note else None
         summary = note.summary if note else None
         if decree is None:
             return Outcome(run_step(app, span, note=note), summary, withdrawn)

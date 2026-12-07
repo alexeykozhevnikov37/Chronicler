@@ -7,7 +7,7 @@ from chronicler.actions import (Declined, InputRejected, check_span, intake, run
                                 span_words, write_note)
 from chronicler.blocks import Choice
 from chronicler.calendar import Span
-from chronicler.runner import Stopped
+from chronicler.runner import CallFailed, Stopped
 from chronicler.step import StepError
 from chronicler.textio import read_text
 from tests.fakes import (DECREE, Asker, FakeClient, brief_of, chron_defaults, chron_json, first_brief,
@@ -149,3 +149,61 @@ def test_stop_while_asking(app):
     with pytest.raises(Stopped):
         run_intervene(app, "Tithes end.", Span(years=1), Asker(raise_=Stopped()))
     assert app.repo.head() == head and app.repo.live_prompts() == [1]
+
+
+def test_confirm_runs_up_to_the_limit_of_preflights_per_choice(app):
+    app.cfg = replace(app.cfg, limits=replace(app.cfg.limits, confirm_preflights=2))
+    client(app, **{"continuity": preflights("needs_confirmation", "needs_confirmation", "accepted"),
+                   "chronicler:intake": intakes(DECREE("Tithes end.", "instant"))})
+    run_intervene(app, "Tithes end.", Span(years=1), Asker(Choice(2, "Tithes end in spring.")))
+    assert len(preflight_briefs(app)) == 3   # the first, then two for the one choice
+
+
+def test_confirm_retry_shows_notes_and_declined_commits_nothing(app):
+    head = app.repo.head()
+    asker = Asker(Choice(2, "v1"), Choice(2, "v2"))
+    client(app, **{"continuity": preflights("needs_confirmation", "unclear", "accepted", notes="Which tithes?"),
+                   "chronicler:intake": intakes(DECREE("Tithes end.", "instant"))})
+    run_intervene(app, "Tithes end.", Span(years=1), asker)
+    assert asker.shown[1].error == "Which tithes?"
+    client(app, **{"continuity": preflights("needs_confirmation", "declined", notes="Impossible."),
+                   "chronicler:intake": intakes(DECREE("Tithes end.", "instant"), note="n")})
+    head = app.repo.head()
+    with pytest.raises(Declined, match="Impossible"):
+        run_intervene(app, "Tithes end.", Span(years=1), Asker(Choice(2, "v1")))
+    assert app.repo.head() == head and read_text(app.main_world / "world_notes.md") == ""
+
+
+def test_empty_option_one_is_refused_in_both_blocks(app):
+    app.cfg = replace(app.cfg, limits=replace(app.cfg.limits, canon_decrees=1))
+    asker = Asker(Choice(1, "  "), Choice(2, "v1"), Choice(1, ""), Choice(5, ""), Choice(2, ""))
+    client(app, **{"continuity": preflights("needs_confirmation", "accepted"),
+                   "chronicler:intake": intakes(DECREE("Tithes end.", "permanent"))})
+    run_intervene(app, "Tithes end.", Span(years=1), asker)
+    assert [b.kind for b in asker.shown] == ["confirm", "confirm", "cap", "cap", "cap"]
+    assert asker.shown[1].error and asker.shown[3].error and asker.shown[4].error
+
+
+def test_chronicler_failures_leave_nothing(app):
+    bad = lambda kw: [chron_json({"nope": 1})] * 2
+    note_intake = intakes(DECREE("Tithes end.", "instant"), note="n")
+    cases = [("chronicler:intake", {}), ("chronicler:span", {"chronicler:intake": note_intake}),
+             ("chronicler:notes", {"chronicler:intake": note_intake})]
+    for kind, extra in cases:
+        client(app, **{"continuity": preflights("accepted"), **extra, kind: bad})
+        head = app.repo.head()
+        with pytest.raises(CallFailed):
+            run_intervene(app, "Tithes end.", None if kind == "chronicler:span" else Span(years=1), Asker())
+        assert app.repo.head() == head and read_text(app.main_world / "world_notes.md") == ""
+    client(app, **{"chronicler:span": bad})
+    head = app.repo.head()
+    with pytest.raises(CallFailed):
+        run_observe(app, None)
+    assert app.repo.head() == head
+
+
+def test_intervene_refuses_an_out_of_range_span_before_any_call(app):
+    client(app)
+    with pytest.raises(StepError, match="between 1 day and 100 years"):
+        run_intervene(app, "Tithes end.", Span(years=101), Asker())
+    assert app.client.calls == []
