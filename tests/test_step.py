@@ -6,7 +6,6 @@ from chronicler.runner import Stopped
 from chronicler.step import StepError, run_step
 from tests.fakes import (FakeClient, fail_first, fail_in_tick, quiet_all, quiet_with, response,
                          scripted_agent)
-from tests.test_tick import app  # noqa: F401  (fixture)
 
 
 def test_retry_once_then_step_completes(app):

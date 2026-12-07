@@ -1,5 +1,8 @@
 import pytest
 
+from chronicler.chron import KINDS, prompt_path
+from chronicler.config import DEFAULT_MODELS, AppConfig
+from chronicler.roles import ROLES
 from chronicler.textio import dump_yaml, write_text
 
 
@@ -107,3 +110,23 @@ def repo(tmp_path, world, git_env):
     r.push_prompt(1)
     r.setup_agent_folder()
     return r
+
+
+@pytest.fixture
+def prompts(tmp_path):
+    d = tmp_path / "prompts"
+    d.mkdir()
+    for r in ROLES:
+        (d / f"{r.capitalize()}-system-prompt.md").write_text(f"ROLE={r}\n", encoding="utf-8")
+    for k in KINDS:
+        prompt_path(d, k).write_text(f"ROLE=chronicler KIND={k}\n", encoding="utf-8")
+    return d
+
+
+@pytest.fixture
+def app(repo, prompts):
+    from chronicler.tick import App
+
+    cfg = AppConfig(repo=repo.main, agent=repo.agent, world="testia", prompts_dir=prompts,
+                    models=dict(DEFAULT_MODELS))
+    return App(cfg, repo, None)

@@ -3,7 +3,6 @@ from dataclasses import replace
 import pytest
 
 from chronicler.calendar import Span
-from chronicler.config import DEFAULT_MODELS, AppConfig
 from chronicler.entity import dump_entity, load_entity
 from chronicler.inbox import load_inbox
 from chronicler.record import read_recent
@@ -11,26 +10,17 @@ from chronicler.roles import DOMAIN_ROLES, ROLES
 from chronicler.state import load_state
 from chronicler.textio import dump_yaml, load_yaml, read_text, write_text
 from chronicler.step import StepError, run_step
-from chronicler.tick import App
 from tests.conftest import _ent
 from tests.fakes import (FakeClient, brief_of, first_user_text, is_first_turn, quiet_all,
                          quiet_with, role_of, scripted_agent)
 
 
-def _app(repo, tmp_path, magic="low"):
-    prompts = tmp_path / "prompts"
-    prompts.mkdir()
-    for r in ROLES:
-        (prompts / f"{r.capitalize()}-system-prompt.md").write_text(f"ROLE={r}\n", encoding="utf-8")
-    cfg = AppConfig(repo=repo.main, agent=repo.agent, world="testia", prompts_dir=prompts,
-                    models=dict(DEFAULT_MODELS))
-    app = App(cfg, repo, None)
-    if magic != "low":
-        wy = app.main_world / "world.yaml"
-        data = load_yaml(read_text(wy))
-        data["magic"] = magic
-        write_text(wy, dump_yaml(data))
-        _publish(app)
+def _magic(app, magic):
+    wy = app.main_world / "world.yaml"
+    data = load_yaml(read_text(wy))
+    data["magic"] = magic
+    write_text(wy, dump_yaml(data))
+    _publish(app)
     return app
 
 
@@ -43,13 +33,8 @@ def _publish(app):
 
 
 @pytest.fixture
-def app(repo, tmp_path):
-    return _app(repo, tmp_path)
-
-
-@pytest.fixture
-def app_no_magic(repo, tmp_path):
-    return _app(repo, tmp_path, magic="none")
+def app_no_magic(app):
+    return _magic(app, "none")
 
 
 def add_war_entity(app):

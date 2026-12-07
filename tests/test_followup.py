@@ -5,7 +5,6 @@ from chronicler.step import run_step
 from chronicler.tick import TickState
 from tests.fakes import (FakeClient, brief_of, is_first_turn, quiet_all, quiet_with, role_of,
                          scripted_agent)
-from tests.test_tick import _app, app  # noqa: F401  (fixtures)
 
 
 def test_urgent_request_served_same_tick(app):  # noqa: F811

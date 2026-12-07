@@ -8,7 +8,7 @@ from chronicler.step import run_step
 from chronicler.tick import TickState
 from tests.fakes import (FakeClient, brief_of, continuity_with, quiet_all, quiet_with,
                          revision_refuses, role_of, scripted_agent)
-from tests.test_tick import _publish, app  # noqa: F401
+from tests.test_tick import _publish
 
 
 def archive_entity(app, id_, sweep=True):

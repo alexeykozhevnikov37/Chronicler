@@ -43,6 +43,7 @@ class FakeClient:
 
 DEFAULT_END = "110-01-01"
 _ROLE = re.compile(r"ROLE=(\w+)")
+_KIND = re.compile(r"KIND=(\w+)")
 _FILE = re.compile(r"^=== (.*) ===\n", re.MULTILINE)
 _FENCE = re.compile(r"```yaml\n(.*?)```", re.DOTALL)
 
@@ -65,6 +66,10 @@ def scripted_agent(script):
         system = kwargs["system"][0]["text"]
         role = _ROLE.search(system).group(1)
         messages = kwargs["messages"]
+        if role == "chronicler":
+            kind = _KIND.search(system).group(1)
+            k = sum(1 for m in messages if m["role"] == "assistant")
+            return script[f"chronicler:{kind}"](kwargs)[k]
         files = parse_minimal(messages[2]["content"][0]["content"])
         k = sum(1 for m in messages if m["role"] == "assistant") - 1
         return script[role](files, kwargs)[k]
@@ -184,3 +189,36 @@ def fail_in_tick(n, script):
             return [response(stop="refusal")]
         return script(files, kwargs)
     return wrapped
+
+
+def chron_json(obj):
+    return response(text(json.dumps(obj)))
+
+
+def chron_defaults() -> dict:
+    """A quiet answer for every kind of Chronicler call, as a `scripted_agent` script."""
+    answers = {
+        "intake": {"decrees": [], "questions": []},
+        "span": {"years": 1, "months": 0, "days": 0, "reason": "quiet times"},
+        "boundary": {"questions": []},
+        "inquiry_block": {"brief": "", "options": []},
+        "confirm_block": {"brief": "", "options": []},
+        "end_of_tick": {"digest": "", "open_threads": "", "texture_pool": []},
+        "chronicle": {"narrative": "", "facts_used": []},
+        "explore_route": {"route": "recall"},
+        "recall": {"answer": ""},
+        "notes": {"notes": []},
+        "genesis_turn": {"questions": []},
+        "genesis_world": {},
+        "genesis_entities": {"entities": []},
+        "genesis_fix": {},
+    }
+    return {f"chronicler:{k}": (lambda kw, a=a: [chron_json(a)]) for k, a in answers.items()}
+
+
+def payload_of(kwargs) -> dict:
+    content = kwargs["messages"][0]["content"]
+    if isinstance(content, list):
+        content = content[0]["text"]
+    m = _FENCE.search(content)
+    return (load_yaml(m.group(1)) if m else None) or {}

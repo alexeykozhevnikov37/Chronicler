@@ -11,7 +11,6 @@ from tests.fakes import (FakeClient, brief_of, continuity_with, first_brief, is_
                          quiet_all, quiet_with, report_text, response, role_of, scripted_agent,
                          text, verdict_text)
 from tests.test_audit import archive_entity
-from tests.test_tick import app  # noqa: F401  (fixture)
 
 QUESTION = {"question": "Who rules the highlands?", "boundary": "b-1"}
 POP_EVENT = {"id": "evt-T1-pop-1", "date": "105-01-01", "summary": "The highlands are settled.",

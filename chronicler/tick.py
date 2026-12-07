@@ -10,6 +10,7 @@ from .brief import build_brief, build_continuity_brief, select_recently_ended
 from .call import CallContext, call_with_retry, run_agent_call, run_continuity_call
 from .calendar import Calendar, Period, parse_date
 from .canon import parse_canon
+from .chron import ChronEnv
 from .config import AppConfig
 from .dossier import Dossier, DossierItem, build_dossier, select_upstream_events
 from .gitops import Repo
@@ -38,6 +39,12 @@ class App:
     progress: Callable[[dict], None] = lambda e: None
     stop: threading.Event = field(default_factory=threading.Event)
     call_log: list[dict] = field(default_factory=list)
+
+    @property
+    def env(self) -> ChronEnv:
+        c = self.cfg
+        return ChronEnv(self.client, c.models, c.effort, c.prompts_dir, c.limits, self.progress,
+                        self.stop.is_set, self.call_log)
 
     @property
     def main_world(self) -> Path:

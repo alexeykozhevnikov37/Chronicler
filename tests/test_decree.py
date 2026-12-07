@@ -9,7 +9,6 @@ from chronicler.step import Refused, StepError, run_intervention
 from chronicler.tick import _world_yaml
 from tests.fakes import (FakeClient, brief_of, continuity_with, first_brief, is_first_turn, quiet_all,
                          quiet_with, response, role_of, scripted_agent)
-from tests.test_tick import app  # noqa: F401  (fixture)
 
 ok_confirm = lambda v: True  # noqa: E731
 no_pick = lambda lines: None  # noqa: E731
