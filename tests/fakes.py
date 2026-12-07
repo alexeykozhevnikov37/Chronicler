@@ -4,7 +4,7 @@ import re
 from types import SimpleNamespace
 
 from chronicler.entity import dump_entity, parse_entity
-from chronicler.roles import owner_of
+from chronicler.roles import DOMAIN_ROLES, FOLDER, owner_of
 from chronicler.textio import load_yaml
 
 
@@ -64,12 +64,12 @@ def scripted_agent(script):
     """A responder for FakeClient. `script[role](files, kwargs)` returns every response of one call."""
     def respond(kwargs):
         system = kwargs["system"][0]["text"]
-        role = _ROLE.search(system).group(1)
         messages = kwargs["messages"]
-        if role == "chronicler":
+        if _ROLE.search(system).group(1) == "chronicler":
             kind = _KIND.search(system).group(1)
             k = sum(1 for m in messages if m["role"] == "assistant")
             return script[f"chronicler:{kind}"](kwargs)[k]
+        role = role_of(kwargs)
         files = parse_minimal(messages[2]["content"][0]["content"])
         k = sum(1 for m in messages if m["role"] == "assistant") - 1
         return script[role](files, kwargs)[k]
@@ -109,7 +109,11 @@ def quiet_with(**fields):
 
 
 def role_of(kwargs) -> str:
-    return _ROLE.search(kwargs["system"][0]["text"]).group(1)
+    role = _ROLE.search(kwargs["system"][0]["text"]).group(1)
+    if role == "domain":  # the explore prompt is shared by the seven domain roles: read it off the files
+        files = parse_minimal(kwargs["messages"][2]["content"][0]["content"])
+        role = next(r for r in DOMAIN_ROLES if f"canon/{FOLDER[r]}.md" in files)
+    return role
 
 
 def is_first_turn(kwargs) -> bool:

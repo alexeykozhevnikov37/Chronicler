@@ -23,6 +23,8 @@ def ctx(repo, tmp_path):
     prompts.mkdir()
     for r in ROLES:
         (prompts / f"{r.capitalize()}-system-prompt.md").write_text(f"ROLE={r}\n", encoding="utf-8")
+    (prompts / "Domain-explore-prompt.md").write_text("ROLE=domain EXPLORE\n", encoding="utf-8")
+    (prompts / "Continuity-preflight-prompt.md").write_text("ROLE=continuity PREFLIGHT\n", encoding="utf-8")
     cfg = AppConfig(repo=repo.main, agent=repo.agent, world="testia", prompts_dir=prompts,
                     models=dict(DEFAULT_MODELS))
     cal = Calendar([(f"M{i:02d}", 30) for i in range(1, 13)], [])
@@ -152,3 +154,34 @@ def test_continuity_call_progress_log_and_failure(ctx):
         run_continuity_call(ctx, {"mode": "preflight"}, "preflight", changed_domains=[],
                             roles_in_pass=[], mandatory_ids=set())
     assert ctx.call_log[-1]["failed"] == "refusal" and ctx.call_log[-1]["role"] == "continuity"
+
+
+def _prompts(tmp_path):
+    p = tmp_path / "prompts"
+    p.mkdir()
+    for r in ROLES:
+        (p / f"{r.capitalize()}-system-prompt.md").write_text(f"ROLE={r}\n", encoding="utf-8")
+    (p / "Domain-explore-prompt.md").write_text("EXPLORE\n", encoding="utf-8")
+    (p / "Continuity-preflight-prompt.md").write_text("PREFLIGHT\n", encoding="utf-8")
+    return p
+
+
+def test_explore_call_uses_the_explore_prompt_for_every_domain_role(tmp_path):
+    from chronicler.call import load_system_prompt
+    from chronicler.roles import DOMAIN_ROLES
+    p = _prompts(tmp_path)
+    for role in DOMAIN_ROLES:
+        assert load_system_prompt(p, role, "explore") == "EXPLORE\n"
+
+
+def test_preflight_call_uses_the_preflight_prompt(tmp_path):
+    from chronicler.call import load_system_prompt
+    assert load_system_prompt(_prompts(tmp_path), "continuity", "preflight") == "PREFLIGHT\n"
+
+
+def test_other_modes_use_the_role_prompt_alone(tmp_path):
+    from chronicler.call import load_system_prompt
+    p = _prompts(tmp_path)
+    for role, mode in (("economy", "tick"), ("economy", "revision"), ("continuity", "audit"),
+                       ("continuity", "preflight_x"), ("economy", "preflight"), ("continuity", "explore")):
+        assert load_system_prompt(p, role, mode) == f"ROLE={role}\n"

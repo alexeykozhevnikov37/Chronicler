@@ -15,7 +15,7 @@ from .index import Index, build_index, write_index
 from .lint import lint_call, passing_files
 from .record import CallRecord, debug_entry
 from .report import REPORT_SCHEMA, ReportError, parse_report, validate_report
-from .roles import DISPLAY
+from .roles import DISPLAY, DOMAIN_ROLES
 from .runner import AgentSession, CallFailed
 from .state import State, save_state
 from .tools import ToolBox, minimal_set
@@ -60,8 +60,16 @@ def commit_subject(world: str, pass_id: str, end: str, role: str, events: list[d
     return f"[{world}] {pass_id} {end} | {DISPLAY.get(role, role.capitalize())}: {summary}"
 
 
-def load_system_prompt(prompts_dir: Path, role: str) -> str:
-    return (Path(prompts_dir) / f"{role.capitalize()}-system-prompt.md").read_text(encoding="utf-8")
+def load_system_prompt(prompts_dir: Path, role: str, mode: str = "tick") -> str:
+    """The system prompt of a call. An explore call to a domain agent and a preflight call to Continuity
+    have prompts of their own, which replace the role's system prompt."""
+    if mode == "explore" and role in DOMAIN_ROLES:
+        name = "Domain-explore-prompt.md"
+    elif mode == "preflight" and role == "continuity":
+        name = "Continuity-preflight-prompt.md"
+    else:
+        name = f"{role.capitalize()}-system-prompt.md"
+    return (Path(prompts_dir) / name).read_text(encoding="utf-8")
 
 
 def _bullets(items: list[str]) -> str:
@@ -175,7 +183,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
     try:
         minimal = minimal_set(role, dossier_own, dossier_foreign)
         box = ToolBox(role, agent_w, minimal, mode, limits)
-        session = AgentSession(ctx.client, cfg.models[role], load_system_prompt(cfg.prompts_dir, role),
+        session = AgentSession(ctx.client, cfg.models[role], load_system_prompt(cfg.prompts_dir, role, mode),
                                box, limits, cfg.effort.get(role), output_schema=REPORT_SCHEMA,
                                stop=ctx.stop)
         notes: list[str] = []
@@ -243,7 +251,7 @@ def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_dom
     try:
         minimal = minimal_set(role, [], [], changed_domains)
         box = ToolBox(role, agent_w, minimal, mode, limits)
-        session = AgentSession(ctx.client, cfg.models[role], load_system_prompt(cfg.prompts_dir, role),
+        session = AgentSession(ctx.client, cfg.models[role], load_system_prompt(cfg.prompts_dir, role, mode),
                                box, limits, cfg.effort.get(role), output_schema=VERDICT_SCHEMA,
                                stop=ctx.stop)
         notes: list[str] = []

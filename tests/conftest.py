@@ -118,6 +118,8 @@ def prompts(tmp_path):
     d.mkdir()
     for r in ROLES:
         (d / f"{r.capitalize()}-system-prompt.md").write_text(f"ROLE={r}\n", encoding="utf-8")
+    (d / "Domain-explore-prompt.md").write_text("ROLE=domain EXPLORE\n", encoding="utf-8")
+    (d / "Continuity-preflight-prompt.md").write_text("ROLE=continuity PREFLIGHT\n", encoding="utf-8")
     for k in KINDS:
         prompt_path(d, k).write_text(f"ROLE=chronicler KIND={k}\n", encoding="utf-8")
     return d
