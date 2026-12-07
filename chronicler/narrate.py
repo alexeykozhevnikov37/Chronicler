@@ -67,7 +67,7 @@ def boundary_check(app: App, rec: CallRecord) -> list[dict]:
 
 def _ongoing(world: Path) -> list[dict]:
     return [{"entity": r.id, "name": r.name, "what": o["what"], "since": o["since"]}
-            for r in build_index(world).active.values() if r.status != "ended"
+            for r in build_index(world).active.values() if r.status == "active"
             for o in r.ongoing]
 
 
@@ -81,11 +81,18 @@ def end_of_tick(app: App, ts: TickState, ctx: CallContext) -> None:
     def check(data: dict) -> list[str]:
         errors = [f"texture id {i!r} is not an event of this tick"
                   for i in data["texture"] if i not in event_ids]
+        errors += [f"texture id {i!r} is already in the texture pool"
+                   for i in data["texture"] if i in pool_ids]
+        if len(set(data["texture"])) != len(data["texture"]):
+            errors.append("texture lists an id twice")
         errors += [f"used_texture id {i!r} is not in the texture pool"
                    for i in data["used_texture"] if i not in pool_ids]
-        errors += [f"ongoing_shown item {i['entity']!r}/{i['what']!r} is not an ongoing item"
-                   for i in data["ongoing_shown"] if (i["entity"], i["what"]) not in known]
-        if len(data["ongoing_shown"]) > limits.ongoing_shown:
+        shown = [(i["entity"], i["what"]) for i in data["ongoing_shown"]]
+        errors += [f"ongoing_shown item {e!r}/{w!r} is not an ongoing item"
+                   for e, w in shown if (e, w) not in known]
+        if len(set(shown)) != len(shown):
+            errors.append("ongoing_shown lists an item twice")
+        if len(shown) > limits.ongoing_shown:
             errors.append(f"ongoing_shown has more than {limits.ongoing_shown} items")
         return errors
 
