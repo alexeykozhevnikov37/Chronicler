@@ -114,7 +114,7 @@ def test_domain_prompt_names_every_tool(role):
         assert f"`{tool}`" in text
     para = next(p for p in text.split("\n\n") if "`read_necessary_files`" in p)
     assert "`read_file`" in para and "`write_file`" in para
-    assert re.search(r"app|Chronicler", para) and "first" in para.lower() or "start" in para.lower()
+    assert re.search(r"(app|Chronicler) calls `read_necessary_files` for you at the start", para)
 
 
 @pytest.mark.parametrize("role", DOMAIN_PARAMS)
