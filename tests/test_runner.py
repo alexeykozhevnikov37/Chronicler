@@ -83,7 +83,7 @@ def test_cut_off_tool_call_runs_nothing(world):
 def test_cut_off_report_asks_again(world):
     c = FakeClient([response(text("log: par"), stop="max_tokens"), response(text("log: ok"))])
     assert AgentSession(c, "m", "S", box(world), Limits()).start("B") == "log: ok"
-    assert c.calls[1]["messages"][-1] == {"role": "user", "content": "Your report was cut off. Return the whole report again."}
+    assert c.calls[1]["messages"][-1] == {"role": "user", "content": "Your report was cut off. Return the whole JSON report again."}
 
 
 def test_turn_limit_refusal_api(world):

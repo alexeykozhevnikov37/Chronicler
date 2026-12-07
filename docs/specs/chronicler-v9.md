@@ -395,7 +395,7 @@ Upstream events are selected by the app in two passes: first those of importance
 
 ### 8.3 Report of a domain agent
 
-The report is the agent's final message, validated by the app against a fixed schema. An invalid report gets one request to correct it.
+The report is the agent's final message: one JSON object. Its JSON schema is fixed in code and sent with every request as the required output format, so the model must return an object of that shape. The app checks the object again against the same schema, then against the rules below that a schema cannot express (ids, dates, the period, who may receive a request). An invalid report gets one request to correct it.
 
 | Field | Content |
 |---|---|
@@ -413,7 +413,7 @@ There is no `needs` field. What an agent lacked is known from its read log.
 
 ### 8.4 Tools and file access
 
-A sub-agent reaches files only through three tools. All paths resolve inside the world folder in the agent folder, so an agent sees its own writes. A path outside the role's policy is refused with an error result the agent can react to.
+A sub-agent reaches files only through three tools. All paths resolve inside the world folder in the agent folder, so an agent sees its own writes. A path outside the role's policy is refused with an error result the agent can react to. The tool schemas are strict, so every tool input matches its schema.
 
 | Tool | Behaviour |
 |---|---|
@@ -813,6 +813,7 @@ At Genesis the Chronicler model also writes the first version of `world.yaml`, c
 - The agent folder is created once at setup as a second worktree outside the main folder.
 - Sub-agents have no credentials, no shell and no git. Their only reach is the three tools of §8.4.
 - A model per role, set in configuration. The design does not depend on forcing a tool call, which several current models reject.
+- Every sub-agent output is JSON checked against a schema: tool inputs through strict tool schemas, and the final report or verdict through a JSON schema sent as the required output format. The chosen models must support structured outputs.
 
 ---
 

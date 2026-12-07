@@ -8,7 +8,7 @@ from .tools import TOOL_SCHEMAS, ToolBox, ToolError, render_minimal
 
 CUT_OFF_TOOL = ("Your output was cut off before this call was complete. Nothing was run. "
                 "Repeat it, writing fewer files per turn.")
-CUT_OFF_REPORT = "Your report was cut off. Return the whole report again."
+CUT_OFF_REPORT = "Your report was cut off. Return the whole JSON report again."
 
 
 @dataclass

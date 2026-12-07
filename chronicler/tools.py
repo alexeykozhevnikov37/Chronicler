@@ -119,7 +119,7 @@ TOOL_SCHEMAS: list[dict] = [
         "description": "Return the text of every file you are expected to read first: the world definition, "
                        "canon, technology files and your dossier. Missing files come back empty.",
         "strict": True,
-        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "input_schema": {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
     },
     {
         "name": "read_file",
