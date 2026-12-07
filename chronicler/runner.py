@@ -202,3 +202,8 @@ class ChronSession(_Session):
                 raise ToolError("read_file needs a string 'path'.")
             return self.tools.read_file(args["path"])
         raise ToolError(f"Unknown tool: {name}")
+
+
+def make_client() -> object:
+    """The API client; the one place the desktop app reaches `anthropic`."""
+    return anthropic.Anthropic()

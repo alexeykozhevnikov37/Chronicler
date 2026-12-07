@@ -50,6 +50,10 @@ class Limits:
     confirm_preflights: int = 1
     ongoing_shown: int = 7
     load_rows: int = 5
+    map_preview_px: int = 240
+    hourglass_ms: int = 500
+    span_edit_max: int = 100000
+    close_wait_s: float = 30.0
 
 
 DEFAULT_MODELS: dict[str, str] = {

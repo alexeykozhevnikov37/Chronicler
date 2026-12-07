@@ -1,0 +1,243 @@
+"""The New world screen (v10 §17.2): premise, questions, world sheet, confirmation."""
+from pathlib import Path
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import (QFileDialog, QFormLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
+                               QStackedWidget, QVBoxLayout, QWidget)
+
+from chronicler.genesis import Premise, Question, Sheet
+from chronicler.ui.texts import ERROR_STYLE
+
+NAME_TIP = "World name cannot be changed"
+THINKING = "Thinking..."
+CHANGES = "Things to change"
+IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+               ".gif": "image/gif", ".webp": "image/webp"}
+MAP_FILTER = "Pictures (*.png *.jpg *.jpeg *.gif *.webp)"
+SHEET_ROWS = (("name", "Name"), ("tone", "Tone"), ("magic", "Magic level"), ("magic_notes", "Magic notes"),
+              ("prolog", "Prolog"), ("world_notes", "World notes"), ("calendar", "Calendar"))
+
+
+def calendar_text(cal: dict) -> str:
+    lines = [f"{m['name']}: {m['days']} days" for m in cal["months"]]
+    lines += [f"{s['name']}: {', '.join(s['months'])}" for s in cal.get("seasons") or []]
+    lines.append(f"Start date: {cal['start_date']}")
+    return "\n".join(lines)
+
+
+def _label() -> QLabel:
+    label = QLabel("")
+    label.setWordWrap(True)
+    label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+    return label
+
+
+class GenesisView(QWidget):
+    def __init__(self, window):
+        super().__init__()
+        self.main_window = window
+        self._flow = None
+        self._image: tuple[str, bytes] | None = None
+        self._waiting = False
+        self._built: str | None = None
+        self._origin = "premise"
+        self._pages: dict[str, QWidget] = {}
+        self.pages = QStackedWidget()
+        self.error_label = QLabel("")
+        self.error_label.setWordWrap(True)
+        self.error_label.setStyleSheet(ERROR_STYLE)
+        self.back_button = QPushButton("Back")
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.pages)
+        layout.addWidget(self.error_label)
+        layout.addWidget(self.back_button)
+        self._build_premise()
+        self._build_thinking()
+        self._build_question()
+        self._build_sheet()
+        self.back_button.clicked.connect(window.show_start)
+        runner = window.runner
+        runner.finished.connect(self._on_finished)
+        runner.failed.connect(self._on_failed)
+        self._show("premise")
+
+    # ---- pages -------------------------------------------------------------
+    def _add(self, name: str, page: QWidget) -> None:
+        self._pages[name] = page
+        self.pages.addWidget(page)
+
+    def _show(self, name: str) -> None:
+        self.error_label.setText("")
+        self._name = name
+        self.pages.setCurrentWidget(self._pages[name])
+        self.back_button.setVisible(name != "thinking")
+
+    def current(self) -> str:
+        return self._name
+
+    def _build_premise(self) -> None:
+        page = QWidget()
+        self.name_edit = QLineEdit()
+        self.name_edit.setPlaceholderText("World name")
+        self.name_edit.setToolTip(NAME_TIP)
+        self.description_edit = QPlainTextEdit()
+        self.description_edit.setPlaceholderText("Describe the world")
+        self.map_button = QPushButton("Map")
+        self.map_preview = QLabel("")
+        self.send_button = QPushButton("Send")
+        self.send_button.setEnabled(False)
+        col = QVBoxLayout(page)
+        for w in (self.name_edit, self.description_edit, self.map_button, self.map_preview, self.send_button):
+            col.addWidget(w)
+        self.name_edit.textChanged.connect(self._premise_changed)
+        self.description_edit.textChanged.connect(self._premise_changed)
+        self.map_button.clicked.connect(self._pick_map)
+        self.send_button.clicked.connect(self._send_premise)
+        self._add("premise", page)
+
+    def _build_thinking(self) -> None:
+        page = QWidget()
+        self.thinking_label = QLabel(THINKING)
+        QVBoxLayout(page).addWidget(self.thinking_label)
+        self._add("thinking", page)
+
+    def _build_question(self) -> None:
+        page = QWidget()
+        self.question_label = _label()
+        self.answer_edit = QPlainTextEdit()
+        self.answer_send = QPushButton("Send")
+        self.answer_send.setEnabled(False)
+        col = QVBoxLayout(page)
+        for w in (self.question_label, self.answer_edit, self.answer_send):
+            col.addWidget(w)
+        self.answer_edit.textChanged.connect(
+            lambda: self.answer_send.setEnabled(bool(self.answer_edit.toPlainText().strip())))
+        self.answer_send.clicked.connect(self._send_answer)
+        self._add("question", page)
+
+    def _build_sheet(self) -> None:
+        page = QWidget()
+        col = QVBoxLayout(page)
+        self.changes_label = QLabel(CHANGES)
+        self.changes_edit = QPlainTextEdit()
+        self.changes_send = QPushButton("Send")
+        self.changes_send.setEnabled(False)
+        self._changes_widgets = (self.changes_label, self.changes_edit, self.changes_send)
+        for w in self._changes_widgets:   # at the top of the page
+            col.addWidget(w)
+        form = QFormLayout()
+        self.sheet_fields: dict[str, QLabel] = {}
+        for key, title in SHEET_ROWS:
+            self.sheet_fields[key] = _label()
+            form.addRow(title, self.sheet_fields[key])
+        col.addLayout(form)
+        self.confirm_button = QPushButton("Confirm")
+        self.deny_button = QPushButton("Deny")
+        col.addWidget(self.confirm_button)
+        col.addWidget(self.deny_button)
+        self._set_changes_visible(False)
+        self.changes_edit.textChanged.connect(
+            lambda: self.changes_send.setEnabled(bool(self.changes_edit.toPlainText().strip())))
+        self.deny_button.clicked.connect(lambda: self._set_changes_visible(True))
+        self.changes_send.clicked.connect(self._send_changes)
+        self.confirm_button.clicked.connect(self._confirm)
+        self._add("sheet", page)
+
+    def _set_changes_visible(self, visible: bool) -> None:
+        for w in self._changes_widgets:
+            w.setVisible(visible)
+
+    def _fill_sheet(self, data: dict) -> None:
+        values = dict(data, world_notes="\n".join(data["world_notes"]), calendar=calendar_text(data["calendar"]))
+        for key, label in self.sheet_fields.items():
+            label.setText(str(values[key]))
+        self.changes_edit.clear()
+        self._set_changes_visible(False)
+
+    # ---- premise -----------------------------------------------------------
+    def _premise_changed(self) -> None:
+        self.send_button.setEnabled(bool(self.name_edit.text().strip())
+                                    and bool(self.description_edit.toPlainText().strip()))
+
+    def _pick_map(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Map", "", MAP_FILTER)
+        if not path:
+            return
+        media = IMAGE_TYPES.get(Path(path).suffix.lower())
+        pixmap = QPixmap(path)
+        if media is None or pixmap.isNull():
+            self.error_label.setText("The map must be a PNG, JPEG, GIF or WebP picture.")
+            return
+        self.error_label.setText("")
+        self._image = (media, Path(path).read_bytes())
+        side = self.main_window.settings.limits.map_preview_px
+        self.map_preview.setPixmap(pixmap.scaled(side, side, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+
+    # ---- calls on the worker -----------------------------------------------
+    def _run(self, fn, origin: str) -> None:
+        self._origin = origin
+        self._waiting = True
+        self._show("thinking")
+        self.main_window.runner.start(fn)
+
+    def _send_premise(self) -> None:
+        w = self.main_window
+        premise = Premise(self.name_edit.text(), self.description_edit.toPlainText(), self._image)
+        if self._flow is None:
+            self._flow = w.genesis_factory(w.settings, w.client_factory(), w.runner.emit_progress,
+                                           w.genesis_stop)
+        flow = self._flow
+        self._run(lambda: flow.start(premise), "premise")
+
+    def _send_answer(self) -> None:
+        flow, text = self._flow, self.answer_edit.toPlainText()
+        self._run(lambda: flow.answer(text), "question")
+
+    def _send_changes(self) -> None:
+        flow, text = self._flow, self.changes_edit.toPlainText()
+        self._run(lambda: flow.deny(text), "sheet")
+
+    def _confirm(self) -> None:
+        if self._built is not None:   # the world exists: only opening it failed
+            self._open_world(self._built)
+            return
+        flow = self._flow
+        self._run(flow.confirm, "sheet")
+
+    # ---- results (GUI thread, from the runner's signals) ---------------------
+    def _on_finished(self, result) -> None:
+        if not self._waiting:
+            return
+        self._waiting = False
+        if isinstance(result, Question):
+            self.question_label.setText(result.text)
+            self.answer_edit.clear()
+            self._show("question")
+        elif isinstance(result, Sheet):
+            self._fill_sheet(result.data)
+            self._show("sheet")
+        else:
+            self._open_world(result)
+
+    def _open_world(self, wid: str) -> None:
+        w = self.main_window
+        self._built = wid
+        try:
+            session = w.session_factory(w.settings, wid, w.client_factory(), w.runner.emit_progress)
+        except Exception as e:  # the world is built; show why it did not open
+            self._fail(str(e), "sheet")
+            return
+        w.open_world(session)
+
+    def _on_failed(self, message: str) -> None:
+        if not self._waiting:
+            return
+        self._waiting = False
+        self._fail(message, self._origin)
+
+    def _fail(self, message: str, page: str) -> None:
+        self._show(page)
+        self.error_label.setText(message)
+        if page == "sheet" and self.changes_edit.toPlainText():
+            self._set_changes_visible(True)
