@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .brief import build_brief, build_continuity_brief, select_recently_ended
-from .call import CallContext, call_with_retry, run_agent_call, run_continuity_call
+from .call import CallContext, TickFailed, call_with_retry, run_agent_call, run_continuity_call
 from .calendar import Calendar, Period, parse_date
 from .canon import parse_canon
 from .chron import ChronEnv
@@ -89,6 +89,8 @@ class TickState:
     agents_done: bool = False
     spent: int = 0   # call attempts, the ceiling budget; `call_no` only names calls
     moves: dict = field(default_factory=lambda: {"archived": [], "revived": [], "restored": []})
+    mode: str = "tick"   # "explore" for a Detail pass
+    question: str | None = None   # the user's question of a Detail pass
     log_start: int = 0   # runtime only: `len(app.call_log)` when the tick starts or continues
 
     def to_dict(self) -> dict:
@@ -100,6 +102,7 @@ class TickState:
             "start_active": self.start_active, "next_role": self.next_role, "notes": self.notes,
             "revivals": self.revivals, "verdict": self.verdict, "done": self.done,
             "agents_done": self.agents_done, "spent": self.spent, "moves": self.moves,
+            "mode": self.mode, "question": self.question,
         })
 
     @classmethod
@@ -114,7 +117,8 @@ class TickState:
                    notes=list(d["notes"] or []), revivals=list(d["revivals"] or []),
                    verdict=d.get("verdict"), done=list(d["done"] or []),
                    agents_done=bool(d.get("agents_done", False)), spent=int(d.get("spent", 0)),
-                   moves=_moves(d.get("moves")))
+                   moves=_moves(d.get("moves")), mode=str(d.get("mode") or "tick"),
+                   question=d.get("question"))
 
 
 @dataclass
@@ -213,7 +217,7 @@ def _brief_and_dossier(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
         ctx.index, ids_in(recent, "ended", limits.recently_ended_ticks), role,
         set(seeds) | set(upstream_ids))
     brief = build_brief(
-        mode="tick", cal=cal, period=None if ts.zero_time else ts.period, mandatory=ts.mandatory,
+        mode=ts.mode, question=ts.question, cal=cal, period=None if ts.zero_time else ts.period, mandatory=ts.mandatory,
         inbox=pending, state=ctx.state, world_notes=world_notes, upstream=upstream,
         dossier=dossier, recently_ended=recently_ended, revision=revision,
         date=str(ts.period.end) if ts.zero_time else None)
@@ -246,7 +250,7 @@ def run_agents(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> list
         brief, dossier = _brief_and_dossier(app, cal, ts, ctx, recent, role, pending, mandatory_about)
         own, foreign = [i.path for i in dossier.own], dossier.foreign_paths
         try:
-            rec = call_with_retry(ctx, role, lambda: run_agent_call(ctx, role, brief, own, foreign),
+            rec = call_with_retry(ctx, role, lambda: run_agent_call(ctx, role, brief, own, foreign, mode=ts.mode),
                                   ts.notes)
         finally:
             _sync(ts, ctx)
@@ -531,15 +535,28 @@ def zero_pass_state(app: App, cal: Calendar, prompt: int, mandatory: list[dict],
 
 
 def run_zero_pass(app: App, cal: Calendar, prompt: int, kind: str, mandatory: list[dict],
-                  roles: list[str]) -> PassRecord:
+                  roles: list[str], *, question: str | None = None) -> PassRecord:
+    """With a `question` the agents run in `explore` mode and a failed audit is judged once more
+    after its revisions (§10.6 Detail); a second failure raises `TickFailed`."""
     world = app.main_world
     ts = zero_pass_state(app, cal, prompt, mandatory, roles)
+    if question is not None:
+        ts.mode, ts.question = "explore", question
     ctx = make_ctx(app, cal, ts)
     run_agents(app, cal, ts, ctx)
-    apply_verdict(app, cal, ts, ctx, run_audit(app, cal, ts, ctx))
+    verdict = run_audit(app, cal, ts, ctx)
+    apply_verdict(app, cal, ts, ctx, verdict)
+    if question is not None and verdict.violations:
+        again = run_audit(app, cal, ts, ctx)
+        if again.violations:
+            raise TickFailed("continuity", "explore_failed", "; ".join(v["rule"] for v in again.violations))
     for rid in ts.revivals:
         if rid in ctx.index.tombstones:
             restore(world, ctx.index, rid)
             ts.moves["restored"].append(rid)
             ctx.index = build_index(world)
     return end_tick(app, cal, ts, ctx, name=f"ticks/P-{prompt:04d}-{kind}.md")
+
+
+def run_detail(app: App, cal: Calendar, prompt: int, roles: list[str], question: str) -> PassRecord:
+    return run_zero_pass(app, cal, prompt, "explore", [], roles, question=question)

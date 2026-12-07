@@ -30,6 +30,7 @@ class Limits:
     recently_ended_ticks: int = 5
     revision_files: int = 3
     explore_files: int = 5
+    explore_agents: int = 2
     max_turns: int = 50
     recent_change_ticks: int = 3
     max_tokens: int = 16000
