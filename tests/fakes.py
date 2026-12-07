@@ -279,3 +279,9 @@ class Asker:
         if self.raise_ is not None:
             raise self.raise_
         return self.choices.pop(0)
+
+
+def narrating(text):
+    """`chron_defaults()` with a chronicle answer of `text`."""
+    return {**chron_defaults(),
+            "chronicler:chronicle": lambda kw: [chron_json({"title": "T", "narrative": text, "facts_used": []})]}
