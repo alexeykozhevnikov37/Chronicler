@@ -137,8 +137,6 @@ def test_rejected_intervention_drops_message(session):
 def test_intervene_block_recorded(session):
     session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N."),
         "continuity": preflights("needs_confirmation", "accepted"),
-        "chronicler:notes": lambda kw: [chron_json({"notes": [{"id": "n-1", "text": "Keep it short."}],
-                                                    "summary": "Noted."})],
         "chronicler:intake": intakes(DECREE("Tithes end.", "permanent"), note="Keep it short.")}))
     m = session.intervene("Tithes end.", None, Asker(Choice(1, "Tithes end in the lowlands.")))
     assert m.text == "Tithes end. \u2014 the Chronicler decides" and m.state == "done"

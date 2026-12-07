@@ -321,7 +321,7 @@ def test_stop_before_tick(app):
     - `read_file(path) -> str` allows entity files of domain folders, `canon/`, `technology/` and `chronicle/`, plus `ticks/` when `allow_ticks`. It refuses everything else, including `_archive/`, `state.yaml` and `genesis/`, with `ToolError`.
     - `reads: list[str]` logs each successful read.
 - Produces in `chron.py`:
-  - `KINDS = ("intake", "span", "boundary", "inquiry_block", "confirm_block", "end_of_tick", "chronicle", "explore_route", "recall", "notes", "genesis_turn", "genesis_world", "genesis_entities", "genesis_fix")`.
+  - `KINDS = ("intake", "span", "boundary", "inquiry_block", "confirm_block", "end_of_tick", "chronicle", "explore_route", "recall", "genesis_turn", "genesis_world", "genesis_entities", "genesis_fix")`.
   - `@dataclass ChronEnv`: `client`, `models: dict`, `effort: dict`, `prompts_dir: Path`, `limits: Limits`, `progress: Callable[[dict], None]`, `stop: Callable[[], bool]`, `call_log: list[dict]`. `App.env -> ChronEnv` is a property in `tick.py`.
   - `prompt_path(prompts_dir: Path, kind: str) -> Path` gives `Chronicler-<kind>-prompt.md`.
   - `ask(env: ChronEnv, kind: str, payload: dict, schema: dict, *, check: Callable[[dict], list[str]] | None = None, images: list[tuple[str, bytes]] = (), tools: RecallTools | None = None) -> dict`:
@@ -776,10 +776,9 @@ def test_abandon_running(tmp_path):
     - `"Choose a span longer than zero."` for zero.
     - `f"Choose a span between {min} and {max}."` outside `time_scale_limits`, both written with `span_words`.
     - `None` otherwise.
-  - `write_note(app, text: str, replaces: str | None, prompt: int) -> NoteChange`:
-    - Asks `"notes"` with `{"world_notes", "note": text, "replaces", "cap": limits.notes_max}`.
-    - Schema `{"notes": [{"id", "text"}], "summary"}`.
-    - The app keeps each kept note's old source, gives new ones `P-<prompt:04d>`, renders the notes and checks them with `validate_notes`.
+  - `write_notes(app, notes: list[IntakeNote], prompt: int) -> NoteChange`: no model call (v10 §10.11).
+    - Calls `notes.apply_notes(existing, [(text, replaces)], prompt, limits)`: a replacing note keeps the id and place of the note it replaces, any other takes the number above the highest; all get source `P-<prompt:04d>`; the summary is `Noted: <text>` or `Note n-NN replaced: <text>`, joined by spaces.
+    - `intake` passes `note_limits: {"max", "chars"}` and its `check` adds `notes.check_wishes`: non-empty text of at most `note_chars`, an existing and unrepeated `replaces`, and at most `notes_max` notes after the additions.
   - `class InputRejected(Exception)` with `message: str`.
   - `@dataclass Outcome`: `result: StepResult`, `note_summary: str | None`, `withdrawn: bool`.
   - `class Declined(Exception)` with `message: str`.
@@ -801,7 +800,7 @@ def test_abandon_running(tmp_path):
        - Option 1 goes through `match_decree`; `None` sets `block.error = "No standing decree matches that text."` and asks again.
        - The match joins `replaces`.
     4. Span: `choose_span` with the final decree text when `span` is `None`, then emit the span event.
-    5. Note: `write_note(...)` when intake returned a note.
+    5. Notes: `write_notes(...)` when intake returned notes.
     6. `run_intervention(app, span, decree, replaces, note=...)`, or `run_step(app, span, note=...)` when there is no decree (withdrawn, or note only).
 
     `ask` may raise `Stopped`, which propagates. Nothing was committed before step 6.

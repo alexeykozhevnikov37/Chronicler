@@ -195,7 +195,6 @@ def chron_defaults() -> dict:
         "chronicle": {"title": "", "narrative": "", "facts_used": []},
         "explore_route": {"path": "recall", "question": "", "owners": [], "answer": "", "records": False},
         "recall": {"answer": ""},
-        "notes": {"notes": [], "summary": ""},
         "genesis_turn": {"questions": []},
         "genesis_world": {},
         "genesis_entities": {"entities": []},

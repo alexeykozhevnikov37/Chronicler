@@ -9,7 +9,7 @@ from .blocks import Choice, ChoiceBlock, cap_block, choice_error, confirm_block,
 from .calendar import Calendar, Span, WorldDate, parse_date, parse_span, within_limits
 from .decree import Decree, canon_ids, decree_cap_lines, preflight_call, validate_decree
 from .index import build_index
-from .notes import Note, NoteChange, parse_notes, render_notes, validate_notes
+from .notes import NoteChange, apply_notes, check_wishes, parse_notes
 from .state import load_state
 from .step import StepError, StepResult, run_intervention, run_step
 from .textio import read_text
@@ -37,12 +37,6 @@ _INT = {"type": "integer", "minimum": 0}
 _SPAN_SCHEMA = {
     "type": "object", "required": ["years", "months", "days", "reason"], "additionalProperties": False,
     "properties": {"years": _INT, "months": _INT, "days": _INT, "reason": _STR}}
-
-_NOTES_SCHEMA = {
-    "type": "object", "required": ["notes", "summary"], "additionalProperties": False,
-    "properties": {"notes": {"type": "array", "items": {
-        "type": "object", "required": ["id", "text"], "additionalProperties": False,
-        "properties": {"id": _STR, "text": _STR}}}, "summary": _STR}}
 
 
 class InputRejected(Exception):
@@ -86,7 +80,8 @@ def intake(app: App, text: str, *, decree_only: bool = False) -> Intake:
     cal = Calendar.from_world(_world_yaml(world))
     today = parse_date(load_state(world).date)
     active = {i for i, r in build_index(world).active.items() if r.status == "active"}
-    note_ids = {n.id for n in parse_notes(_world_notes(app))[0]}
+    limits = app.cfg.limits
+    existing = parse_notes(_world_notes(app))[0]
 
     def check(data: dict) -> list[str]:
         decrees, notes = data["decrees"], data["notes"]
@@ -102,16 +97,13 @@ def intake(app: App, text: str, *, decree_only: bool = False) -> Intake:
                 Decree(d["text"], d["kind"], d["until"], list(d["about"])), cal, today)]
             errors += [f"{pfx}about id {a!r} is not an active entity"
                        for a in d["about"] if a not in active]
-        for i, n in enumerate(notes):
-            pfx = f"notes[{i}]: " if len(notes) > 1 else ""
-            if not n["text"].strip():
-                errors.append(f"{pfx}the note text is empty")
-            if n["replaces"] is not None and n["replaces"] not in note_ids:
-                errors.append(f"{pfx}replaces {n['replaces']!r} is not an existing note id")
+        errors += check_wishes([(n["text"], n["replaces"]) for n in notes], existing, limits)
         return errors
 
     data = chron.ask(app.env, "intake", {"context": chron.context(world), "text": text,
-                                         "decree_only": decree_only}, _INTAKE_SCHEMA, check=check)
+                                         "decree_only": decree_only,
+                                         "note_limits": {"max": limits.notes_max, "chars": limits.note_chars}},
+                     _INTAKE_SCHEMA, check=check)
     decrees = [Decree(d["text"], d["kind"], d["until"], list(d["about"])) for d in data["decrees"]]
     notes = [IntakeNote(n["text"], n["replaces"]) for n in data["notes"]]
     return Intake(decrees, notes)
@@ -170,20 +162,10 @@ def choose_span(app: App, decree_texts: list[str]) -> Span:
     return span
 
 
-def write_note(app: App, text: str, replaces: str | None, prompt: int) -> NoteChange:
-    limits = app.cfg.limits
-    old = {n.id: n.source for n in parse_notes(_world_notes(app))[0]}
-
-    def build(data: dict) -> list[Note]:
-        return [Note(n["id"], n["text"].strip(), old.get(n["id"], f"P-{prompt:04d}")) for n in data["notes"]]
-
-    def check(data: dict) -> list[str]:
-        return validate_notes(build(data), limits)
-
-    data = chron.ask(app.env, "notes", {"world_notes": _world_notes(app), "note": text,
-                                        "replaces": replaces, "cap": limits.notes_max},
-                     _NOTES_SCHEMA, check=check)
-    return NoteChange(render_notes(build(data)), data["summary"])
+def write_notes(app: App, notes: list[IntakeNote], prompt: int) -> NoteChange:
+    """All the notes of one prompt in one change; intake has already kept them within the caps."""
+    existing = parse_notes(_world_notes(app))[0]
+    return apply_notes(existing, [(n.text, n.replaces) for n in notes], prompt, app.cfg.limits)
 
 
 def _preflight(app: App, cal: Calendar, prompt: int, decree: Decree) -> Verdict:
@@ -302,9 +284,7 @@ def run_intervene(app: App, text: str, span: Span | None,
             span = choose_span(app, [d.text for d, _ in decree_pairs])
         else:
             _emit_span(app, span)
-        note_change = None
-        for n in taken.notes:
-            note_change = write_note(app, n.text, n.replaces, prompt)
+        note_change = write_notes(app, taken.notes, prompt) if taken.notes else None
         summary = note_change.summary if note_change else None
         if not decree_pairs:
             return Outcome(run_step(app, span, note=note_change), summary, withdrawn)

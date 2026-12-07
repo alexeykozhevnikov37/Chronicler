@@ -76,7 +76,7 @@ The ids of everything in the record that your narrative relies on: event ids fro
 - Telling the user what to do next.
 - Machinery in the prose: ids, "tick", "importance", "the agents reported".
 - Settling or hinting at the answer to an open boundary.
-- Adding a field, or wrapping the JSON in text.
+- Using any example from this prompt. They are here only for format showcasing, not for content.
 
 ## Output
 

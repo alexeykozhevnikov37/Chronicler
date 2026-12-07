@@ -23,6 +23,21 @@ def test_check_block(brief, opts, ok):
     assert (check_block(brief, opts, LIM) == []) is ok
 
 
+def test_inquiry_prompt_states_the_limits():
+    from chronicler.chron import prompt_path
+    from chronicler.config import PROMPTS_DIR
+    text = prompt_path(PROMPTS_DIR, "inquiry_block").read_text(encoding="utf-8")
+    assert f"At most {LIM.brief_sentences} sentences" in text
+    assert f"at most {LIM.option_chars} characters" in text
+    assert f"more than {LIM.brief_sentences} sentences" in text
+    assert f"more than {LIM.option_chars} characters" in text
+    # Two definitions plus "does not happen"; the prompt says "two" in words.
+    assert LIM.choice_options == 3 and "Exactly two answers" in text
+    import re
+    allowed = {LIM.brief_sentences, LIM.option_chars, 1, 2, 3, 4}
+    assert {int(n) for n in re.findall(r"\d+", text)} <= allowed   # no stale number
+
+
 def test_choice_error():
     assert choice_error(Choice(1, "  ")) and choice_error(Choice(1, "Clans.")) is None
     assert choice_error(Choice(4, "It does not happen.")) is None

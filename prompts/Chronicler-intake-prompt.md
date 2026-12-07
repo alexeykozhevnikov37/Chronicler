@@ -30,6 +30,14 @@ Examples: "From now on, name all new towns in the old tongue", "Dwell on the eco
 
 The input includes the current `world_notes` with its existing notes. Each note in that file has an id (such as `n-01`, `n-02`) in the format `- [n-NN] text (source: P-NNNN)`. When the user's text clearly supersedes an existing note, set `replaces` to that note's id. Otherwise set `replaces` to `null`.
 
+### Keeping the notes file within its limits
+
+The input gives `note_limits`: `max` is the most notes the file may hold, `chars` the longest a note's text may be. No one else writes the notes: the app copies your texts into the file as you give them, so each text must stand on its own and fit.
+
+- Keep each note to one wish, under `chars` characters, without losing the user's scope words (where, when, which things).
+- When the file already holds `max` notes, or the new notes would take it over, each new note must replace an existing one: set `replaces` to the note it is closest to or the one that matters least. Word the new text so that it still carries the earlier wish if that wish should stand (a merge). The user is never asked.
+- Two notes of one answer must not replace the same note.
+
 ## Decrees and notes together
 
 The user may mix facts and guidance in one message: "Karth's king dies, the Ilhari invade the Westfold, and from now on name towns in the old tongue." Return two decrees and one note. Keep each item's text clean: a decree text states only its fact; a note text states only its wish.
@@ -102,3 +110,5 @@ Both lists may be empty, but not both at once: the text must be at least one dec
 - Packing two independent facts into one decree instead of returning them separately.
 - Returning notes when `decree_only` is `true`.
 - Setting `replaces` to a note id that does not exist in `world_notes`.
+- Giving a note longer than `note_limits.chars`, or leaving the file over `note_limits.max` by adding notes without `replaces`.
+- Setting the same `replaces` on two notes.

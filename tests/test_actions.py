@@ -3,15 +3,15 @@ from dataclasses import replace
 
 import pytest
 
-from chronicler.actions import (Declined, InputRejected, check_span, intake, run_intervene, run_observe,
-                                span_words, write_note)
+from chronicler.actions import (Declined, InputRejected, IntakeNote, check_span, intake, run_intervene,
+                                run_observe, span_words, write_notes)
 from chronicler.blocks import Choice
 from chronicler.calendar import Span
 from chronicler.runner import CallFailed, Stopped
 from chronicler.step import StepError
 from chronicler.textio import read_text
 from tests.fakes import (DECREE, Asker, FakeClient, brief_of, chron_defaults, chron_json, first_brief,
-                         intakes, kind_of, preflights, quiet_all, role_of, scripted_agent)
+                         intakes, kind_of, payload_of, preflights, quiet_all, role_of, scripted_agent)
 
 
 def client(app, **script):
@@ -109,25 +109,43 @@ def test_intake_check_rejects_bad_answers(app):
     assert intake(app, "Tithes end.", decree_only=True).notes == []
 
 
-def test_write_note_keeps_sources_and_numbers_new(app):
+def test_write_notes_keeps_sources_and_numbers_new(app):
     (app.main_world / "world_notes.md").write_text("- [n-01] Old wish. (source: P-0001)\n", encoding="utf-8")
-    client(app, **{"chronicler:notes": lambda kw: [chron_json({
-        "notes": [{"id": "n-01", "text": "Old wish."}, {"id": "n-02", "text": "New wish."}],
-        "summary": "Noted."})]})
-    n = write_note(app, "New wish.", None, 7)
+    n = write_notes(app, [IntakeNote("New  wish.\n", None)], 7)
     assert n.content == "- [n-01] Old wish. (source: P-0001)\n- [n-02] New wish. (source: P-0007)\n"
-    assert n.summary == "Noted."
+    assert n.summary == "Noted: New wish."
+
+
+def test_write_notes_replaces_in_place_and_does_not_reuse_ids(app):
+    (app.main_world / "world_notes.md").write_text(
+        "- [n-01] Old wish. (source: P-0001)\n- [n-04] Other. (source: P-0002)\n", encoding="utf-8")
+    n = write_notes(app, [IntakeNote("Better wish.", "n-01"), IntakeNote("Third.", None)], 7)
+    assert n.content == ("- [n-01] Better wish. (source: P-0007)\n- [n-04] Other. (source: P-0002)\n"
+                         "- [n-05] Third. (source: P-0007)\n")
+    assert n.summary == "Note n-01 replaced: Better wish. Noted: Third."
+
+
+def test_intake_check_keeps_notes_within_caps(app):
+    app.cfg = replace(app.cfg, limits=replace(app.cfg.limits, notes_max=1, note_chars=10))
+    (app.main_world / "world_notes.md").write_text("- [n-01] Old wish. (source: P-0001)\n", encoding="utf-8")
+    note = lambda text, replaces=None: {"text": text, "replaces": replaces}
+    for bad, good in ((note("Far too long a wish.", "n-01"), note("Short.", "n-01")),
+                      (note("Short."), note("Merged.", "n-01"))):
+        client(app, **{"chronicler:intake": lambda kw: [chron_json({"decrees": [], "notes": [bad]}),
+                                                        chron_json({"decrees": [], "notes": [good]})]})
+        got = intake(app, "Be short.")
+        assert got.notes[0].replaces == "n-01"
+        sent = [payload_of(c) for c in app.client.calls if kind_of(c) == "intake"]
+        assert len(sent) == 2 and sent[0]["note_limits"] == {"max": 1, "chars": 10}
 
 
 def test_withdraw_observes_and_keeps_note(app):
     client(app, **{"continuity": preflights("needs_confirmation"),
                    "chronicler:intake": intakes(DECREE("Dragons rise.", "instant"),
-                                                note="Name dragons after rivers."),
-                   "chronicler:notes": lambda kw: [chron_json({
-                       "notes": [{"id": "n-01", "text": "Name dragons after rivers."}], "summary": "Noted."})]})
+                                                note="Name dragons after rivers.")})
     o = run_intervene(app, "Dragons rise; name them after rivers.", Span(years=1),
                       Asker(Choice(4, "Nothing stirs.")))
-    assert o.result.tick and o.withdrawn and o.note_summary == "Noted."
+    assert o.result.tick and o.withdrawn and o.note_summary == "Noted: Name dragons after rivers."
     assert "rivers" in read_text(app.main_world / "world_notes.md")
     assert first_brief(app.client, "economy")["mandatory"] == []
 
@@ -187,8 +205,7 @@ def test_empty_option_one_is_refused_in_both_blocks(app):
 def test_chronicler_failures_leave_nothing(app):
     bad = lambda kw: [chron_json({"nope": 1})] * 2
     note_intake = intakes(DECREE("Tithes end.", "instant"), note="n")
-    cases = [("chronicler:intake", {}), ("chronicler:span", {"chronicler:intake": note_intake}),
-             ("chronicler:notes", {"chronicler:intake": note_intake})]
+    cases = [("chronicler:intake", {}), ("chronicler:span", {"chronicler:intake": note_intake})]
     for kind, extra in cases:
         client(app, **{"continuity": preflights("accepted"), **extra, kind: bad})
         head = app.repo.head()

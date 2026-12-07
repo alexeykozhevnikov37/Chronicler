@@ -380,8 +380,8 @@ Entry 0, `chronicle/P-0001-<start date>.md`, is written at Genesis and holds the
 Notes that pin aspects the user has told the Chronicler: how new things are to be named, what to dwell on, what to avoid. Empty by default.
 
 - **What belongs here:** guidance on how the world is run and told. A fact of the world is a decree and goes to canon (§10.5); a density or tone adjustment of the narrative stays in `state.yaml` `narration`. Intake decides which of the three a user's statement is.
-- **Format:** one note per line, `- [n-NN] text (source: P-NNNN)`. At most 30 notes of 200 characters each. At the cap, the Chronicler model merges or drops the least used in the same call and says so to the user.
-- **Writing:** only the Chronicler model writes it, through the Note skill (§10.11), or at Genesis when the premise, the answers or the confirmation sheet contain such wishes. It is not immutable: a later note may replace an earlier one.
+- **Format:** one note per line, `- [n-NN] text (source: P-NNNN)`. At most 30 notes of 200 characters each. Intake keeps to both caps (§10.11): when the file is full, a new note must replace an existing one, and Intake words it to carry any earlier wish that should stand.
+- **Writing:** the app writes it in code from the notes Intake returns (§10.11), or at Genesis from the confirmed sheet, whose world notes the Chronicler model wrote from the premise and the answers. No model call of its own writes it. It is not immutable: a later note may replace an earlier one.
 - **Reading:** the Chronicler model is given the whole file in every call it makes: intake, digests, narrative, Explore, Inquiry wording. The app also puts the whole file into every sub-agent brief, because the agents are the ones that create and name things.
 - **Standing:** a note never overrides `world.yaml`, canon or a decree. Continuity does not audit against notes; ignoring a note is not a violation.
 
@@ -606,7 +606,7 @@ While `paused` is set, the World screen offers only the Inquiry block and Explor
 
 **Span choice** is one Chronicler model call with a structured answer `{years, months, days, reason}`: short during an important war, long in quiet times, within `time_scale_limits`. A chosen span outside the limits is clamped to them by the app. It is given `world.yaml`, `world_notes.md`, `state.yaml`, `canon/general.md`, the last two chronicle entries and, for an Intervention, the decree text.
 
-**Intake** of an Intervention is one Chronicler model call with a structured answer: whether the text is a decree, a note or both ("Karth's king dies, and from now on name towns in the old tongue"); for a decree its text, kind (instant, timed, permanent), `until` and `about`; for a note its text and the id of any note it replaces. A note is written first (§10.11). Text that is only a note is written as a note, and the step then runs as an Observe of the same span. Intake is given the same files as span choice.
+**Intake** of an Intervention is one Chronicler model call with a structured answer: whether the text is a decree, a note or both ("Karth's king dies, and from now on name towns in the old tongue"); for a decree its text, kind (instant, timed, permanent), `until` and `about`; for a note its text and the id of any note it replaces. Notes are written first, by code (§10.11). Text that is only notes is written as notes, and the step then runs as an Observe of the same span. Intake is given the same files as span choice and the note caps (§7.9).
 
 ### 10.3 Step
 
@@ -729,7 +729,7 @@ Genesis runs from the New world screen (§17.2). Nothing is written to disk unti
 
 1. **Premise.** The user enters the world's name, a description and optionally one map image, which the Chronicler model receives as vision input. The name must not be empty and its world id (§5) must not be taken by an existing world in the worlds home. The premise may name a known world or describe a completely new imaginary one. Each characteristic is set by the first that applies: what the user says; for a known world, what is known of it; the default (such as the standard calendar and `time_scale_limits` of 1 day to 100 years); what the Chronicler model imagines.
 2. **Questions.** The Chronicler model may ask the user up to three questions about the world, one at a time, each only after the previous answer. It may ask fewer, or none. The app counts them and stops at three. A legitimate example: "What are the minimal (default 1 day) and maximal (default 100 years) possible tick spans?"
-3. **World sheet.** The Chronicler model fills the sheet: name, tone, magic level, magic notes, prolog, world notes and calendar (months, days per month, seasons, starting date). Magic notes and world notes may be empty. The calendar is the standard one unless the user specified another or the known world has its own. The user confirms or denies the sheet.
+3. **World sheet.** The Chronicler model fills the sheet: name, tone, magic level, magic notes, prolog, world notes and calendar (months, days per month, seasons, starting date). Magic notes and world notes may be empty. The calendar is the standard one unless the user specified another or the known world has its own. The standard calendar has the twelve months January to December with their usual lengths (February has 28 days; there is no leap rule, §5) and four seasons: Winter (December, January, February), Spring (March, April, May), Summer (June, July, August) and Autumn (September, October, November). The user confirms or denies the sheet.
 4. **Changes.** On deny, the user writes "Things to change" (not empty). The Chronicler model may ask up to three more questions, then fills a new sheet, and step 3 repeats. There is no limit on rounds.
 5. **World files.** On confirm, the Chronicler model writes `world.yaml` from the sheet (name, tone, magic, notes, calendar and prolog exactly as confirmed, plus style, start date and limits), the canon files with the open boundaries, the technology files and the first `state.yaml`, and `world_notes.md` from the sheet's world notes. Whatever the premise, answers and sheet leave unsaid, it decides. For a known world it writes what it knows of that world at the starting date, within the same caps; what does not fit is not canon and is left for agents to establish later.
 6. **Entity files.** The Chronicler model writes the starting entity files of every domain folder itself. No domain agent is called during Genesis. From the first step on, each file belongs to its domain agent.
@@ -764,11 +764,14 @@ The same applies to a failed audit call. A tick is never merged with an agent mi
 
 ### 10.11 Note
 
-The user states a standing wish that is not a fact of the world, in the text of an Intervene action. No sub-agent is called for it.
+The user states a standing wish that is not a fact of the world, in the text of an Intervene action. No sub-agent and no model call beyond Intake is made for it.
 
-1. Intake recognises the note and returns its text, and the id of any earlier note it replaces.
-2. The Chronicler model writes the new version of `world_notes.md`; the app checks the format and the caps.
-3. The app commits it before the tick of the same prompt, and the message's response confirms the note in one line before the narrative.
+1. Intake recognises the notes and returns, for each, its text and the id of any earlier note it replaces. The app returns Intake's answer with the errors for its one correction (§10.10) while:
+   - a note is empty, or longer than 200 characters;
+   - `replaces` is not the id of an existing note, or two notes replace the same one;
+   - the new notes without `replaces` would take the file over 30 notes. Intake then sets `replaces` on enough of them, wording each so that it keeps any earlier wish that should stand (a merge). The user is never asked.
+2. The app writes the new version of `world_notes.md` in code. A replacing note takes the place and the id of the note it replaces; any other note gets the number above the highest in the file. Every note written has the number of this prompt as its source. Whitespace inside a text is reduced to single spaces.
+3. The app commits it before the tick of the same prompt. The message's response confirms the notes in one line before the narrative, composed by the app: `Noted: <text>` for a new note and `Note n-NN replaced: <text>` for a replacement.
 
 A note is part of the Intervene prompt that carried it and is rewound with it. There is no Note action of its own.
 
@@ -797,7 +800,7 @@ W = writes, R = always given or in the minimal set, r = may read through `read_f
 | Document | Written by | App | Chronicler model | Domain agents | Continuity |
 |---|---|---|---|---|---|
 | `world.yaml` | Genesis, once | R | R | R | R |
-| `world_notes.md` | App, text by the Chronicler model | W | R (every call) | R (text in the brief) | R (text in the brief) |
+| `world_notes.md` | App; text from Intake, and at Genesis from the sheet | W | R (every call) | R (text in the brief) | R (text in the brief) |
 | `genesis/` | App, at Genesis | W | — | — | — |
 | `prompts/` | Maintainer | R | — | — | — |
 | `canon/general.md` | Continuity | R (lint) | R | R | R/W |
@@ -882,10 +885,9 @@ Model calls. This list is closed: anything not on it is code.
 | Chronicle entry and narrative | Chronicler model | End of a step |
 | Recall; choice of Explore path and of the owner for Detail | Chronicler model | §10.6 |
 | Wording of an Inquiry | Chronicler model | §10.9 |
-| Writing `world_notes.md` | Chronicler model | §10.11 |
 | Genesis questions, world files and starting entity files | Chronicler model | §10.8 |
 
-Done by code: checking spans; matching a typed decree reference; date arithmetic; the lock and the guard; every git operation; the order of agents and skipping Arcana; dossier building; upstream-event selection; brief and packet assembly; the tools and their policies; the read log; report validation; the lint; filing reports; inbox and schedule movement and the 3-tick rule; follow-up selection; call limits; the index, archive sweep and revival moves; mechanical findings for the packet; applying the verdict's revisions; the `facts_used` check; counters; commit subjects; tags; Rewind; failure handling.
+Done by code: checking spans; writing `world_notes.md` from Intake's notes, with its numbering, sources and confirmation line; matching a typed decree reference; date arithmetic; the lock and the guard; every git operation; the order of agents and skipping Arcana; dossier building; upstream-event selection; brief and packet assembly; the tools and their policies; the read log; report validation; the lint; filing reports; inbox and schedule movement and the 3-tick rule; follow-up selection; call limits; the index, archive sweep and revival moves; mechanical findings for the packet; applying the verdict's revisions; the `facts_used` check; counters; commit subjects; tags; Rewind; failure handling.
 
 The user's replies to the system's own questions are choices in a choice block (§17.5) or text. Text that states a fact (an Inquiry answer, a confirmation answer) is judged only by preflight, which may find it `unclear`; text that names a decree to replace is matched by code; text that answers a Genesis or Explore question is read by the Chronicler model that asked it.
 

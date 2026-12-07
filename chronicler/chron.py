@@ -16,7 +16,7 @@ from .textio import dump_yaml, load_yaml, read_text
 from .tools import RecallTools, RollTool
 
 KINDS = ("intake", "span", "inquiry_block", "confirm_block", "end_of_tick", "chronicle",
-         "explore_route", "recall", "notes", "genesis_turn", "genesis_world", "genesis_entities",
+         "explore_route", "recall", "genesis_turn", "genesis_world", "genesis_entities",
          "genesis_fix")
 
 
