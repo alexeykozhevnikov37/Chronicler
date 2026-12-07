@@ -5,10 +5,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from chronicler.config import Limits
-from chronicler.roles import ROLES
+from chronicler.roles import DOMAIN_ROLES, ROLES
 from chronicler.textio import dump_yaml, load_yaml, read_text, write_text
 
-KINDS = ("effect", "due", "unlink")
+KINDS = ("effect", "due", "unlink", "violation")
 RESULTS = ("done", "rejected")
 
 
@@ -43,6 +43,9 @@ class Inbox:
                 raise ValueError(f"unknown source role: {from_}")
             if to == "continuity" or ROLES.index(to) >= ROLES.index(from_):
                 raise ValueError(f"{from_} cannot send a request to {to}")
+        elif kind == "violation":
+            if from_ != "continuity" or to not in DOMAIN_ROLES:
+                raise ValueError("a violation goes from continuity to a domain role")
         elif from_ not in ROLES and from_ not in ("schedule", "archive"):
             raise ValueError(f"unknown source: {from_}")
         prefix = f"req-T{tick}-"

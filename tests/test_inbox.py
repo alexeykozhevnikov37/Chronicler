@@ -39,3 +39,19 @@ def test_extras(world):
         ib.answer("req-T2-1", "maybe", "")
     with pytest.raises(KeyError):
         ib.answer("nope", "done", "")
+
+
+def test_role_of_event():
+    from chronicler.roles import role_of_event
+    assert role_of_event("evt-T37-eco-2") == "economy" and role_of_event("evt-P4-con-1") == "conflict"
+    assert role_of_event("x-1") is None and role_of_event("evt-T1-zzz-1") is None
+
+
+def test_violation_kind():
+    ib = Inbox()
+    it = ib.add(2, "continuity", "economy", "violation", ["karth"], "110-01-01", "audit-T2", False, "Fix it.")
+    assert it.kind == "violation" and ib.pending_for("economy") == [it]
+    with pytest.raises(ValueError):
+        ib.add(2, "factions", "economy", "violation", [], "110-01-01", "x", False, "t")
+    with pytest.raises(ValueError):
+        ib.add(2, "continuity", "continuity", "violation", [], "110-01-01", "x", False, "t")

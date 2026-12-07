@@ -59,3 +59,9 @@ def test_default_models_and_overrides(tmp_path):
     p.write_text('[app]\nrepo="r"\nagent="a"\nworld="t"\n[models]\nbard="x"\n')
     with pytest.raises(ValueError, match="bard"):
         load_config(p)
+
+
+def test_plan3_limits():
+    from chronicler.config import Limits
+    l = Limits()
+    assert (l.followups_per_tick, l.audit_revisions, l.inquiries_per_step, l.call_retries) == (3, 3, 2, 1)

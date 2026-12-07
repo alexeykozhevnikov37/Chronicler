@@ -11,15 +11,10 @@ from .index import Index, build_index, write_index
 from .lint import lint_call, passing_files
 from .record import CallRecord
 from .report import REPORT_SCHEMA, ReportError, parse_report, validate_report
+from .roles import DISPLAY
 from .runner import AgentSession, CallFailed
 from .state import State, save_state
 from .tools import ToolBox, minimal_set
-
-DISPLAY: dict[str, str] = {
-    "environment": "Environment", "arcana": "Arcana", "population": "Population",
-    "economy": "Economy", "culture": "Culture & Religion", "factions": "Factions",
-    "conflict": "Conflict",
-}
 
 NOTE_PARTIAL = "lint failed after revision; merged only passing files"
 NOTE_REVISION_INVALID = "the report after the lint revision was invalid; kept the earlier report"
@@ -38,15 +33,20 @@ class CallContext:
     state: State
     ran: list[str] = field(default_factory=list)
     call_no: int = 0
+    pass_id: str = ""
+
+    def __post_init__(self):
+        if not self.pass_id:
+            self.pass_id = f"T{self.tick}"
 
 
-def commit_subject(world: str, tick: int, end: str, role: str, events: list[dict]) -> str:
+def commit_subject(world: str, pass_id: str, end: str, role: str, events: list[dict]) -> str:
     best = None
     for e in events:
         if best is None or e["importance"] > best["importance"]:
             best = e
     summary = best["summary"] if best else "quiet period."
-    return f"[{world}] T{tick} {end} | {DISPLAY.get(role, role.capitalize())}: {summary}"
+    return f"[{world}] {pass_id} {end} | {DISPLAY.get(role, role.capitalize())}: {summary}"
 
 
 def load_system_prompt(prompts_dir: Path, role: str) -> str:
@@ -64,8 +64,8 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
     end = str(ctx.period.end)
 
     ctx.call_no += 1
-    name = f"T{ctx.tick}-{ctx.call_no}-{role}"
-    repo.commit_main(f"[{cfg.world}] T{ctx.tick} {end} | app")
+    name = f"{ctx.pass_id}-{ctx.call_no}-{role}"
+    repo.commit_main(f"[{cfg.world}] {ctx.pass_id} {end} | app")
     repo.start_call(name)
     try:
         minimal = minimal_set(role, dossier_own, dossier_foreign)
@@ -80,7 +80,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
                 data = parse_report(text)
             except ReportError as e:
                 return None, [str(e)]
-            return validate_report(data, role=role, tick=ctx.tick, mode=mode, period=ctx.period,
+            return validate_report(data, role=role, pass_id=ctx.pass_id, mode=mode, period=ctx.period,
                                    cal=ctx.cal, ran_before=ctx.ran, pending_ids=pending)
 
         report, errors = check(session.start(render_brief(brief)))
@@ -120,7 +120,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
         if partial:
             notes.append(NOTE_PARTIAL)
 
-        subject = commit_subject(cfg.world, ctx.tick, end, role, report.events)
+        subject = commit_subject(cfg.world, ctx.pass_id, end, role, report.events)
         repo.merge_call(name, subject, only=merged if partial else None, under=cfg.world_rel)
         repo.finish_call(name)
     except Exception:

@@ -26,7 +26,7 @@ def out(**kw):
 
 
 def validate(d, mode="tick", period=P):
-    return validate_report(d, role="factions", tick=3, mode=mode, period=period, cal=CAL,
+    return validate_report(d, role="factions", pass_id="T3", mode=mode, period=period, cal=CAL,
                            ran_before=["environment", "population", "economy", "culture"],
                            pending_ids={"req-T1-1"})
 
@@ -155,4 +155,11 @@ def test_explore_forbids_events():
 
 def test_report_roundtrips_through_json():
     r, errs = validate(parse_report(json.dumps(ok())))
+    assert errs == []
+
+
+def test_report_pass_id():
+    d = ok(); d["events"][0]["id"] = "evt-P4-fac-1"
+    r, errs = validate_report(d, role="factions", pass_id="P4", mode="tick", period=P, cal=CAL,
+                              ran_before=[], pending_ids=set())
     assert errs == []

@@ -81,7 +81,7 @@ def _text(v) -> bool:
     return bool(v.strip())
 
 
-def validate_report(data: dict, *, role: str, tick: int, mode: str, period: Period | None,
+def validate_report(data: dict, *, role: str, pass_id: str, mode: str, period: Period | None,
                     cal: Calendar, ran_before: list[str],
                     pending_ids: set[str]) -> tuple[Report | None, list[str]]:
     errors = schema_errors(data)
@@ -108,11 +108,11 @@ def validate_report(data: dict, *, role: str, tick: int, mode: str, period: Peri
         if data["events"]:
             errors.append("events: must be empty in explore mode")
     else:
-        pattern = re.compile(rf"evt-T{tick}-{CODE[role]}-\d+")
+        pattern = re.compile(rf"evt-{pass_id}-{CODE[role]}-\d+")
         for i, ev in enumerate(data["events"]):
             p = f"events[{i}]"
             if not pattern.fullmatch(ev["id"]):
-                errors.append(f"{p}.id: must match evt-T{tick}-{CODE[role]}-<n>")
+                errors.append(f"{p}.id: must match evt-{pass_id}-{CODE[role]}-<n>")
             elif ev["id"] in event_ids:
                 errors.append(f"{p}.id: duplicate id {ev['id']}")
             else:
