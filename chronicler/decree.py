@@ -79,3 +79,20 @@ def preflight(ctx: CallContext, *, text: str, kind: str, about: list[str], world
     verdict, _rec = run_continuity_call(ctx, brief, "preflight", changed_domains=[],
                                         roles_in_pass=[], mandatory_ids=set())
     return verdict
+
+
+@dataclass
+class Answer:
+    kind: str
+    text: str = ""
+
+
+def parse_answer(text: str) -> Answer | None:
+    """`define <text>`, `veto` or `delegate`; the first word is case-insensitive."""
+    word, _, rest = text.strip().partition(" ")
+    kind, rest = word.lower(), rest.strip()
+    if kind == "define" and rest:
+        return Answer("define", rest)
+    if kind in ("veto", "delegate") and not rest:
+        return Answer(kind)
+    return None

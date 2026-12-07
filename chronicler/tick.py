@@ -1,7 +1,9 @@
 """One pass of the domain agents (tick) and one step of the world (spec §10.3)."""
 import copy
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .brief import build_brief, build_continuity_brief, select_recently_ended
 from .call import CallContext, call_with_retry, run_agent_call, run_continuity_call
@@ -13,11 +15,14 @@ from .inbox import load_inbox, save_inbox
 from .index import Index, archive_sweep, build_index, restore, write_index
 from .packet import build_packet, call_summary, changed_domains
 from .record import CallRecord, PassRecord, ids_in, last_reads, read_recent, write_record
-from .roles import DOMAIN_ROLES, owner_of
+from .roles import DOMAIN_ROLES, owner_of, role_of_event
 from .runner import CallFailed
 from .state import load_state, save_state
 from .verdict import Verdict
 from .textio import load_yaml, read_text
+
+if TYPE_CHECKING:
+    from .step import StepState
 
 
 @dataclass
@@ -25,6 +30,9 @@ class App:
     cfg: AppConfig
     repo: Repo
     client: object
+    # Plan 4 sets this to the Chronicler model's comparison of a report with the open boundaries;
+    # each dict it returns is {"question", "boundary"}.
+    boundary_check: Callable[[CallRecord], list[dict]] | None = None
 
     @property
     def main_world(self) -> Path:
@@ -85,6 +93,12 @@ class TickState:
                    start_active=list(d["start_active"] or []), next_role=d.get("next_role"),
                    notes=list(d["notes"] or []), revivals=list(d["revivals"] or []),
                    verdict=d.get("verdict"), done=list(d["done"] or []))
+
+
+@dataclass
+class Paused:
+    """The tick stopped on an Inquiry; `info` is what was written to `state.paused`."""
+    info: dict
 
 
 def make_ctx(app: App, cal: Calendar, ts: TickState) -> CallContext:
@@ -185,11 +199,18 @@ def _recent(app: App, ts: TickState) -> list[dict]:
 
 
 def run_agents(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> list[dict]:
+    """Run the agents from `ts.next_role`. Returns the triggers of the first call that raised any
+    (with `ts.next_role` set to the role after it, `None` after the last); `[]` when all ran."""
     limits = app.cfg.limits
     recent = _recent(app, ts)
     mandatory_about = [a for m in ts.mandatory for a in m.get("about") or []]
-    start = ts.roles.index(ts.next_role) if ts.next_role in ts.roles else 0
-    for role in ts.roles[start:]:
+    if ts.next_role in ts.roles:
+        start = ts.roles.index(ts.next_role)
+    else:
+        # `None` is both "not begun" and "the agents are done" (an Inquiry after the last agent).
+        start = len(ts.roles) if ts.done else 0
+    for n in range(start, len(ts.roles)):
+        role = ts.roles[n]
         if ctx.call_no >= limits.calls_per_tick - 1:
             ts.notes.append(f"call ceiling of {limits.calls_per_tick} reached; "
                             f"agents from {role} on did not run")
@@ -204,8 +225,16 @@ def run_agents(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> list
         finally:
             _sync(ts, ctx)
         _finish_call(ts, ctx, rec)
-        for q in rec.report.get("inquiries") or []:
-            ts.notes.append(f"inquiry from {role}: {q['question']}")
+        found = list(rec.report.get("inquiries") or [])
+        if app.boundary_check is not None:
+            found += app.boundary_check(rec)
+        triggers = [{"question": q["question"], "boundary": q["boundary"], "agent": role,
+                     "event": None, "late": False} for q in found]
+        if triggers and ts.zero_time:
+            ts.notes.extend(f"inquiry from {role}: {t['question']}" for t in triggers)
+        elif triggers:
+            ts.next_role = ts.roles[n + 1] if n + 1 < len(ts.roles) else None
+            return triggers
     ts.next_role = None
     return []
 
@@ -258,7 +287,9 @@ def run_audit(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> Verdi
     return verdict
 
 
-def apply_verdict(app: App, cal: Calendar, ts: TickState, ctx: CallContext, verdict: Verdict) -> None:
+def apply_verdict(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
+                  verdict: Verdict) -> list[dict]:
+    """Serve the violations. Returns the late-trip triggers of the verdict."""
     limits = app.cfg.limits
     world = app.main_world
     recent = _recent(app, ts)
@@ -292,15 +323,16 @@ def apply_verdict(app: App, cal: Calendar, ts: TickState, ctx: CallContext, verd
                           f"audit-{ts.pass_id}", False, text)
     save_inbox(world, ctx.inbox)
     ts.revivals = [r["id"] for r in verdict.revivals if r["approved"]]
-    for q in verdict.inquiries:
-        ts.notes.append(f"late inquiry: {q['event']} {q['boundary']}")
+    if ts.zero_time:
+        ts.notes.extend(f"late inquiry: {q['event']} {q['boundary']}" for q in verdict.inquiries)
+        return []
+    return [{"question": f"Late boundary trip by {q['event']} on {q['boundary']}.",
+             "boundary": q["boundary"], "agent": role_of_event(q["event"]), "event": q["event"],
+             "late": True} for q in verdict.inquiries]
 
 
-def end_tick(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
-             name: str | None = None) -> PassRecord:
-    cfg, repo, limits = app.cfg, app.repo, app.cfg.limits
-    world = app.main_world
-    end = str(ts.period.end)
+def _pass_record(ts: TickState, ctx: CallContext, name: str | None = None,
+                 paused: bool = False) -> PassRecord:
     by_path = {r.path: r.id for r in ctx.index.active.values()}
     changed: list[str] = []
     for s in ts.done:
@@ -311,28 +343,128 @@ def end_tick(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
     ended = sorted(
         i for i in ts.start_active
         if i in ctx.index.tombstones or (i in ctx.index.active and ctx.index.active[i].status == "ended"))
+    return PassRecord(tick=ts.tick, period=ts.period, open_threads=ctx.state.open_threads,
+                      digest=ctx.state.last_tick_digest, calls=ts.calls, changed=changed,
+                      ended=ended, notes=ts.notes, verdict=ts.verdict, revivals=ts.revivals,
+                      name=name, paused=paused)
+
+
+def end_tick(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
+             name: str | None = None) -> PassRecord:
+    cfg, repo, limits = app.cfg, app.repo, app.cfg.limits
+    world = app.main_world
+    end = str(ts.period.end)
     if not ts.zero_time:
         ctx.state.date = end
         ctx.state.age_texture(ts.tick, limits)
     save_state(world, ctx.state)
-    record = PassRecord(tick=ts.tick, period=ts.period, open_threads=ctx.state.open_threads,
-                        digest=ctx.state.last_tick_digest, calls=ts.calls, changed=changed,
-                        ended=ended, notes=ts.notes, verdict=ts.verdict, revivals=ts.revivals,
-                        name=name)
-    write_record(world, record)
+    record = _pass_record(ts, ctx, name)
+    # A tick that was paused already has its record: the rest is appended to it.
+    write_record(world, record, resume=True)
     write_index(world, ctx.index)
     repo.commit_main(f"[{cfg.world}] {ts.pass_id} {end} | "
                      + ("end of pass" if ts.zero_time else "end of tick"))
     return record
 
 
-def run_tick(app: App, cal: Calendar, period: Period, mandatory=()) -> PassRecord:
-    ts = start_tick(app, cal, period, list(mandatory))
+def _raising_index(done: list[dict], role: str) -> int | None:
+    """Position in `done` of the last tick call of `role`."""
+    found = [n for n, s in enumerate(done) if s["role"] == role and s["mode"] == "tick"]
+    return found[-1] if found else None
+
+
+def _maybe_pause(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
+                 step: "StepState | None", triggers: list[dict]) -> Paused | None:
+    """Ask the first trigger as an Inquiry and pause the step, or defer them all at the cap."""
+    cfg, repo, limits = app.cfg, app.repo, app.cfg.limits
+    world = app.main_world
+    first, rest = triggers[0], triggers[1:]
+    raising = _raising_index(ts.done, first["agent"]) if first["agent"] else None
+    if step is None or raising is None or step.inquiries >= limits.inquiries_per_step:
+        ts.notes.extend(f"deferred inquiry from {t['agent']}: {t['question']}" for t in triggers)
+        return None
+    ts.notes.extend(f"deferred inquiry from {t['agent']}: {t['question']}" for t in rest)
+    step.inquiries += 1
+    id = f"I-{ctx.state.take('inquiry')}"
+    ctx.state.paused = {
+        "inquiry": {"id": id, "question": first["question"], "boundary": first["boundary"],
+                    "agent": first["agent"], "event": first["event"]},
+        "deferred": rest,
+        "late": bool(first["late"]),
+        "raise_base": ts.done[raising]["base"],
+        "tick": ts.to_dict(),
+        "step": {"prompts": list(step.prompts), "end": step.end, "inquiries": step.inquiries},
+        "lead_up": [e["summary"] for e in ts.events],
+    }
+    write_record(world, _pass_record(ts, ctx, paused=True), resume=True)
+    save_state(world, ctx.state)
+    prompt = step.prompts[-1]
+    repo.commit_main(f"[{cfg.world}] {ts.pass_id} {ts.period.end} | paused for {id}")
+    repo.tag_prompt(prompt)
+    repo.push_prompt(prompt)
+    return Paused(ctx.state.paused)
+
+
+def continue_tick(app: App, cal: Calendar, ts: TickState,
+                  step: "StepState | None") -> PassRecord | Paused:
+    """Run the rest of a started tick: agents from `ts.next_role`, follow-ups, audit, end."""
     ctx = make_ctx(app, cal, ts)
-    run_agents(app, cal, ts, ctx)
+    while triggers := run_agents(app, cal, ts, ctx):
+        paused = _maybe_pause(app, cal, ts, ctx, step, triggers)
+        if paused is not None:
+            return paused
     run_followups(app, cal, ts, ctx)
-    apply_verdict(app, cal, ts, ctx, run_audit(app, cal, ts, ctx))
+    late = apply_verdict(app, cal, ts, ctx, run_audit(app, cal, ts, ctx))
+    if late:
+        paused = _maybe_pause(app, cal, ts, ctx, step, late)
+        if paused is not None:
+            return paused
     return end_tick(app, cal, ts, ctx)
+
+
+def run_tick(app: App, cal: Calendar, period: Period, mandatory=(),
+             step: "StepState | None" = None) -> PassRecord | Paused:
+    return continue_tick(app, cal, start_tick(app, cal, period, list(mandatory)), step)
+
+
+def cut_before(ts: TickState, role: str) -> None:
+    """Forget the tick from the tick call of `role` on, so that `role` runs again (a late trip)."""
+    ts.done = ts.done[:_raising_index(ts.done, role)]
+    ts.events = [e for s in ts.done for e in s["events"]]
+    before = ts.roles[:ts.roles.index(role)]
+    ts.ran = [r for r in ts.ran if r in before]
+    ts.next_role = role
+    ts.verdict = None
+    ts.revivals = []
+
+
+def delegate_proposal(app: App, cal: Calendar, ts: TickState, ctx: CallContext, role: str,
+                      about: list[str], question: str, boundary: str) -> CallRecord:
+    """The raising agent proposes a definition; its call writes nothing."""
+    revision = [f"Propose a definition for this question, within the rules: {question} "
+                f"(boundary {boundary}). Return it as one shared_proposals entry with target canon. "
+                f"Write no files."]
+    brief, dossier = _brief_and_dossier(app, cal, ts, ctx, _recent(app, ts), role, [], about, revision)
+    try:
+        return run_agent_call(ctx, role, brief, [i.path for i in dossier.own],
+                              dossier.foreign_paths, mode="delegate", file_report=False)
+    finally:
+        _sync(ts, ctx)
+
+
+def apply_answer(app: App, cal: Calendar, ts: TickState, ctx: CallContext, role: str,
+                 id: str) -> None:
+    """The raising agent applies the answer (already in `ts.mandatory`) in one revision call."""
+    about = [a for m in ts.mandatory for a in m.get("about") or []]
+    revision = [f"Apply the answer {id} to the question you raised."]
+    brief, dossier = _brief_and_dossier(app, cal, ts, ctx, _recent(app, ts), role, [], about, revision)
+    own, foreign = [i.path for i in dossier.own], dossier.foreign_paths
+    try:
+        rec = call_with_retry(
+            ctx, role, lambda: run_agent_call(ctx, role, brief, own, foreign, mode="revision"), ts.notes)
+    finally:
+        _sync(ts, ctx)
+    _finish_call(ts, ctx, rec)
 
 
 def zero_pass_state(app: App, cal: Calendar, prompt: int, mandatory: list[dict],

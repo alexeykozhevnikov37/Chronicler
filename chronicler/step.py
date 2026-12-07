@@ -4,16 +4,16 @@ from dataclasses import dataclass
 
 from .calendar import Calendar, Span, WorldDate, parse_date, parse_span, split_until, within_limits
 from .call import TickFailed
-from .canon import CanonLine
-from .decree import Decree, canon_ids, decree_cap_lines, mandatory_item, preflight, validate_decree
+from .canon import CanonLine, parse_canon
+from .decree import Answer, Decree, canon_ids, decree_cap_lines, mandatory_item, preflight, validate_decree
 from .index import build_index
 from .record import PassRecord
 from .roles import DISPLAY
 from .runner import CallFailed
 from .state import load_state, save_state
 from .textio import read_text
-from .tick import (App, _world_yaml, make_ctx, run_tick, run_zero_pass, war_active,
-                   zero_pass_state)
+from .tick import (App, Paused, TickState, _world_yaml, apply_answer, continue_tick, cut_before,
+                   delegate_proposal, make_ctx, run_tick, run_zero_pass, war_active, zero_pass_state)
 from .verdict import Verdict
 
 
@@ -38,7 +38,8 @@ class StepState:
 
 
 def _run_ticks(app: App, cal: Calendar, step: StepState,
-               first_mandatory: list[dict]) -> tuple[list[PassRecord], str | None]:
+               first_mandatory: list[dict]) -> tuple[list[PassRecord], str | None, dict | None]:
+    """Run ticks up to `step.end`. Returns (finished ticks, failure, the paused info if it paused)."""
     repo, world, limits = app.repo, app.main_world, app.cfg.limits
     end = parse_date(step.end)
     cur = parse_date(load_state(world).date)
@@ -49,14 +50,17 @@ def _run_ticks(app: App, cal: Calendar, step: StepState,
         period = split_until(cal, cur, end, years)[0]
         base = repo.head()
         try:
-            records.append(run_tick(app, cal, period, mandatory))
+            result = run_tick(app, cal, period, mandatory, step)
         except TickFailed as e:
             repo.reset_main(base)
             return records, (f"{DISPLAY.get(e.role, 'Continuity')} failed ({e.reason}); "
-                             f"{cur} to {step.end} was not simulated.")
+                             f"{cur} to {step.end} was not simulated."), None
+        if isinstance(result, Paused):
+            return records, None, result.info
+        records.append(result)
         mandatory = []
         cur = period.end
-    return records, None
+    return records, None, None
 
 
 def _checked_end(wy: dict, cal: Calendar, today: str, span: Span) -> WorldDate:
@@ -88,7 +92,9 @@ def run_step(app: App, span: Span) -> StepResult:
         cal = Calendar.from_world(wy)
         end = _checked_end(wy, cal, state.date, span)
         prompt = repo.next_prompt()
-        records, failure = _run_ticks(app, cal, StepState([prompt], str(end)), [])
+        records, failure, paused = _run_ticks(app, cal, StepState([prompt], str(end)), [])
+        if paused:
+            return StepResult(prompt, records, load_state(world).date, paused=paused)
         if not records and failure:
             repo.reset_main(before)
             raise StepError(failure)
@@ -150,7 +156,9 @@ def run_intervention(app: App, span: Span, decree: Decree, *, confirm: Callable[
         save_state(world, state)
         repo.commit_main(f"[{cfg.world}] P{prompt} {state.date} | decree {id}")
         if end is not None:
-            records, failure = _run_ticks(app, cal, StepState([prompt], str(end)), [item])
+            records, failure, paused = _run_ticks(app, cal, StepState([prompt], str(end)), [item])
+            if paused:
+                return StepResult(prompt, records, load_state(world).date, paused=paused)
             if not records and failure:
                 repo.reset_main(before)
                 raise StepError(failure)
@@ -166,3 +174,107 @@ def run_intervention(app: App, span: Span, decree: Decree, *, confirm: Callable[
         repo.tag_prompt(prompt)
         repo.push_prompt(prompt)
         return StepResult(prompt, records, date, failure)
+
+
+def _boundary_about(world, boundary: str) -> list[str]:
+    path = world / "canon" / "general.md"
+    if not path.is_file():
+        return []
+    for line in parse_canon(read_text(path), general=True).all_lines():
+        if line.id == boundary:
+            return list(line.about)
+    return []
+
+
+def answer_inquiry(app: App, answer: Answer, *,
+                   confirm: Callable[[Verdict], bool]) -> StepResult | Refused:
+    repo, world, cfg = app.repo, app.main_world, app.cfg
+    with repo.lock():
+        g = repo.guard()
+        if not g.ok:
+            raise StepError(g.reason)
+        before = repo.head()
+        state = load_state(world)
+        paused = state.paused
+        if not paused:
+            raise StepError("no step is paused")
+        prompt = repo.next_prompt()
+        ts = TickState.from_dict(paused["tick"])
+        sp = paused["step"]
+        step = StepState([*sp["prompts"], prompt], str(sp["end"]), int(sp["inquiries"]))
+        inq = paused["inquiry"]
+        id, role, question, boundary = inq["id"], inq["agent"], inq["question"], inq["boundary"]
+        late = bool(paused["late"])
+        about = _boundary_about(world, boundary)
+        wy = _world_yaml(world)
+        cal = Calendar.from_world(wy)
+        ctx = make_ctx(app, cal, ts)
+        text = answer.text
+        if answer.kind == "delegate":
+            try:
+                rec = delegate_proposal(app, cal, ts, ctx, role, about, question, boundary)
+            except CallFailed as e:
+                repo.reset_main(before)
+                return Refused("delegate failed", e.reason)
+            proposals = [p for p in rec.report["shared_proposals"] if p["target"] == "canon"]
+            if len(proposals) != 1:
+                repo.reset_main(before)
+                return Refused("delegate failed", f"expected one canon proposal, got {len(proposals)}")
+            text = proposals[0]["text"]
+        if answer.kind in ("define", "delegate"):
+            world_notes = read_text(world / "world_notes.md") if (world / "world_notes.md").exists() else ""
+            try:
+                verdict = preflight(ctx, text=text, kind="answer", about=about, world_notes=world_notes)
+            except CallFailed as e:
+                repo.reset_main(before)
+                raise StepError(f"Continuity failed ({e.reason}); the answer was not applied.") from e
+            status = verdict.preflight["status"]
+            if status == "declined":
+                repo.reset_main(before)
+                return Refused("declined", verdict.notes)
+            if status == "needs_confirmation" and not confirm(verdict):
+                repo.reset_main(before)
+                return Refused("not confirmed", verdict.notes)
+            known = canon_ids(world)
+            replaces = [c for c in verdict.preflight["conflicts"] if c in known]
+            if boundary not in replaces:
+                replaces.append(boundary)
+            item = mandatory_item(id, "answer", text, about, boundary=boundary, replaces=replaces)
+        else:
+            item = mandatory_item(
+                id, "veto", f"What {question!r} asked about does not happen; the boundary stays open.",
+                about, boundary=boundary)
+        date = str(ts.period.end)
+        state = load_state(world)
+        state.paused = None
+        save_state(world, state)
+        repo.commit_main(f"[{cfg.world}] {ts.pass_id} {date} | answer {id}")
+        ts.mandatory.append(item)
+        try:
+            if late:
+                counters = load_state(world).counters
+                repo.restore_tree(paused["raise_base"], cfg.world_rel,
+                                  f"[{cfg.world}] {ts.pass_id} {date} | reset tick to before {DISPLAY[role]}")
+                state = load_state(world)
+                state.counters = {k: max(counters.get(k, 0), state.counters.get(k, 0))
+                                  for k in {*counters, *state.counters}}
+                state.paused = None
+                save_state(world, state)
+                repo.commit_main(f"[{cfg.world}] {ts.pass_id} {date} | counters kept after reset")
+                cut_before(ts, role)
+            elif item["kind"] == "answer":
+                apply_answer(app, cal, ts, make_ctx(app, cal, ts), role, id)
+            result = continue_tick(app, cal, ts, step)
+        except TickFailed as e:
+            repo.reset_main(before)
+            raise StepError(f"{DISPLAY.get(e.role, 'Continuity')} failed ({e.reason}); "
+                            f"the answer was not applied.") from e
+        if isinstance(result, Paused):
+            return StepResult(prompt, [], load_state(world).date, paused=result.info)
+        records, failure, paused_again = _run_ticks(app, cal, step, [])
+        records.insert(0, result)
+        if paused_again:
+            return StepResult(prompt, records, load_state(world).date, paused=paused_again)
+        repo.tag_prompt(prompt)
+        repo.push_prompt(prompt)
+        return StepResult(prompt, records, load_state(world).date if failure else step.end, failure)
