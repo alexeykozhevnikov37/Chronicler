@@ -8,13 +8,13 @@ from chronicler.entity import dump_entity, load_entity
 from chronicler.inbox import load_inbox
 from chronicler.record import read_recent
 from chronicler.roles import DOMAIN_ROLES, ROLES
-from chronicler.runner import CallFailed
 from chronicler.state import load_state
 from chronicler.textio import dump_yaml, load_yaml, read_text, write_text
-from chronicler.tick import App, StepError, run_step
+from chronicler.step import StepError, run_step
+from chronicler.tick import App
 from tests.conftest import _ent
 from tests.fakes import (FakeClient, brief_of, first_user_text, is_first_turn, quiet_all,
-                         quiet_with, response, role_of, scripted_agent)
+                         quiet_with, role_of, scripted_agent)
 
 
 def _app(repo, tmp_path, magic="low"):
@@ -81,7 +81,7 @@ def test_one_step_one_tick(app):
     app.client = FakeClient(scripted_agent(quiet_all()))
     r = run_step(app, Span(years=10))
     roles = [role_of(c) for c in app.client.calls if is_first_turn(c)]
-    assert roles == list(DOMAIN_ROLES)
+    assert roles == [*DOMAIN_ROLES, "continuity"]
     assert r.prompt == 2 and app.repo.live_prompts()[-1] == 2 and r.date == "110-01-01"
     st = load_state(app.main_world)
     assert st.date == "110-01-01" and st.counters["tick"] == 2
@@ -163,8 +163,8 @@ def test_ceiling_and_refusals(app):
     app.cfg = replace(app.cfg, limits=replace(app.cfg.limits, calls_per_tick=3))
     app.client = FakeClient(scripted_agent(quiet_all()))
     rec = run_step(app, Span(years=1)).ticks[0]
-    assert len(rec.calls) == 3
-    assert rec.notes == ["call ceiling of 3 reached; agents from economy on did not run"]
+    assert [c.role for c in rec.calls] == [*DOMAIN_ROLES[:2], "continuity"]
+    assert rec.notes == ["call ceiling of 3 reached; agents from population on did not run"]
     head = app.repo.head()
     with pytest.raises(StepError):
         run_step(app, Span(years=101))
@@ -185,8 +185,15 @@ def test_missing_time_scale_limits_is_a_step_error(app):
     assert app.repo.head() == head
 
 
-def test_call_failure_propagates(app):
-    app.client = FakeClient(scripted_agent({**quiet_all(), "economy": lambda f, kw: [response(stop="refusal")]}))
-    with pytest.raises(CallFailed):
-        run_step(app, Span(years=1))
-    assert app.repo.guard().abandoned is not None
+def test_end_tick_ended_ids_are_sorted(app):
+    from chronicler.calendar import Calendar, Period, parse_date
+    from chronicler.tick import end_tick, make_ctx, start_tick
+    _no_calls(app)
+    cal = Calendar.from_world(load_yaml(read_text(app.main_world / "world.yaml")))
+    ts = start_tick(app, cal, Period(parse_date("100-01-01"), parse_date("105-01-01")), [])
+    assert "karth" in ts.start_active and "velm" in ts.start_active
+    ts.start_active = ["velm", "karth"]
+    end_entity(app, "velm")
+    end_entity(app, "karth")
+    rec = end_tick(app, cal, ts, make_ctx(app, cal, ts))
+    assert rec.ended == ["karth", "velm"]

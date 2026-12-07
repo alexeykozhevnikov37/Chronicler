@@ -1,6 +1,8 @@
 """One agent call from a git call branch to master (spec §10.1)."""
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import TypeVar
 
 from .brief import render_brief
 from .calendar import Calendar, Period
@@ -11,15 +13,13 @@ from .index import Index, build_index, write_index
 from .lint import lint_call, passing_files
 from .record import CallRecord
 from .report import REPORT_SCHEMA, ReportError, parse_report, validate_report
+from .roles import DISPLAY
 from .runner import AgentSession, CallFailed
 from .state import State, save_state
 from .tools import ToolBox, minimal_set
+from .verdict import VERDICT_SCHEMA, Verdict, validate_verdict
 
-DISPLAY: dict[str, str] = {
-    "environment": "Environment", "arcana": "Arcana", "population": "Population",
-    "economy": "Economy", "culture": "Culture & Religion", "factions": "Factions",
-    "conflict": "Conflict",
-}
+T = TypeVar("T")
 
 NOTE_PARTIAL = "lint failed after revision; merged only passing files"
 NOTE_REVISION_INVALID = "the report after the lint revision was invalid; kept the earlier report"
@@ -38,15 +38,21 @@ class CallContext:
     state: State
     ran: list[str] = field(default_factory=list)
     call_no: int = 0
+    spent: int = 0  # call attempts so far: the ceiling budget; `call_no` only names calls
+    pass_id: str = ""
+
+    def __post_init__(self):
+        if not self.pass_id:
+            self.pass_id = f"T{self.tick}"
 
 
-def commit_subject(world: str, tick: int, end: str, role: str, events: list[dict]) -> str:
+def commit_subject(world: str, pass_id: str, end: str, role: str, events: list[dict]) -> str:
     best = None
     for e in events:
         if best is None or e["importance"] > best["importance"]:
             best = e
     summary = best["summary"] if best else "quiet period."
-    return f"[{world}] T{tick} {end} | {DISPLAY.get(role, role.capitalize())}: {summary}"
+    return f"[{world}] {pass_id} {end} | {DISPLAY.get(role, role.capitalize())}: {summary}"
 
 
 def load_system_prompt(prompts_dir: Path, role: str) -> str:
@@ -57,16 +63,95 @@ def _bullets(items: list[str]) -> str:
     return "\n".join(f"- {i}" for i in items)
 
 
+class TickFailed(Exception):
+    def __init__(self, role: str, reason: str, detail: str = ""):
+        super().__init__(f"{role} call failed ({reason}): {detail}" if detail else f"{role} call failed ({reason})")
+        self.role = role
+        self.reason = reason
+        self.detail = detail
+
+
+def call_with_retry(ctx: CallContext, role: str, fn: Callable[[], T], notes: list[str],
+                    reserve: int = 1) -> T:
+    """Run `fn`, retrying a failed call while a call slot is left (`reserve` slots stay free)."""
+    attempts = ctx.cfg.limits.call_retries + 1
+    for n in range(attempts):
+        try:
+            return fn()
+        except CallFailed as e:
+            if n == attempts - 1:
+                raise TickFailed(role, e.reason, e.detail) from e
+            if ctx.spent + reserve >= ctx.cfg.limits.calls_per_tick:
+                notes.append(f"{role} call failed ({e.reason}); no call slot left to retry")
+                raise TickFailed(role, e.reason, e.detail) from e
+            notes.append(f"{role} call failed ({e.reason}); retried")
+    raise AssertionError("unreachable")
+
+
+def _converse(session: AgentSession, first_text: str, check: Callable, limits, noun: str):
+    """Parse-validate-correct loop shared by reports and verdicts."""
+    result, errors = check(session.start(first_text))
+    for _ in range(limits.report_corrections):
+        if not errors:
+            break
+        result, errors = check(session.reply(
+            f"Your {noun} is invalid. Fix these errors and return the whole JSON {noun}:\n"
+            + _bullets(errors)))
+    if errors:
+        raise CallFailed("invalid_report", "; ".join(errors))
+    return result
+
+
+def _lint_revise_merge(ctx: CallContext, name: str, role: str, mode: str, box: ToolBox,
+                       session: AgentSession, check: Callable, result, dossier_own: list[str],
+                       notes: list[str], subject_of: Callable, noun: str):
+    """Lint the call branch, allow the lint revisions, merge. Returns (result, merged, commit)."""
+    cfg, repo, limits = ctx.cfg, ctx.repo, ctx.cfg.limits
+    main_w, agent_w = cfg.repo / cfg.world_rel, cfg.agent / cfg.world_rel
+
+    def lint():
+        repo.commit_call(f"[{cfg.world}] {name}")
+        changed = repo.changed_files(name, under=cfg.world_rel)
+        errs = lint_call(role, mode, main_w, agent_w, changed, ctx.index, limits,
+                         period=ctx.period, dossier_own=dossier_own)
+        return changed, errs
+
+    changed, lint_errors = lint()
+    for _ in range(limits.lint_revisions):
+        if not lint_errors:
+            break
+        box.begin_revision()
+        text = session.reply(
+            f"The lint found these errors. Fix only these, in at most {limits.revision_files} "
+            f"files, then return the whole JSON {noun} again:\n"
+            + _bullets([f"{e.path}: {e.rule}: {e.message}" for e in lint_errors]))
+        new, new_errors = check(text)
+        if new_errors:
+            notes.append(NOTE_REVISION_INVALID)
+        else:
+            result = new
+        changed, lint_errors = lint()
+    partial = bool(lint_errors)
+    merged = passing_files(changed, lint_errors) if partial else changed
+    if partial:
+        notes.append(NOTE_PARTIAL)
+    commit = repo.merge_call(name, subject_of(result), only=merged if partial else None,
+                             under=cfg.world_rel)
+    return result, merged, commit
+
+
 def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[str],
-                   dossier_foreign: list[str], mode: str = "tick") -> CallRecord:
+                   dossier_foreign: list[str], mode: str = "tick", *, ordinary: bool = False,
+                   file_report: bool = True) -> CallRecord:
     cfg, repo, limits = ctx.cfg, ctx.repo, ctx.cfg.limits
     main_w, agent_w = cfg.repo / cfg.world_rel, cfg.agent / cfg.world_rel
     end = str(ctx.period.end)
 
     ctx.call_no += 1
-    name = f"T{ctx.tick}-{ctx.call_no}-{role}"
-    repo.commit_main(f"[{cfg.world}] T{ctx.tick} {end} | app")
-    repo.start_call(name)
+    ctx.spent += 1
+    name = f"{ctx.pass_id}-{ctx.call_no}-{role}"
+    repo.commit_main(f"[{cfg.world}] {ctx.pass_id} {end} | app")
+    base = repo.start_call(name)
     try:
         minimal = minimal_set(role, dossier_own, dossier_foreign)
         box = ToolBox(role, agent_w, minimal, mode, limits)
@@ -80,65 +165,89 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
                 data = parse_report(text)
             except ReportError as e:
                 return None, [str(e)]
-            return validate_report(data, role=role, tick=ctx.tick, mode=mode, period=ctx.period,
+            return validate_report(data, role=role, pass_id=ctx.pass_id, mode=mode, period=ctx.period,
                                    cal=ctx.cal, ran_before=ctx.ran, pending_ids=pending)
 
-        report, errors = check(session.start(render_brief(brief)))
-        for _ in range(limits.report_corrections):
-            if not errors:
-                break
-            report, errors = check(session.reply(
-                "Your report is invalid. Fix these errors and return the whole JSON report:\n"
-                + _bullets(errors)))
-        if errors:
-            raise CallFailed("invalid_report", "; ".join(errors))
-
-        def lint():
-            repo.commit_call(f"[{cfg.world}] {name}")
-            changed = repo.changed_files(name, under=cfg.world_rel)
-            errs = lint_call(role, mode, main_w, agent_w, changed, ctx.index, limits,
-                             period=ctx.period, dossier_own=dossier_own)
-            return changed, errs
-
-        changed, lint_errors = lint()
-        for _ in range(limits.lint_revisions):
-            if not lint_errors:
-                break
-            box.begin_revision()
-            text = session.reply(
-                f"The lint found these errors. Fix only these, in at most {limits.revision_files} "
-                "files, then return the whole JSON report again:\n"
-                + _bullets([f"{e.path}: {e.rule}: {e.message}" for e in lint_errors]))
-            new, new_errors = check(text)
-            if new_errors:
-                notes.append(NOTE_REVISION_INVALID)
-            else:
-                report = new
-            changed, lint_errors = lint()
-        partial = bool(lint_errors)
-        merged = passing_files(changed, lint_errors) if partial else changed
-        if partial:
-            notes.append(NOTE_PARTIAL)
-
-        subject = commit_subject(cfg.world, ctx.tick, end, role, report.events)
-        repo.merge_call(name, subject, only=merged if partial else None, under=cfg.world_rel)
+        report = _converse(session, render_brief(brief), check, limits, "report")
+        report, merged, commit = _lint_revise_merge(
+            ctx, name, role, mode, box, session, check, report, dossier_own, notes,
+            lambda r: commit_subject(cfg.world, ctx.pass_id, end, role, r.events), "report")
         repo.finish_call(name)
     except Exception:
         repo.discard_call(name)
         raise
 
-    for it in report.inbox_done:
-        ctx.inbox.answer(it["id"], it["result"], it.get("note") or "")
-    for it in report.inbox_out:
-        ctx.inbox.add(ctx.tick, role, it["to"], "effect", it["about"], it["when"],
-                      it.get("source") or name, it["urgent"], it["text"])
-    ctx.state.add_schedule(report.schedule, by=role)
-    save_inbox(main_w, ctx.inbox)
-    save_state(main_w, ctx.state)
+    if file_report:
+        for it in report.inbox_done:
+            ctx.inbox.answer(it["id"], it["result"], it.get("note") or "")
+        for it in report.inbox_out:
+            ctx.inbox.add(ctx.tick, role, it["to"], "effect", it["about"], it["when"],
+                          it.get("source") or name, False if ordinary else it["urgent"], it["text"])
+        ctx.state.add_schedule(report.schedule, by=role)
+        save_inbox(main_w, ctx.inbox)
+        save_state(main_w, ctx.state)
     ctx.index = build_index(main_w)
     write_index(main_w, ctx.index)
-    ctx.ran.append(role)
+    if file_report:
+        if role not in ctx.ran:
+            ctx.ran.append(role)
 
     return CallRecord(name=name, role=role, mode=mode, brief=brief, minimal=minimal,
                       reads=list(box.read_log), written=list(box.written), report=asdict(report),
-                      merged=merged, usage=session.usage, turns=session.turns, notes=notes)
+                      merged=merged, usage=session.usage, turns=session.turns, notes=notes,
+                      base=base, commit=commit)
+
+
+def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_domains: list[str],
+                        roles_in_pass: list[str], mandatory_ids: set[str],
+                        event_ids: frozenset[str] | set[str] = frozenset(),
+                        boundary_ids: frozenset[str] | set[str] = frozenset()) -> tuple[Verdict, CallRecord]:
+    cfg, repo, limits = ctx.cfg, ctx.repo, ctx.cfg.limits
+    main_w, agent_w = cfg.repo / cfg.world_rel, cfg.agent / cfg.world_rel
+    end = str(ctx.period.end)
+    role = "continuity"
+
+    ctx.call_no += 1
+    ctx.spent += 1
+    name = f"{ctx.pass_id}-{ctx.call_no}-{role}"
+    repo.commit_main(f"[{cfg.world}] {ctx.pass_id} {end} | app")
+    base = repo.start_call(name)
+    try:
+        minimal = minimal_set(role, [], [], changed_domains)
+        box = ToolBox(role, agent_w, minimal, mode, limits)
+        session = AgentSession(ctx.client, cfg.models[role], load_system_prompt(cfg.prompts_dir, role),
+                               box, limits, cfg.effort.get(role), output_schema=VERDICT_SCHEMA)
+        notes: list[str] = []
+
+        def check(text: str):
+            try:
+                data = parse_report(text)
+            except ReportError as e:
+                return None, [str(e)]
+            return validate_verdict(data, mode=mode, roles_in_pass=roles_in_pass,
+                                    mandatory_ids=mandatory_ids, index=ctx.index,
+                                    event_ids=event_ids, boundary_ids=boundary_ids)
+
+        verdict = _converse(session, render_brief(brief), check, limits, "verdict")
+        merged: list[str] = []
+        commit = None
+        if mode == "audit":
+            def subject_of(v: Verdict) -> str:
+                outcome = "pass" if v.result == "pass" else f"fail, {len(v.violations)} violations"
+                return f"[{cfg.world}] {ctx.pass_id} {end} | Continuity: {outcome}"
+
+            verdict, merged, commit = _lint_revise_merge(
+                ctx, name, role, mode, box, session, check, verdict, [], notes, subject_of, "verdict")
+        repo.discard_call(name)
+    except Exception:
+        repo.discard_call(name)
+        raise
+
+    if commit is not None:
+        ctx.index = build_index(main_w)
+        write_index(main_w, ctx.index)
+    rec = CallRecord(name=name, role=role, mode=mode, brief=brief, minimal=minimal,
+                     reads=list(box.read_log), written=list(box.written) if mode == "audit" else [],
+                     report=asdict(verdict), merged=merged, usage=session.usage, turns=session.turns,
+                     notes=notes, base=base, commit=commit)
+    return verdict, rec

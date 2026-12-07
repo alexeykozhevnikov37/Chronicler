@@ -129,6 +129,18 @@ class Repo:
     def commit_main(self, subject: str) -> str | None:
         return self._commit_all(self.main, subject)
 
+    def commit_diff(self, sha: str, paths: list[str]) -> str:
+        if not paths:
+            return ""
+        return self._m("diff", "--no-renames", f"{sha}^", sha, "--", *paths)
+
+    def restore_tree(self, ref: str, under: str, subject: str) -> str | None:
+        under = under.strip("/")
+        self._m("rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", under)
+        self._m("clean", "-fdq", "--", under)
+        self._m("checkout", ref, "--", under)
+        return self.commit_main(subject)
+
     def reset_main(self, ref: str) -> None:
         self._m("reset", "--hard", "-q", ref)
         self._m("clean", "-fdq")

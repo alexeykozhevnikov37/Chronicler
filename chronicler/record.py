@@ -1,6 +1,6 @@
 """Pass records `ticks/NNNN.md` (§7.7); their frontmatter is the app's tick memory."""
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import yaml
 
@@ -24,6 +24,8 @@ class CallRecord:
     usage: Usage
     turns: int
     notes: list[str] = field(default_factory=list)
+    base: str = ""
+    commit: str | None = None
 
 
 @dataclass
@@ -36,6 +38,10 @@ class PassRecord:
     changed: list[str] = field(default_factory=list)
     ended: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    name: str | None = None
+    verdict: dict | None = None
+    revivals: list[str] = field(default_factory=list)
+    paused: bool = False
 
 
 def record_path(tick: int) -> str:
@@ -60,17 +66,31 @@ def _reads_by_role(rec: PassRecord) -> dict[str, list[str]]:
     return out
 
 
-def render_record(rec: PassRecord) -> str:
-    front = {
+def _union(old, new) -> list:
+    return list(dict.fromkeys([*(old or []), *new]))
+
+
+def _front(rec: PassRecord) -> dict:
+    return {
         "tick": rec.tick,
         "period": {"start": str(rec.period.start), "end": str(rec.period.end)},
         "calls": len(rec.calls),
         "reads": _reads_by_role(rec),
         "changed": list(rec.changed),
         "ended": list(rec.ended),
+        "revivals": list(rec.revivals),
+        "paused": bool(rec.paused),
     }
-    out = ["---\n", dump_yaml(front), "---\n", f"# Tick {rec.tick}\n\n"]
-    out.append("## Header\n\n")
+
+
+def _title(rec: PassRecord) -> str:
+    if rec.name:
+        return f"# Pass {PurePosixPath(rec.name).stem}\n\n"
+    return f"# Tick {rec.tick}\n\n"
+
+
+def _body(rec: PassRecord) -> str:
+    out = ["## Header\n\n"]
     out.append(f"- Period: {rec.period.start} to {rec.period.end}\n")
     out.append(f"- Open threads: {rec.open_threads}\n")
     out.append(f"- Digest: {rec.digest}\n")
@@ -93,13 +113,53 @@ def render_record(rec: PassRecord) -> str:
         extra = [r for r in c.reads if r.path not in set(c.minimal)]
         out.append(f"| {c.name} | {len(c.minimal)} | {len(extra)} |\n")
     out.append(f"\n## Chronicler notes\n\n{_bullets(rec.notes)}\n")
-    out.append("## Verdict\n\nNo audit in this version.\n")
+    out.append("## Verdict\n\n" + (_fence(rec.verdict) if rec.verdict is not None else "(none)\n"))
     return "".join(out)
 
 
-def write_record(world: Path, rec: PassRecord) -> str:
-    path = record_path(rec.tick)
-    write_text(Path(world) / path, render_record(rec))
+def _document(front: dict, title: str, body: str) -> str:
+    return "---\n" + dump_yaml(front) + "---\n" + title + body
+
+
+def render_record(rec: PassRecord) -> str:
+    return _document(_front(rec), _title(rec), _body(rec))
+
+
+def _split(text: str) -> tuple[dict, str] | None:
+    if not text.startswith("---\n"):
+        return None
+    end = text.find("\n---\n", 3)
+    if end < 0:
+        return None
+    try:
+        fm = load_yaml(text[4:end + 1])
+    except yaml.YAMLError:
+        return None
+    return (fm, text[end + 5:]) if isinstance(fm, dict) else None
+
+
+def write_record(world: Path, rec: PassRecord, resume: bool = False) -> str:
+    path = rec.name or record_path(rec.tick)
+    target = Path(world) / path
+    old = None
+    if resume and target.exists():
+        try:
+            old = _split(read_text(target))
+        except (OSError, UnicodeDecodeError):
+            old = None
+    if old is None:
+        write_text(target, render_record(rec))
+        return path
+    old_front, old_body = old
+    front = _front(rec)
+    reads: dict[str, list[str]] = {k: list(v) for k, v in (old_front.get("reads") or {}).items()}
+    for role, paths in front["reads"].items():
+        reads[role] = _union(reads.get(role), paths)
+    front["reads"] = reads
+    front["calls"] = int(old_front.get("calls") or 0) + len(rec.calls)
+    for key in ("changed", "ended", "revivals"):
+        front[key] = _union(old_front.get(key), front[key])
+    write_text(target, _document(front, "", old_body + f"\n# Tick {rec.tick}, resumed\n\n" + _body(rec)))
     return path
 
 

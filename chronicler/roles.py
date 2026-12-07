@@ -13,6 +13,12 @@ CODE: dict[str, str] = {
     "culture": "cul", "factions": "fac", "conflict": "con",
 }
 
+DISPLAY: dict[str, str] = {
+    "environment": "Environment", "arcana": "Arcana", "population": "Population",
+    "economy": "Economy", "culture": "Culture & Religion", "factions": "Factions",
+    "conflict": "Conflict",
+}
+
 TECH_FILE: dict[str, str | None] = {r: r for r in DOMAIN_ROLES}
 TECH_FILE["environment"] = None
 TECH_FILE["conflict"] = "conflicts"
@@ -37,4 +43,15 @@ def owner_of(path: str) -> str | None:
     parts = path.split("/")
     if len(parts) == 2 and parts[1].endswith(".md") and len(parts[1]) > 3:
         return _BY_FOLDER.get(parts[0])
+    return None
+
+
+def role_of_event(event_id: str) -> str | None:
+    """The role whose CODE is the third dash-separated part of evt-<pass>-<code>-<n>."""
+    parts = event_id.split("-")
+    if len(parts) < 4 or parts[0] != "evt":
+        return None
+    for role, code in CODE.items():
+        if code == parts[2]:
+            return role
     return None

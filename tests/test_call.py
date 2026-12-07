@@ -113,6 +113,6 @@ def test_lint_fails_twice_merges_passing_only(ctx):
 
 def test_commit_subject():
     ev = [{"importance": 2, "summary": "a"}, {"importance": 5, "summary": "Grain crisis in Karth."}]
-    assert commit_subject("valdoria", 37, "431-06-30", "economy", ev) == \
+    assert commit_subject("valdoria", "T37", "431-06-30", "economy", ev) == \
         "[valdoria] T37 431-06-30 | Economy: Grain crisis in Karth."
-    assert commit_subject("v", 1, "1-01-01", "culture", []).endswith("Culture & Religion: quiet period.")
+    assert commit_subject("v", "T1", "1-01-01", "culture", []).endswith("Culture & Religion: quiet period.")

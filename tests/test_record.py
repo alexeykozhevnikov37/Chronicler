@@ -35,3 +35,30 @@ def test_unusable_frontmatter_is_skipped(world):
         (world / f"ticks/{t:04d}.md").parent.mkdir(exist_ok=True)
         (world / f"ticks/{t:04d}.md").write_text(text, encoding="utf-8")
     assert read_recent(world, 4, 5) == []
+
+
+def _call(name, role, reads):
+    return CallRecord(name, role, "tick", {"mode": "tick"}, [], [ReadEntry(p, "foreign") for p in reads],
+                      [], {"log": "ok"}, [], Usage(0, 0, 0, 0), 1)
+
+
+def test_resumed_record_merges(world):
+    p = Period(WorldDate(100, 1, 1), WorldDate(110, 1, 1))
+    a = PassRecord(1, p, "", "", [_call("T1-1-factions", "factions", ["population/karth-city.md"])],
+                   changed=["karth"], paused=True)
+    write_record(world, a)
+    b = PassRecord(1, p, "", "", [_call("T1-2-economy", "economy", ["factions/velm.md"])],
+                   changed=["velm"], verdict={"result": "pass"})
+    write_record(world, b, resume=True)
+    fm = read_recent(world, 2, 1)[0]
+    assert fm["calls"] == 2 and fm["changed"] == ["karth", "velm"] and fm["paused"] is False
+    assert fm["reads"] == {"factions": ["population/karth-city.md"], "economy": ["factions/velm.md"]}
+    text = (world / "ticks/0001.md").read_text(encoding="utf-8")
+    assert text.count("# Tick 1") == 2 and "# Tick 1, resumed" in text and "result: pass" in text
+
+
+def test_named_record(world):
+    rec = PassRecord(0, Period(WorldDate(99, 12, 30), WorldDate(100, 1, 1)), "", "", [],
+                     name="ticks/P-0004-decree.md")
+    assert write_record(world, rec) == "ticks/P-0004-decree.md"
+    assert (world / "ticks/P-0004-decree.md").read_text(encoding="utf-8").count("# Pass P-0004-decree") == 1

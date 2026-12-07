@@ -117,3 +117,19 @@ def test_agent_folder_must_be_own_worktree(repo, tmp_path):
     (repo.main / "not-a-worktree").mkdir()
     with pytest.raises(GitError):
         bad.start_call("x")
+
+
+def test_commit_diff_and_restore_tree(repo):
+    w = repo.main / "worlds/testia"
+    base = repo.head()
+    (w / "factions").mkdir(exist_ok=True)
+    (w / "factions/new.md").write_text("x\n", encoding="utf-8")
+    sha = repo.commit_main("add new")
+    assert "factions/new.md" in repo.commit_diff(sha, ["worlds/testia/factions"])
+    assert repo.commit_diff(sha, ["worlds/testia/economy"]) == ""
+    assert repo.commit_diff(sha, []) == ""
+    head = repo.restore_tree(base, "worlds/testia", "reset")
+    assert head is not None and not (w / "factions/new.md").exists()
+    assert repo._m("rev-list", "--count", f"{base}..HEAD").strip() == "2"
+    assert repo._m("status", "--porcelain").strip() == ""
+    assert repo.restore_tree(base, "worlds/testia", "again") is None

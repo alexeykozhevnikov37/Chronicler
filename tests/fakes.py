@@ -95,7 +95,7 @@ def quiet_with(**fields):
         own = [i["path"] for i in (brief.get("dossier") or {}).get("own", [])]
         if not own:
             own = [p for p in files if owner_of(p) == role]
-        end = (brief.get("period") or {}).get("to", DEFAULT_END)
+        end = (brief.get("period") or {}).get("to") or brief.get("date") or DEFAULT_END
         done = text(report_text(**fields))
         if not own:
             return [response(done)]
@@ -116,6 +116,71 @@ def first_user_text(client, role: str, tick: int = 1) -> str:
     return firsts[tick - 1]["messages"][0]["content"]
 
 
+def first_brief(client, role: str, tick: int = 1) -> dict:
+    firsts = [c for c in client.calls if is_first_turn(c) and role_of(c) == role]
+    return brief_of(firsts[tick - 1])
+
+
+def verdict_text(**fields) -> str:
+    data = {"mode": "audit", "result": "pass", "violations": [], "mandatory": [], "proposals": [],
+            "revivals": [], "canon_changes": [], "inquiries": [], "pending": [],
+            "preflight": {"status": "none", "conflicts": []}, "notes": ""}
+    data.update(fields)
+    if "violations" in fields and "result" not in fields:
+        data["result"] = "fail"
+    return json.dumps(data)
+
+
+def continuity_with(audit=None, preflight=None, writes=None):
+    def script(files, kwargs):
+        if brief_of(kwargs).get("mode") == "preflight":
+            return [response(text(verdict_text(
+                mode="preflight", preflight=preflight or {"status": "accepted", "conflicts": []})))]
+        ids = [m["id"] for m in brief_of(kwargs).get("mandatory") or []]
+        done = text(verdict_text(**{"mandatory": [{"id": i, "reflected": True} for i in ids],
+                                    **(audit or {})}))
+        if not writes:
+            return [response(done)]
+        return [response(*[tool("write_file", {"path": p, "content": c}, f"w{i}")
+                           for i, (p, c) in enumerate(writes)], stop="tool_use"), response(done)]
+    return script
+
+
 def quiet_all() -> dict:
     from chronicler.roles import DOMAIN_ROLES
-    return {r: quiet_with() for r in DOMAIN_ROLES}
+    return {**{r: quiet_with() for r in DOMAIN_ROLES}, "continuity": continuity_with()}
+
+
+def revision_refuses(script):
+    """Behaves like `script`, except that a revision call (brief has `revision`) is refused."""
+    def wrapped(files, kwargs):
+        if "revision" in brief_of(kwargs):
+            return [response(stop="refusal")]
+        return script(files, kwargs)
+    return wrapped
+
+
+def fail_first(script):
+    """Refuses the first call of its role, then behaves like `script`."""
+    seen = []
+
+    def wrapped(files, kwargs):
+        if not seen:
+            seen.append(1)
+            return [response(stop="refusal")]
+        return script(files, kwargs)
+    return wrapped
+
+
+def fail_in_tick(n, script):
+    """Refuses every call of its role whose brief period starts in tick `n` (1-based)."""
+    froms = []
+
+    def wrapped(files, kwargs):
+        start = brief_of(kwargs)["period"]["from"]
+        if start not in froms:
+            froms.append(start)
+        if froms.index(start) + 1 == n:
+            return [response(stop="refusal")]
+        return script(files, kwargs)
+    return wrapped

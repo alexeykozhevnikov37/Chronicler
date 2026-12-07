@@ -60,3 +60,24 @@ def select_recently_ended(index: Index, ended_ids: set[str], role: str,
         if owner == role or i in wanted:
             out.append(row)
     return sorted(out, key=lambda x: x["id"])
+
+
+def about_status(index: Index, ids: list[str]) -> list[dict]:
+    out = []
+    for i in ids:
+        r = index.active.get(i)
+        if r is not None:
+            status = "ended" if r.status == "ended" else "active"
+        else:
+            status = "tombstone" if i in index.tombstones else "unknown"
+        out.append({"id": i, "status": status})
+    return out
+
+
+def build_continuity_brief(mode: str, *, world_notes: str, packet: dict | None = None,
+                           text: str | None = None, kind: str | None = None,
+                           about: list[dict] | None = None, date: str | None = None) -> dict:
+    if mode == "audit":
+        return {"mode": "audit", **(packet or {}), "world_notes": world_notes}
+    return {"mode": "preflight", "text": text, "kind": kind, "about": about or [],
+            "date": date, "world_notes": world_notes}

@@ -37,6 +37,10 @@ class Limits:
     calls_per_tick: int = 16
     report_corrections: int = 1
     lint_revisions: int = 1
+    followups_per_tick: int = 3
+    audit_revisions: int = 3
+    inquiries_per_step: int = 2
+    call_retries: int = 1
 
 
 DEFAULT_MODELS: dict[str, str] = {
