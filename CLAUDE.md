@@ -3,7 +3,7 @@
 A Python app that simulates an imaginary world through time with language models and stores it in a git repository.
 
 ## Where things are
-- `docs/specs/chronicler-v9.md`: the specification. It is the source of truth; read the sections a task touches before changing anything.
+- `docs/specs/chronicler-v10.md`: the specification. It is the source of truth; read the sections a task touches before changing anything. `docs/specs/UI-spec.txt` is the user's original note on the desktop app; v10 §17 supersedes it.
 - `docs/superpowers/plans/`: implementation plans. Follow the current plan's interfaces and names.
 - `prompts/`: system prompts of the in-app agents. `skills/`: instructions for special call kinds.
 - `chronicler/`: the app. `tests/`: its tests.
