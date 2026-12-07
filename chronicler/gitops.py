@@ -73,6 +73,30 @@ class Repo:
         self.agent = Path(agent).absolute()
         self.branch = branch
         self.remote = remote
+        self._lock_depth = 0
+
+    @classmethod
+    def init(cls, main: Path, agent: Path, branch: str = "master") -> "Repo":
+        main = Path(main)
+        main.mkdir(parents=True, exist_ok=True)
+        _git(main, "init", "-q", "-b", branch)
+        _git(main, "config", "core.autocrlf", "false")
+        r = cls(main, agent, branch)
+        r.local_dir
+        return r
+
+    def has_remote(self) -> bool:
+        return self.remote in self._m("remote").split()
+
+    def show(self, ref: str, path: str) -> str | None:
+        spec = f"{ref}:{path}"
+        if not self._m("rev-parse", "--verify", "-q", spec, check=False).strip():
+            return None
+        return self._m("show", spec)
+
+    def tag_date(self, tag: str) -> str:
+        return self._m("log", "-1", "--format=%cd", "--date=format:%Y-%m-%d",
+                       f"refs/tags/{tag}^{{commit}}").strip()
 
     # ---- plumbing -------------------------------------------------------
     def _m(self, *args, **kw) -> str:
@@ -86,9 +110,22 @@ class Repo:
             return
         self._m("worktree", "add", "--detach", str(self.agent), self.branch)
 
+    @property
+    def local_dir(self) -> Path:
+        d = self.main / ".git" / "chronicler"
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
     @contextmanager
     def lock(self):
-        path = self.main / ".git" / "chronicler.lock"
+        if self._lock_depth:
+            self._lock_depth += 1
+            try:
+                yield
+            finally:
+                self._lock_depth -= 1
+            return
+        path = self.local_dir / "lock"
         try:
             fd = os.open(str(path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         except FileExistsError:
@@ -104,9 +141,11 @@ class Repo:
             os.write(fd, f"pid={os.getpid()}\ncreated={stamp}\n".encode("utf-8"))
         finally:
             os.close(fd)
+        self._lock_depth = 1
         try:
             yield
         finally:
+            self._lock_depth = 0
             try:
                 path.unlink()
             except FileNotFoundError:
@@ -253,10 +292,14 @@ class Repo:
         self._m("tag", f"P-{n:04d}")
 
     def push_prompt(self, n: int) -> None:
+        if not self.has_remote():
+            return
         self._m("push", "-q", "-u", self.remote, self.branch)
         self._m("push", "-q", self.remote, f"refs/tags/P-{n:04d}")
 
     def fetch(self) -> None:
+        if not self.has_remote():
+            return
         # Branches are pruned; tags are only added, so local-only tags (never reused numbers) survive.
         self._m("fetch", "-q", "--prune", "--tags", self.remote)
 
@@ -291,6 +334,8 @@ class Repo:
                 abandoned = f"abandoned/{self.head()[:8]}"
                 self._m("tag", abandoned)
                 self.reset_main(tag)
+        if not self.has_remote():
+            return GuardResult(True, abandoned, None)
         remote = self._m("rev-parse", "--verify", "-q",
                          f"{self.remote}/{self.branch}^{{commit}}", check=False).strip()
         if not remote:
@@ -314,7 +359,10 @@ class Repo:
         rewound = f"rewound/{target}"
         self._m("tag", rewound)
         self._m("tag", "-d", target)
-        self._m("push", "-q", self.remote, f":refs/tags/{target}", f"refs/tags/{rewound}")
+        remote = self.has_remote()
+        if remote:
+            self._m("push", "-q", self.remote, f":refs/tags/{target}", f"refs/tags/{rewound}")
         self.reset_main(previous)
-        self._m("push", "-q", "--force-with-lease", self.remote, self.branch)
+        if remote:
+            self._m("push", "-q", "--force-with-lease", self.remote, self.branch)
         return RewindResult(live[-1], previous, commits)

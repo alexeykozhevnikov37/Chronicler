@@ -71,12 +71,7 @@ def world(tmp_path):
 
 
 @pytest.fixture
-def repo(tmp_path, world, monkeypatch):
-    import shutil
-    import subprocess
-
-    from chronicler.gitops import Repo
-
+def git_env(tmp_path, monkeypatch):
     empty = tmp_path / "empty.gitconfig"
     empty.write_text("")
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -84,6 +79,15 @@ def repo(tmp_path, world, monkeypatch):
     for who in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{who}_NAME", "Tester")
         monkeypatch.setenv(f"GIT_{who}_EMAIL", "tester@example.com")
+
+
+@pytest.fixture
+def repo(tmp_path, world, git_env):
+    import shutil
+    import subprocess
+
+    from chronicler.gitops import Repo
+
     remote, main, agent = tmp_path / "remote.git", tmp_path / "main", tmp_path / "agent"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "master", str(remote)], check=True)
     subprocess.run(["git", "clone", "-q", str(remote), str(main)], check=True)

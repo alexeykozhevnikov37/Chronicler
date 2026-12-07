@@ -66,14 +66,16 @@ def test_merge_call_under(repo):
 
 # 3. lock
 def test_lock_error_names_file_pid_and_remedy(repo):
+    from chronicler.gitops import Repo
+    other = Repo(repo.main, repo.agent)
     with repo.lock():
         with pytest.raises(LockError) as ei:
-            with repo.lock():
+            with other.lock():
                 pass
     msg = str(ei.value)
-    assert "chronicler.lock" in msg and f"pid={os.getpid()}" in msg and "created=" in msg
+    assert "lock" in msg and f"pid={os.getpid()}" in msg and "created=" in msg
     assert "delete" in msg
-    assert not (repo.main / ".git" / "chronicler.lock").exists()
+    assert not (repo.local_dir / "lock").exists()
 
 
 # 4. calendar
