@@ -29,7 +29,7 @@ from .state import load_state
 from .technology import parse_tech, validate_tech
 from .textio import dump_yaml, load_yaml, read_text, write_text
 from .world import SHEET_SCHEMA, check_sheet, notes_lines, validate_world_yaml
-from .worlds import AGENTS_DIR, GENESIS_MARKER, _writable_rmtree, clean_unfinished, world_id
+from .worlds import AGENTS_DIR, GENESIS_MARKER, remove_tree, clean_unfinished, world_id
 
 CANON_FILES = ("general", "environment", "arcana", "population", "economy", "culture", "factions", "conflicts")
 TECH_FILES = ("general", "arcana", "population", "economy", "culture", "factions", "conflicts")
@@ -93,6 +93,7 @@ class GenesisFlow:
         if not description:
             raise ValueError("the description must not be empty")
         wid = world_id(name)
+        clean_unfinished(self.settings)   # a crashed Genesis leaves a marked folder; disk work only
         if (Path(self.settings.worlds_home) / wid).exists():
             raise ValueError(f"a world with the id '{wid}' already exists")
         if p.image is not None and p.image[0] not in IMAGE_EXT:
@@ -228,8 +229,11 @@ class GenesisFlow:
             raise ValueError("there is no world sheet to confirm")
         wid = world_id(self.premise.name)
         home = Path(self.settings.worlds_home)
-        clean_unfinished(self.settings)
         main, agent = home / wid, home / AGENTS_DIR / wid
+        try:
+            clean_unfinished(self.settings)
+        except OSError as e:
+            raise GenesisFailed(f"Genesis failed: {e}") from e
         if main.exists():
             raise GenesisFailed(f"A world with the id '{wid}' already exists.")
         try:
@@ -251,7 +255,7 @@ class GenesisFlow:
         for folder in folders:
             try:
                 if folder.exists():
-                    _writable_rmtree(folder)
+                    remove_tree(folder)
             except OSError:
                 pass    # the marker stays in the world folder; the next start cleans it up
 
@@ -265,6 +269,7 @@ class GenesisFlow:
 
     def _fix(self, world: Path, errors: list[str], paths: list[str]) -> None:
         named = list(dict.fromkeys(paths))
+        # A named file that does not exist (a violation may name one) is skipped; the fix may create it.
         current = [{"path": p, "content": read_text(world / p)} for p in named
                    if (world / p).is_file()]
         data = chron.ask(self.env, "genesis_fix", {"errors": errors, "files": current}, _FILES_SCHEMA,

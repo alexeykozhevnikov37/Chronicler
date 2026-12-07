@@ -7,7 +7,7 @@ import pytest
 from chronicler.chron import ChronEnv
 from chronicler.genesis import GenesisFailed, GenesisFlow, Premise, Question, Sheet
 from chronicler.gitops import Repo
-from chronicler.runner import Stopped
+from chronicler.runner import CallFailed, Stopped
 from chronicler.textio import dump_yaml, load_yaml, read_text
 from chronicler.world import SHEET_SCHEMA, check_sheet, notes_lines, validate_world_yaml
 from chronicler.worlds import GENESIS_MARKER, list_worlds
@@ -287,3 +287,38 @@ def test_validate_world_yaml():
 def test_notes_lines():
     assert notes_lines(["a", "b"]) == "- [n-01] a (source: P-0001)\n- [n-02] b (source: P-0001)\n"
     assert notes_lines([]) == ""
+
+
+def test_start_cleans_an_unfinished_folder_of_the_same_name(settings, client_for):
+    half = Repo.init(settings.worlds_home / "valdoria", settings.worlds_home / ".agents" / "valdoria")
+    (half.local_dir / GENESIS_MARKER).write_text("", encoding="utf-8")
+    flow = GenesisFlow(settings, client_for({"chronicler:genesis_turn": seq({"question": None, "sheet": SHEET})}),
+                       print, threading.Event())
+    assert isinstance(flow.start(Premise("Valdoria", "A grain world.", None)), Sheet)
+    assert not (settings.worlds_home / "valdoria").exists()
+
+
+def test_deny_restarts_the_question_count(settings, client_for):
+    turns = ([{"question": f"Q{i}?", "sheet": None} for i in range(1, 4)] + [{"question": None, "sheet": SHEET}]
+             + [{"question": f"R{i}?", "sheet": None} for i in range(1, 4)] + [{"question": None, "sheet": SHEET}])
+    flow = GenesisFlow(settings, client_for({"chronicler:genesis_turn": seq(*turns)}), print, threading.Event())
+    step = flow.start(Premise("Valdoria", "A grain world.", None))
+    for _ in range(3):
+        step = flow.answer("Yes.")
+    assert isinstance(step, Sheet)
+    step = flow.deny("Change it.")
+    assert payload_of(flow.client.calls[-1])["may_ask"] is True and isinstance(step, Question)
+    for _ in range(3):
+        step = flow.answer("Again.")
+    assert isinstance(step, Sheet) and payload_of(flow.client.calls[-1])["may_ask"] is False
+
+
+def test_failed_turn_rolls_the_flow_back(settings, client_for):
+    flow = GenesisFlow(settings, client_for({"chronicler:genesis_turn": seq(
+        {"question": "Q?", "sheet": None}, {"question": None, "sheet": None}, {"question": None, "sheet": None},
+        {"question": None, "sheet": SHEET})}), print, threading.Event())
+    flow.start(Premise("Valdoria", "A grain world.", None))
+    with pytest.raises(CallFailed):
+        flow.answer("Yes.")
+    assert flow._log == [] and flow._asked == 0 and flow._pending == "Q?"
+    assert isinstance(flow.answer("Yes."), Sheet) and payload_of(flow.client.calls[-1])["qa"][0]["answer"] == "Yes."

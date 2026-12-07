@@ -67,7 +67,7 @@ def list_worlds(s: Settings) -> list[WorldEntry]:
     return entries
 
 
-def _writable_rmtree(path: Path) -> None:
+def remove_tree(path: Path) -> None:
     def onerror(func, p, _exc):
         os.chmod(p, stat.S_IWRITE)
         func(p)
@@ -78,9 +78,9 @@ def clean_unfinished(s: Settings) -> list[str]:
     done = []
     for folder in _folders(s):
         if (folder / ".git" / "chronicler" / GENESIS_MARKER).exists():
-            _writable_rmtree(folder)
+            remove_tree(folder)
             agent = Path(s.worlds_home) / AGENTS_DIR / folder.name
             if agent.exists():
-                _writable_rmtree(agent)
+                remove_tree(agent)
             done.append(folder.name)
     return done
