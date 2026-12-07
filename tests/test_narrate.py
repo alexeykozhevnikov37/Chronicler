@@ -5,7 +5,7 @@ import pytest
 from chronicler import narrate
 from chronicler.calendar import Period, Span, parse_date
 from chronicler.decree import Answer
-from chronicler.narrate import boundary_check, chronicle_text, end_of_tick, wire
+from chronicler.narrate import chronicle_text, end_of_tick, wire
 from chronicler.state import load_state
 from chronicler.step import answer_inquiry, run_step
 from chronicler.textio import load_yaml, read_text
@@ -14,30 +14,6 @@ from tests.fakes import (FakeClient, chron_defaults, chron_json, payload_of, qui
 
 EVT_ECO = {"id": "evt-T1-eco-1", "date": "103-01-01", "summary": "The grain fails.",
            "caused_by": [], "affects": ["karth"], "importance": 2}
-
-
-def trip_on(role, boundary, question):
-    """Reports one trip, only for the report whose log is `role`."""
-    def script(kw):
-        trips = [{"question": question, "boundary": boundary}] if payload_of(kw)["report"]["log"] == role else []
-        return [chron_json({"trips": trips})]
-    return script
-
-
-def test_boundary_trip_pauses(app):
-    wire(app)
-    app.client = FakeClient(scripted_agent({**quiet_all(), "population": quiet_with(log="population"),
-        **chron_defaults(), "chronicler:boundary": trip_on("population", "b-1", "Who holds the passes?")}))
-    r = run_step(app, Span(years=10))
-    assert r.paused["inquiry"]["agent"] == "population" and r.paused["inquiry"]["boundary"] == "b-1"
-
-
-def test_no_boundaries_no_call(app):
-    (app.main_world / "canon" / "general.md").write_text(
-        "# General canon\n\n## World\n\n## Boundaries\n\n## Decrees\n", encoding="utf-8")
-    app.client = FakeClient([])    # any call would fail
-    assert boundary_check(app, SimpleNamespace(report={"events": []})) == []
-    assert app.client.calls == []
 
 
 def test_end_of_tick_state(app):
@@ -74,13 +50,6 @@ def test_paused_step_chronicle_covers_both_prompts(app):
     r = answer_inquiry(app, Answer("define", "The clans rule."))
     fm = load_yaml(read_text(next((app.main_world / "chronicle").glob(f"P-{r.prompt:04d}-*.md"))).split("---")[1])
     assert fm["prompts"] == [p, r.prompt] and fm["tick"] == 1
-
-
-def test_boundary_unlisted_id_is_corrected(app):
-    app.client = FakeClient([chron_json({"trips": [{"question": "q", "boundary": "b-9"}]}),
-                             chron_json({"trips": [{"question": "q", "boundary": "b-1"}]})])
-    trips = boundary_check(app, SimpleNamespace(report={"events": [], "inquiries": [], "log": ""}))
-    assert trips == [{"question": "q", "boundary": "b-1"}] and len(app.client.calls) == 2
 
 
 def _tick(app, pool):

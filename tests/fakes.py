@@ -186,7 +186,6 @@ def chron_defaults() -> dict:
     answers = {
         "intake": {"decree": None, "note": None},
         "span": {"years": 1, "months": 0, "days": 0, "reason": "quiet times"},
-        "boundary": {"trips": []},
         "inquiry_block": {"brief": "Something stirs. What happens?", "definitions": ["It passes.", "It grows."],
                           "does_not_happen": "Nothing comes of it."},
         "confirm_block": {"brief": "Which reading do you mean?", "versions": ["The strict one.", "The loose one."],

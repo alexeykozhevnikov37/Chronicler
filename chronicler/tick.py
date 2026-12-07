@@ -33,9 +33,6 @@ class App:
     cfg: AppConfig
     repo: Repo
     client: object
-    # Plan 4 sets this to the Chronicler model's comparison of a report with the open boundaries;
-    # each dict it returns is {"question", "boundary"}.
-    boundary_check: Callable[[CallRecord], list[dict]] | None = None
     progress: Callable[[dict], None] = lambda e: None
     stop: threading.Event = field(default_factory=threading.Event)
     call_log: list[dict] = field(default_factory=list)
@@ -255,11 +252,8 @@ def run_agents(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> list
         finally:
             _sync(ts, ctx)
         _finish_call(ts, ctx, rec)
-        found = list(rec.report.get("inquiries") or [])
-        if app.boundary_check is not None:
-            found += app.boundary_check(rec)
         triggers = [{"question": q["question"], "boundary": q["boundary"], "agent": role,
-                     "event": None, "late": False} for q in found]
+                     "event": None, "late": False} for q in rec.report.get("inquiries") or []]
         if triggers and ts.zero_time:
             ts.notes.extend(f"inquiry from {role}: {t['question']}" for t in triggers)
         elif triggers:

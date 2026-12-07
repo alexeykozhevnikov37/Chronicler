@@ -39,7 +39,7 @@ The Chronicler is a Python desktop application. On each user action it moves the
 The Chronicler is the application together with the model calls it makes in the Chronicler's name. In this document "the app" means the code and "the Chronicler model" means those calls.
 
 - **The app** owns the loop, the order of agents, every git operation, limits, lint, index, inbox, schedule, dossiers, briefs, packets, counters and recovery.
-- **The Chronicler model**, on a stronger model than the domain agents, is called for the judgments listed in §15: intake of an intervention, the span when the user leaves it to the Chronicler, boundary comparison, the wording and answers of an Inquiry or a confirmation, digests, narrative, Explore and Genesis.
+- **The Chronicler model**, on a stronger model than the domain agents, is called for the judgments listed in §15: intake of an intervention, the span when the user leaves it to the Chronicler, the wording and answers of an Inquiry or a confirmation, digests, narrative, Explore and Genesis.
 - Skills, as code paths: step (Observe), intervention (Intervene), explore, note, rewind (Undo), genesis.
 - Only writer of `master`, tags, `world_notes.md`, `state.yaml`, `inbox.yaml`, `index.yaml`, `_archive/`, `chronicle/`, `ticks/` and `genesis/`.
 - Never writes an entity, canon or technology file, except to create them at Genesis (§10.8).
@@ -263,8 +263,8 @@ Retirement order: satisfied pins, then lines an entity file already states, then
 Open boundary lifecycle:
 
 1. **Created** at Genesis, or by Continuity when an Inquiry answer opens a new unknown.
-2. **Read** by every domain agent on every call, and compared with every report by the Chronicler model.
-3. **Tripped** when an agent raises it in `inquiries`, the Chronicler model spots it in a report, or Continuity spots it in the audit (a late trip).
+2. **Read** by every domain agent on every call.
+3. **Tripped** when an agent raises it in `inquiries`, or Continuity spots it in the audit (a late trip).
 4. **Answered** by the user (§10.9).
 5. **Resolved** in that tick's audit: the boundary line is replaced by the answer, and a new boundary is added for each unknown the answer opens. A Veto leaves it open.
 
@@ -382,7 +382,7 @@ Notes that pin aspects the user has told the Chronicler: how new things are to b
 - **What belongs here:** guidance on how the world is run and told. A fact of the world is a decree and goes to canon (§10.5); a density or tone adjustment of the narrative stays in `state.yaml` `narration`. Intake decides which of the three a user's statement is.
 - **Format:** one note per line, `- [n-NN] text (source: P-NNNN)`. At most 30 notes of 200 characters each. At the cap, the Chronicler model merges or drops the least used in the same call and says so to the user.
 - **Writing:** only the Chronicler model writes it, through the Note skill (§10.11), or at Genesis when the premise, the answers or the confirmation sheet contain such wishes. It is not immutable: a later note may replace an earlier one.
-- **Reading:** the Chronicler model is given the whole file in every call it makes: intake, boundary comparison, digests, narrative, Explore, Inquiry wording. The app also puts the whole file into every sub-agent brief, because the agents are the ones that create and name things.
+- **Reading:** the Chronicler model is given the whole file in every call it makes: intake, digests, narrative, Explore, Inquiry wording. The app also puts the whole file into every sub-agent brief, because the agents are the ones that create and name things.
 - **Standing:** a note never overrides `world.yaml`, canon or a decree. Continuity does not audit against notes; ignoring a note is not a violation.
 
 ---
@@ -617,7 +617,7 @@ A step is one tick covering the whole span; the span is never split. Agents scal
 The tick:
 
 1. **Start.** Open the pass record. Rebuild the index, which archives ended entities and restores approved revivals. Move due schedule entries to the inbox. Commit.
-2. **Agents 1–7 in order.** For each: build the dossier and the brief, run the call (§10.1), then have the Chronicler model compare the report with the open boundaries, and pause if one is crossed (§10.9).
+2. **Agents 1–7 in order.** For each: build the dossier and the brief, run the call (§10.1), and pause if the report lists an Inquiry (§10.9).
 3. **Follow-up round.** The app collects the urgent requests addressed to agents that have already run and serves at most 3, one per agent, highest importance first, each as a `revision` call. Requests raised in a follow-up are ordinary. Unserved urgent requests wait for the next tick.
 4. **Audit.** Build the packet, call Continuity, merge its branch, record the verdict and apply it (§9.1).
 5. **End.** The Chronicler model writes the tick digest and open threads and picks texture; the app advances `date`, ages the texture pool and commits.
@@ -742,7 +742,7 @@ Genesis runs from the New world screen (§17.2). Nothing is written to disk unti
 
 An Inquiry is raised only when the simulation needs a fact that only the user can give: the world leaves it undefined on purpose, and no rule lets an agent decide it. Large events that the rules allow are decided by the agents.
 
-1. **Detection.** An agent lists the question in `inquiries` and leaves the event out. The Chronicler model compares every report with the open boundaries. Continuity reports late trips.
+1. **Detection.** An agent lists the question in `inquiries` and leaves the event out. Continuity reports late trips.
 2. **Pause.** The app writes `paused`: prompt, tick, agent reached, the step's span, the question, its lead-up, the raising event, deferred Inquiries and any pending instant decree. It commits, tags and, with a remote, pushes.
 3. **Inquiry block.** The Chronicler model writes a brief of at most 3 sentences, ending with the question, and three answers of at most 200 characters each, worded in world terms like the brief:
    - option 1: the user's own text, which cannot be empty;
@@ -878,7 +878,6 @@ Model calls. This list is closed: anything not on it is code.
 | Span choice, when the user left the span empty | Chronicler model | §10.2 |
 | Brief and generated options of an Inquiry block, a confirmation block or a decree-cap block | Chronicler model | §10.9, §10.5 |
 | Explore clarifying question | Chronicler model | §10.6 |
-| Comparing a report with the open boundaries | Chronicler model | After each domain call |
 | Tick digest, open threads, texture picks, the ongoing conditions shown in the status line | Chronicler model | End of each tick |
 | Chronicle entry and narrative | Chronicler model | End of a step |
 | Recall; choice of Explore path and of the owner for Detail | Chronicler model | §10.6 |

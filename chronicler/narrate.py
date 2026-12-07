@@ -1,15 +1,14 @@
-"""The Chronicler's three judgments wired into the engine: boundary comparison, the end-of-tick
-digest and status items, and the chronicle entry of a step (§7.5, §7.8, §10.3, §11)."""
+"""The Chronicler's two judgments wired into the engine: the end-of-tick digest and status
+items, and the chronicle entry of a step (§7.8, §10.3, §11)."""
 from dataclasses import asdict
 from functools import partial
 from pathlib import Path
 
 from . import chron
 from .call import CallContext
-from .canon import parse_canon
 from .decree import canon_ids
 from .index import build_index
-from .record import CallRecord, read_recent
+from .record import read_recent
 from .state import load_state
 from .step import StepState
 from .textio import dump_yaml, read_text, write_text
@@ -21,12 +20,6 @@ _ITEMS = {"type": "array", "items": {
     "type": "object", "required": ["entity", "what"], "additionalProperties": False,
     "properties": {"entity": _STR, "what": _STR}}}
 
-_BOUNDARY_SCHEMA = {
-    "type": "object", "required": ["trips"], "additionalProperties": False,
-    "properties": {"trips": {"type": "array", "items": {
-        "type": "object", "required": ["question", "boundary"], "additionalProperties": False,
-        "properties": {"question": _STR, "boundary": _STR}}}}}
-
 _TICK_SCHEMA = {
     "type": "object",
     "required": ["digest", "open_threads", "texture", "used_texture", "ongoing_shown"],
@@ -37,32 +30,6 @@ _TICK_SCHEMA = {
 _CHRONICLE_SCHEMA = {
     "type": "object", "required": ["title", "narrative", "facts_used"], "additionalProperties": False,
     "properties": {"title": _STR, "narrative": _STR, "facts_used": _IDS}}
-
-
-def _boundaries(world: Path) -> list[dict]:
-    path = world / "canon" / "general.md"
-    if not path.is_file():
-        return []
-    lines = parse_canon(read_text(path), general=True).sections.get("boundaries", [])
-    return [{"id": l.id, "text": l.text} for l in lines]
-
-
-def boundary_check(app: App, rec: CallRecord) -> list[dict]:
-    boundaries = _boundaries(app.main_world)
-    if not boundaries:
-        return []
-    report = rec.report or {}
-    ids = {b["id"] for b in boundaries}
-
-    def check(data: dict) -> list[str]:
-        return [f"boundary {t['boundary']!r} is not a listed boundary id"
-                for t in data["trips"] if t["boundary"] not in ids]
-
-    payload = {"context": chron.context(app.main_world),
-               "report": {k: report.get(k) or ([] if k != "log" else "")
-                          for k in ("events", "inquiries", "log")},
-               "boundaries": boundaries}
-    return chron.ask(app.env, "boundary", payload, _BOUNDARY_SCHEMA, check=check)["trips"]
 
 
 def _ongoing(world: Path) -> list[dict]:
@@ -155,6 +122,5 @@ def chronicle_text(world: Path, prompt: int) -> str | None:
 
 
 def wire(app: App) -> None:
-    app.boundary_check = partial(boundary_check, app)
     app.end_of_tick = partial(end_of_tick, app)
     app.end_of_step = partial(end_of_step, app)
