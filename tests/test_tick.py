@@ -138,7 +138,7 @@ def test_request_and_due_cross_ticks(app):
     def factions(files, kw):
         if tick_one(brief_of(kw)):
             return quiet_with()(files, kw)
-        return quiet_with(inbox_done=[{"id": "req-T1-1", "result": "done"}])(files, kw)
+        return quiet_with(inbox_done=[{"id": "req-T1-1", "result": "done", "note": ""}])(files, kw)
 
     app.client = FakeClient(scripted_agent({**quiet_all(), "conflict": conflict, "economy": economy,
                                             "factions": factions}))

@@ -36,7 +36,8 @@ class CallFailed(Exception):
 
 class AgentSession:
     def __init__(self, client, model: str, system: str, box: ToolBox, limits: Limits,
-                 effort: str | None = None, inline_minimal: bool = False):
+                 effort: str | None = None, inline_minimal: bool = False,
+                 output_schema: dict | None = None):
         self.client = client
         self.model = model
         self.system = system
@@ -44,6 +45,7 @@ class AgentSession:
         self.limits = limits
         self.effort = effort
         self.inline_minimal = inline_minimal
+        self.output_schema = output_schema
         self.messages: list = []
         self.usage = Usage()
         self.turns = 0
@@ -73,8 +75,13 @@ class AgentSession:
             max_tokens=self.limits.max_tokens,
             messages=self.messages,
         )
+        output_config: dict = {}
         if self.effort:
-            kwargs["output_config"] = {"effort": self.effort}
+            output_config["effort"] = self.effort
+        if self.output_schema is not None:
+            output_config["format"] = {"type": "json_schema", "schema": self.output_schema}
+        if output_config:
+            kwargs["output_config"] = output_config
         try:
             return self.client.messages.create(**kwargs)
         except anthropic.APIError as e:

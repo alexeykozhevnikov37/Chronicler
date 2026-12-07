@@ -30,6 +30,18 @@ def test_no_effort_no_output_config(world):
     assert "output_config" not in c.calls[0] and c.calls[0]["cache_control"] == {"type": "ephemeral"}
 
 
+def test_output_schema_merged_with_effort(world):
+    schema = {"type": "object", "properties": {}, "required": [], "additionalProperties": False}
+    c = FakeClient([response(text("{}")), response(text("{}"))])
+    AgentSession(c, "m", "S", box(world), Limits(), effort="low", output_schema=schema).start("B")
+    assert c.calls[0]["output_config"] == {
+        "effort": "low", "format": {"type": "json_schema", "schema": schema}}
+    c2 = FakeClient([response(text("{}"))])
+    AgentSession(c2, "m", "S", box(world), Limits(), output_schema=schema).start("B")
+    assert c2.calls[0]["output_config"] == {"format": {"type": "json_schema", "schema": schema}}
+    assert all(t["strict"] is True for t in c2.calls[0]["tools"])
+
+
 def test_inline_minimal(world):
     c = FakeClient([response(text("log: ok"))])
     AgentSession(c, "m", "S", box(world), Limits(), inline_minimal=True).start("B")

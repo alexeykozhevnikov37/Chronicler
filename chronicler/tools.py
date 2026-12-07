@@ -118,12 +118,14 @@ TOOL_SCHEMAS: list[dict] = [
         "name": "read_necessary_files",
         "description": "Return the text of every file you are expected to read first: the world definition, "
                        "canon, technology files and your dossier. Missing files come back empty.",
+        "strict": True,
         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
         "name": "read_file",
         "description": "Read one file you are allowed to see, by its path relative to the world folder, "
                        "for example factions/karth.md.",
+        "strict": True,
         "input_schema": {
             "type": "object",
             "properties": {"path": {"type": "string", "description": "Path relative to the world folder."}},
@@ -135,6 +137,7 @@ TOOL_SCHEMAS: list[dict] = [
         "name": "write_file",
         "description": "Create or replace one file you own, by its path relative to the world folder. "
                        "Give the complete new content of the file.",
+        "strict": True,
         "input_schema": {
             "type": "object",
             "properties": {

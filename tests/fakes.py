@@ -1,10 +1,11 @@
 import copy
+import json
 import re
 from types import SimpleNamespace
 
 from chronicler.entity import dump_entity, parse_entity
 from chronicler.roles import owner_of
-from chronicler.textio import dump_yaml, load_yaml
+from chronicler.textio import load_yaml
 
 
 def text(s):
@@ -83,7 +84,8 @@ def report_text(**fields) -> str:
     data = {"events": [], "inbox_done": [], "inbox_out": [], "schedule": [],
             "shared_proposals": [], "inquiries": [], "log": ""}
     data.update(fields)
-    return "```yaml\n" + dump_yaml(data) + "```\n"
+    data["inbox_out"] = [{"source": "", **it} for it in data["inbox_out"]]
+    return json.dumps(data)
 
 
 def quiet_with(**fields):

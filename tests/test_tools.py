@@ -50,6 +50,8 @@ def test_write_limits(world):
 def test_schemas():
     assert [t["name"] for t in TOOL_SCHEMAS] == ["read_necessary_files", "read_file", "write_file"]
     assert TOOL_SCHEMAS[2]["input_schema"]["required"] == ["path", "content"]
+    assert all(t["strict"] is True and t["input_schema"]["additionalProperties"] is False
+               for t in TOOL_SCHEMAS)
 
 
 def test_windows_names_and_nothing_written(world):

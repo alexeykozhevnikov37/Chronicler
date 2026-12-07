@@ -10,7 +10,7 @@ from .inbox import Inbox, save_inbox
 from .index import Index, build_index, write_index
 from .lint import lint_call, passing_files
 from .record import CallRecord
-from .report import ReportError, parse_report, validate_report
+from .report import REPORT_SCHEMA, ReportError, parse_report, validate_report
 from .runner import AgentSession, CallFailed
 from .state import State, save_state
 from .tools import ToolBox, minimal_set
@@ -71,7 +71,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
         minimal = minimal_set(role, dossier_own, dossier_foreign)
         box = ToolBox(role, agent_w, minimal, mode, limits)
         session = AgentSession(ctx.client, cfg.models[role], load_system_prompt(cfg.prompts_dir, role),
-                               box, limits, cfg.effort.get(role))
+                               box, limits, cfg.effort.get(role), output_schema=REPORT_SCHEMA)
         notes: list[str] = []
         pending = {i.id for i in ctx.inbox.pending_for(role)}
 
@@ -88,7 +88,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
             if not errors:
                 break
             report, errors = check(session.reply(
-                "Your report is invalid. Fix these errors and return the whole report:\n"
+                "Your report is invalid. Fix these errors and return the whole JSON report:\n"
                 + _bullets(errors)))
         if errors:
             raise CallFailed("invalid_report", "; ".join(errors))
@@ -107,7 +107,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
             box.begin_revision()
             text = session.reply(
                 f"The lint found these errors. Fix only these, in at most {limits.revision_files} "
-                "files, then return the whole report again:\n"
+                "files, then return the whole JSON report again:\n"
                 + _bullets([f"{e.path}: {e.rule}: {e.message}" for e in lint_errors]))
             new, new_errors = check(text)
             if new_errors:

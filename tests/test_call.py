@@ -6,6 +6,7 @@ from chronicler.config import AppConfig, DEFAULT_MODELS
 from chronicler.entity import dump_entity, parse_entity
 from chronicler.index import build_index
 from chronicler.inbox import Inbox
+from chronicler.report import REPORT_SCHEMA
 from chronicler.roles import ROLES
 from chronicler.runner import CallFailed
 from chronicler.state import State
@@ -32,7 +33,7 @@ def ctx(repo, tmp_path):
 def test_call_merges_and_files(ctx):
     ctx.ran[:] = ["environment", "population"]
     ctx.client = FakeClient(scripted_agent({"factions": quiet_with(
-        inbox_out=[{"to": "Population", "kind": "effect", "about": ["karth-city"], "when": "105-01-01",
+        inbox_out=[{"to": "population", "kind": "effect", "about": ["karth-city"], "when": "105-01-01",
                     "urgent": False, "text": "Levy of 500 men."}],
         schedule=[{"date": "112-01-01", "about": ["karth"], "what": "Council elections."}])}))
     rec = run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
@@ -46,9 +47,11 @@ def test_call_merges_and_files(ctx):
 
 def test_invalid_report_gets_one_correction(ctx):
     ctx.client = FakeClient(scripted_agent({"factions": lambda f, kw: [
-        response(text("events: [")), response(text(report_text()))]}))
+        response(text("{")), response(text(report_text()))]}))
     run_agent_call(ctx, "factions", {"mode": "tick"}, [], [])
     assert "Your report is invalid" in ctx.client.calls[1]["messages"][-1]["content"]
+    assert all(c["output_config"]["format"] == {"type": "json_schema", "schema": REPORT_SCHEMA}
+               for c in ctx.client.calls)
 
 
 def test_failed_call_leaves_master_and_folder_clean(ctx):
