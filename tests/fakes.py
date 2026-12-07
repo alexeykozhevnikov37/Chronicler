@@ -116,6 +116,29 @@ def first_user_text(client, role: str, tick: int = 1) -> str:
     return firsts[tick - 1]["messages"][0]["content"]
 
 
+def verdict_text(**fields) -> str:
+    data = {"mode": "audit", "result": "pass", "violations": [], "mandatory": [], "proposals": [],
+            "revivals": [], "canon_changes": [], "inquiries": [], "pending": [],
+            "preflight": {"status": "none", "conflicts": []}, "notes": ""}
+    data.update(fields)
+    if "violations" in fields and "result" not in fields:
+        data["result"] = "fail"
+    return json.dumps(data)
+
+
+def continuity_with(audit=None, preflight=None, writes=None):
+    def script(files, kwargs):
+        if brief_of(kwargs).get("mode") == "preflight":
+            return [response(text(verdict_text(
+                mode="preflight", preflight=preflight or {"status": "accepted", "conflicts": []})))]
+        done = text(verdict_text(**(audit or {})))
+        if not writes:
+            return [response(done)]
+        return [response(*[tool("write_file", {"path": p, "content": c}, f"w{i}")
+                           for i, (p, c) in enumerate(writes)], stop="tool_use"), response(done)]
+    return script
+
+
 def quiet_all() -> dict:
     from chronicler.roles import DOMAIN_ROLES
-    return {r: quiet_with() for r in DOMAIN_ROLES}
+    return {**{r: quiet_with() for r in DOMAIN_ROLES}, "continuity": continuity_with()}

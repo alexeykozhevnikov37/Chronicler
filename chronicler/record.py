@@ -24,6 +24,8 @@ class CallRecord:
     usage: Usage
     turns: int
     notes: list[str] = field(default_factory=list)
+    base: str = ""
+    commit: str | None = None
 
 
 @dataclass
