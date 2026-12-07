@@ -53,3 +53,19 @@ def test_tick_state_round_trip():
                    "economy", [], [], None, [{"name": "T3-1-environment", "merged": []}], calls=[])
     d = load_yaml(dump_yaml(ts.to_dict()))
     assert TickState.from_dict(d) == ts
+
+
+def test_ran_has_each_role_once_after_followup(app):  # noqa: F811
+    from chronicler.calendar import Calendar, parse_date
+    from chronicler.tick import make_ctx, run_agents, run_followups, start_tick
+    from chronicler.textio import read_text
+    app.client = FakeClient(scripted_agent({**quiet_all(), "conflict": quiet_with(
+        inbox_out=[{"to": "factions", "kind": "effect", "about": [], "when": "105-01-01",
+                    "urgent": True, "text": "Raise the walls."}])}))
+    cal = Calendar.from_world(load_yaml(read_text(app.main_world / "world.yaml")))
+    ts = start_tick(app, cal, Period(parse_date("100-01-01"), parse_date("105-01-01")), [])
+    ctx = make_ctx(app, cal, ts)
+    run_agents(app, cal, ts, ctx)
+    run_followups(app, cal, ts, ctx)
+    assert any(d["mode"] == "revision" for d in ts.done)
+    assert len(ts.ran) == len(set(ts.ran)) and ts.ran == ctx.ran

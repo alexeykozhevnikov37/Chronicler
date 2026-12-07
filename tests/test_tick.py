@@ -190,3 +190,17 @@ def test_call_failure_propagates(app):
     with pytest.raises(TickFailed):
         run_step(app, Span(years=1))
     assert app.repo.guard().abandoned is not None
+
+
+def test_end_tick_ended_ids_are_sorted(app):
+    from chronicler.calendar import Calendar, Period, parse_date
+    from chronicler.tick import end_tick, make_ctx, start_tick
+    _no_calls(app)
+    cal = Calendar.from_world(load_yaml(read_text(app.main_world / "world.yaml")))
+    ts = start_tick(app, cal, Period(parse_date("100-01-01"), parse_date("105-01-01")), [])
+    assert "karth" in ts.start_active and "velm" in ts.start_active
+    ts.start_active = ["velm", "karth"]
+    end_entity(app, "velm")
+    end_entity(app, "karth")
+    rec = end_tick(app, cal, ts, make_ctx(app, cal, ts))
+    assert rec.ended == ["karth", "velm"]

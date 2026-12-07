@@ -182,7 +182,8 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
     ctx.index = build_index(main_w)
     write_index(main_w, ctx.index)
     if file_report:
-        ctx.ran.append(role)
+        if role not in ctx.ran:
+            ctx.ran.append(role)
 
     return CallRecord(name=name, role=role, mode=mode, brief=brief, minimal=minimal,
                       reads=list(box.read_log), written=list(box.written), report=asdict(report),
