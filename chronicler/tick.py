@@ -296,7 +296,8 @@ def apply_verdict(app: App, cal: Calendar, ts: TickState, ctx: CallContext, verd
         ts.notes.append(f"late inquiry: {q['event']} {q['boundary']}")
 
 
-def end_tick(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> PassRecord:
+def end_tick(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
+             name: str | None = None) -> PassRecord:
     cfg, repo, limits = app.cfg, app.repo, app.cfg.limits
     world = app.main_world
     end = str(ts.period.end)
@@ -310,15 +311,18 @@ def end_tick(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> PassRe
     ended = sorted(
         i for i in ts.start_active
         if i in ctx.index.tombstones or (i in ctx.index.active and ctx.index.active[i].status == "ended"))
-    ctx.state.date = end
-    ctx.state.age_texture(ts.tick, limits)
+    if not ts.zero_time:
+        ctx.state.date = end
+        ctx.state.age_texture(ts.tick, limits)
     save_state(world, ctx.state)
     record = PassRecord(tick=ts.tick, period=ts.period, open_threads=ctx.state.open_threads,
                         digest=ctx.state.last_tick_digest, calls=ts.calls, changed=changed,
-                        ended=ended, notes=ts.notes, verdict=ts.verdict, revivals=ts.revivals)
+                        ended=ended, notes=ts.notes, verdict=ts.verdict, revivals=ts.revivals,
+                        name=name)
     write_record(world, record)
     write_index(world, ctx.index)
-    repo.commit_main(f"[{cfg.world}] T{ts.tick} {end} | end of tick")
+    repo.commit_main(f"[{cfg.world}] {ts.pass_id} {end} | "
+                     + ("end of pass" if ts.zero_time else "end of tick"))
     return record
 
 
@@ -329,3 +333,30 @@ def run_tick(app: App, cal: Calendar, period: Period, mandatory=()) -> PassRecor
     run_followups(app, cal, ts, ctx)
     apply_verdict(app, cal, ts, ctx, run_audit(app, cal, ts, ctx))
     return end_tick(app, cal, ts, ctx)
+
+
+def zero_pass_state(app: App, cal: Calendar, prompt: int, mandatory: list[dict],
+                    roles: list[str]) -> TickState:
+    """A zero-time pass: today only, the current tick number (not taken), only the named roles."""
+    state = load_state(app.main_world)
+    today = parse_date(state.date)
+    return TickState(
+        tick=int(state.counters["tick"]), pass_id=f"P{prompt}",
+        period=Period(cal.add_days(today, -1), today), zero_time=True, mandatory=list(mandatory),
+        roles=[r for r in DOMAIN_ROLES if r in roles], events=[], ran=[], call_no=0,
+        start_active=[i for i, r in build_index(app.main_world).active.items() if r.status == "active"],
+        next_role=None, notes=[], revivals=[], verdict=None, done=[])
+
+
+def run_zero_pass(app: App, cal: Calendar, prompt: int, kind: str, mandatory: list[dict],
+                  roles: list[str]) -> PassRecord:
+    world = app.main_world
+    ts = zero_pass_state(app, cal, prompt, mandatory, roles)
+    ctx = make_ctx(app, cal, ts)
+    run_agents(app, cal, ts, ctx)
+    apply_verdict(app, cal, ts, ctx, run_audit(app, cal, ts, ctx))
+    for rid in ts.revivals:
+        if rid in ctx.index.tombstones:
+            restore(world, ctx.index, rid)
+            ctx.index = build_index(world)
+    return end_tick(app, cal, ts, ctx, name=f"ticks/P-{prompt:04d}-{kind}.md")

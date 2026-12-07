@@ -95,7 +95,7 @@ def quiet_with(**fields):
         own = [i["path"] for i in (brief.get("dossier") or {}).get("own", [])]
         if not own:
             own = [p for p in files if owner_of(p) == role]
-        end = (brief.get("period") or {}).get("to", DEFAULT_END)
+        end = (brief.get("period") or {}).get("to") or brief.get("date") or DEFAULT_END
         done = text(report_text(**fields))
         if not own:
             return [response(done)]
@@ -116,6 +116,11 @@ def first_user_text(client, role: str, tick: int = 1) -> str:
     return firsts[tick - 1]["messages"][0]["content"]
 
 
+def first_brief(client, role: str, tick: int = 1) -> dict:
+    firsts = [c for c in client.calls if is_first_turn(c) and role_of(c) == role]
+    return brief_of(firsts[tick - 1])
+
+
 def verdict_text(**fields) -> str:
     data = {"mode": "audit", "result": "pass", "violations": [], "mandatory": [], "proposals": [],
             "revivals": [], "canon_changes": [], "inquiries": [], "pending": [],
@@ -131,7 +136,9 @@ def continuity_with(audit=None, preflight=None, writes=None):
         if brief_of(kwargs).get("mode") == "preflight":
             return [response(text(verdict_text(
                 mode="preflight", preflight=preflight or {"status": "accepted", "conflicts": []})))]
-        done = text(verdict_text(**(audit or {})))
+        ids = list(dict.fromkeys(i for c in brief_of(kwargs).get("calls") or [] for i in c["mandatory"]))
+        done = text(verdict_text(**{"mandatory": [{"id": i, "reflected": True} for i in ids],
+                                    **(audit or {})}))
         if not writes:
             return [response(done)]
         return [response(*[tool("write_file", {"path": p, "content": c}, f"w{i}")
