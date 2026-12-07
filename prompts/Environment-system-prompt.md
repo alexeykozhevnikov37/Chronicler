@@ -146,7 +146,7 @@ Return only one JSON object, with no text before or after it. Every key below is
 }
 ```
 
-- `events`: `id` is `evt-T<tick>-env-<n>`. `date` is the day it happened, inside the period. `summary` is one line that stands alone: place, date, extent, severity. `caused_by` lists earlier event ids, including upstream ones. `importance` is 1-5: physical extent, and how much settled land is exposed.
+- `events`: `id` is `evt-T<tick>-env-<n>`. `date` is the day it happened, inside the period. `summary` is one line that stands alone: place, date, extent, severity. `caused_by` lists earlier event ids. `importance` is 1-5: physical extent, and how much settled land is exposed.
 - `inbox_done`: `result` is `done` or `rejected`.
 - `inbox_out`: always empty: no agent runs before you.
 - `schedule`: each entry has `date`, `about` and `what`; only what is already determined.
