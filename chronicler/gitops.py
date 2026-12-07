@@ -74,6 +74,7 @@ class Repo:
         self.branch = branch
         self.remote = remote
         self._lock_depth = 0
+        self._agent_checked = False
 
     @classmethod
     def init(cls, main: Path, agent: Path, branch: str = "master") -> "Repo":
@@ -158,6 +159,8 @@ class Repo:
         return bool(_git(cwd, "status", "--porcelain").strip())
 
     def _commit_all(self, cwd, message: str) -> str | None:
+        if not self._dirty(cwd):   # one query instead of add + diff when nothing changed
+            return None
         _git(cwd, "add", "-A")
         if not _git(cwd, "diff", "--cached", "--name-only").strip():
             return None
@@ -189,15 +192,17 @@ class Repo:
         return f"call/{name}"
 
     def _check_agent(self) -> None:
+        if self._agent_checked:
+            return
         top = _git(self.agent, "rev-parse", "--show-toplevel").strip()
         if Path(top).resolve() != self.agent.resolve():
             raise GitError(f"agent folder {self.agent} is not its own worktree (git sees {top})")
+        self._agent_checked = True
 
     def start_call(self, name: str) -> str:
         self._check_agent()
-        self._a("reset", "--hard", "-q")
+        self._a("checkout", "-q", "-f", "-B", self._call_ref(name), self.branch)
         self._a("clean", "-fdxq")
-        self._a("checkout", "-q", "-B", self._call_ref(name), self.branch)
         return self.head(self.branch)
 
     def commit_call(self, message: str) -> str | None:
@@ -258,9 +263,8 @@ class Repo:
 
     def _park_agent(self) -> None:
         self._check_agent()
-        self._a("reset", "--hard", "-q")
+        self._a("checkout", "-q", "-f", "--detach", self.branch)
         self._a("clean", "-fdxq")
-        self._a("checkout", "-q", "--detach", self.branch)
 
     def finish_call(self, name: str) -> None:
         self._park_agent()

@@ -76,6 +76,14 @@ def git_env(tmp_path, monkeypatch):
     empty.write_text("")
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
+    # Speed only: no fsync, no background gc/maintenance, parallel index preload.
+    settings = {"core.fsync": "none", "core.fsyncObjectFiles": "false", "gc.auto": "0",
+                "maintenance.auto": "false", "core.preloadindex": "true",
+                "core.fsmonitor": "false", "advice.detachedHead": "false"}
+    monkeypatch.setenv("GIT_CONFIG_COUNT", str(len(settings)))
+    for i, (k, v) in enumerate(settings.items()):
+        monkeypatch.setenv(f"GIT_CONFIG_KEY_{i}", k)
+        monkeypatch.setenv(f"GIT_CONFIG_VALUE_{i}", v)
     for who in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{who}_NAME", "Tester")
         monkeypatch.setenv(f"GIT_{who}_EMAIL", "tester@example.com")
