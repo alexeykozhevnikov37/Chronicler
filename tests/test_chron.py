@@ -22,6 +22,19 @@ def test_ask_validates_corrects_and_logs(app):
     first = app.client.calls[0]
     assert first["output_config"]["format"]["schema"] == SCHEMA and "tools" not in first
     assert payload_of(first) == {"q": 1} and app.call_log[-1]["call"] == "span"
+    entry = app.call_log[-1]
+    assert entry["started"] and entry["seconds"] >= 0 and entry["model_seconds"] >= 0
+    assert set(entry["usage"]) == {"input", "output"} and "failed" not in entry
+
+
+def test_stopped_passes_through_and_is_logged(app):
+    from chronicler.runner import Stopped
+
+    app.client = FakeClient(scripted_agent({"chronicler:span": lambda kw: [chron_json({"x": 1})]}))
+    app.stop.set()
+    with pytest.raises(Stopped):
+        ask(app.env, "span", {}, SCHEMA)
+    assert app.call_log[-1]["failed"] == "stopped" and app.client.calls == []
 
 
 def test_ask_fails_after_correction(app):
@@ -39,12 +52,20 @@ def test_image_block(app):
 
 
 def test_recall_tools_policy(world):
+    from chronicler.textio import write_text
+
+    for rel in ("ticks/0001.md", "_archive/factions/x.md", "genesis/x.md", "chronicle/P-0001-100-01-01.md"):
+        write_text(world / rel, "text\n")
     t = RecallTools(world, build_index(world), allow_ticks=False)
     assert "karth" in t.find("The Grain Kingdom") and t.read_file("factions/karth.md")
-    for bad in ("state.yaml", "ticks/0001.md", "_archive/factions/x.md", "../x"):
+    assert t.read_file("canon/general.md") and t.read_file("technology/general.yaml") is not None
+    assert t.read_file("chronicle/P-0001-100-01-01.md") == "text\n"
+    for bad in ("state.yaml", "ticks/0001.md", "_archive/factions/x.md", "genesis/x.md", "../x",
+                str(world / "canon" / "general.md"), "canon\\general.md", "C:/x/canon/general.md"):
         with pytest.raises(ToolError):
             t.read_file(bad)
-    assert t.reads == ["factions/karth.md"]
+    assert t.reads[0] == "factions/karth.md" and "ticks/0001.md" not in t.reads
+    assert RecallTools(world, build_index(world), allow_ticks=True).read_file("ticks/0001.md") == "text\n"
 
 
 def test_context_has_no_pause(app):
@@ -55,7 +76,8 @@ def test_context_has_no_pause(app):
 
 def test_placeholder_prompts_exist():
     for k in KINDS:
-        assert "Phase 5" in prompt_path(PROMPTS_DIR, k).read_text(encoding="utf-8")
+        assert prompt_path(PROMPTS_DIR, k).read_text(encoding="utf-8") == (
+            f"Placeholder for the Chronicler {k} call. Phase 5 writes this prompt.\n")
 
 
 def test_recall_tool_loop(app):

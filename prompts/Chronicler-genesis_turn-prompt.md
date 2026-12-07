@@ -1,3 +1,1 @@
-# Chronicler: genesis_turn
-
-Placeholder. Phase 5 writes the real prompt of this call.
+Placeholder for the Chronicler genesis_turn call. Phase 5 writes this prompt.

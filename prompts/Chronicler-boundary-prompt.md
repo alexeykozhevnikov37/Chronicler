@@ -1,3 +1,1 @@
-# Chronicler: boundary
-
-Placeholder. Phase 5 writes the real prompt of this call.
+Placeholder for the Chronicler boundary call. Phase 5 writes this prompt.

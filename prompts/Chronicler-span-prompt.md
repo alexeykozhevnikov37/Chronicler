@@ -1,3 +1,1 @@
-# Chronicler: span
-
-Placeholder. Phase 5 writes the real prompt of this call.
+Placeholder for the Chronicler span call. Phase 5 writes this prompt.

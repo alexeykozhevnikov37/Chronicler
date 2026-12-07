@@ -134,6 +134,8 @@ class RecallTools:
         return len(parts) == 2 and parts[0] in folders and parts[1].endswith(".md") and len(parts[1]) > 3
 
     def read_file(self, path: str) -> str:
+        if "\\" in path:
+            raise ToolError("paths use forward slashes")
         try:
             p = normalize_path(path)
         except PathError as e:

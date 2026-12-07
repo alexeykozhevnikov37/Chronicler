@@ -1,3 +1,1 @@
-# Chronicler: explore_route
-
-Placeholder. Phase 5 writes the real prompt of this call.
+Placeholder for the Chronicler explore_route call. Phase 5 writes this prompt.
