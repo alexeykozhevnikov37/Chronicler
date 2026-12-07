@@ -120,7 +120,7 @@ def run_step(app: App, span: Span, *, note: NoteChange | None = None) -> StepRes
     with repo.lock():
         g = repo.guard()
         if not g.ok:
-            raise StepError(g.reason)
+            raise StepError(g.blocked)
         before = repo.head()
         state = load_state(world)
         if state.paused:
@@ -151,7 +151,7 @@ def run_intervention(app: App, span: Span, decree: Decree, replaces: list[str], 
     with repo.lock():
         g = repo.guard()
         if not g.ok:
-            raise StepError(g.reason)
+            raise StepError(g.blocked)
         before = repo.head()
         state = load_state(world)
         if state.paused:
@@ -193,7 +193,7 @@ def answer_inquiry(app: App, answer: Answer) -> StepResult | Refused:
     with repo.lock():
         g = repo.guard()
         if not g.ok:
-            raise StepError(g.reason)
+            raise StepError(g.blocked)
         before = repo.head()   # the pause tag: every failure returns to it
         state = load_state(world)
         paused = state.paused

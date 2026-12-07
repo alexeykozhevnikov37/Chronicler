@@ -243,7 +243,7 @@ def run_intervene(app: App, text: str, span: Span | None,
     with repo.lock():
         g = repo.guard()
         if not g.ok:
-            raise StepError(g.reason)
+            raise StepError(g.blocked)
         if load_state(world).paused:
             raise StepError("a step is paused waiting on an Inquiry")
         _checked(app, span)

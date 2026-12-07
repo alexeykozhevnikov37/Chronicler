@@ -10,7 +10,6 @@ from .calendar import Calendar
 from .call import TickFailed
 from .index import build_index
 from .roles import DOMAIN_ROLES
-from .runner import Stopped
 from .state import load_state
 from .step import StepError
 from .textio import read_text, write_text
@@ -99,7 +98,8 @@ def recall(app: App, text: str, *, newly: list[str] = (), detail_failed: bool = 
     world = app.main_world
     tools = RecallTools(world, build_index(world), allow_ticks=records)
     payload = {"context": chron.context(world), "text": text, "today": load_state(world).date,
-               "newly_established": list(newly), "detail_failed": detail_failed}
+               "newly_established": list(newly), "detail_failed": detail_failed,
+               "paused": bool(load_state(world).paused)}
     try:
         data = chron.ask(app.env, "recall", payload, _RECALL_SCHEMA, tools=tools)
     finally:
@@ -117,7 +117,7 @@ def _detail(app: App, text: str, owners: list[str], records: bool) -> ExploreOut
     except TickFailed:
         repo.reset_main(base)
         return ExploreOutcome(recall(app, text, detail_failed=True, records=records), None, False)
-    except Stopped:
+    except BaseException:   # Stopped or any other failure leaves nothing committed
         repo.reset_main(base)
         raise
     repo.tag_prompt(prompt)

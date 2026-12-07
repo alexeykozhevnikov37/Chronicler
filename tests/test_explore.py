@@ -4,7 +4,7 @@ from chronicler.explore import run_explore
 from chronicler.runner import Stopped
 from chronicler.state import load_state, save_state
 from chronicler.textio import read_text
-from tests.fakes import (FakeClient, chron_defaults, chron_json, continuity_with, first_brief, kind_of,
+from tests.fakes import (FakeClient, brief_of, is_first_turn, chron_defaults, chron_json, continuity_with, first_brief, kind_of,
                          payload_of, quiet_all, quiet_with, report_text, response, role_of, scripted_agent, text as text_block, tool)
 
 DEFAULT_ROUTE = {"path": "recall", "question": "", "owners": [], "answer": "", "records": False}
@@ -49,29 +49,76 @@ def test_clarify_once_then_give_up(app):
     assert routed[0]["clarification"] is None and routed[1]["clarification"] == "both"
 
 
-def test_route_check_rejects_a_second_question_and_bad_owners(app):
-    app.client = FakeClient(scripted_agent({**chron_defaults(),
-        "chronicler:explore_route": lambda kw: [
-            chron_json({**DEFAULT_ROUTE, "path": "detail", "owners": ["economy", "population"]}),
-            chron_json({**DEFAULT_ROUTE, "path": "boundary", "answer": "Not established."})]}))
-    o = run_explore(app, "Who rules the highlands?", lambda q: "")
-    assert o.answer == "Not established."
-    assert len(chron_calls(app.client, "explore_route")) == 2
+BAD_ROUTES = {
+    "second clarify": ({"path": "clarify", "question": "Which?"}, {"path": "clarify", "question": "Again?"}),
+    "unclear without reply": ({"path": "unclear", "answer": "No idea."},),
+    "too many owners": ({"path": "detail", "owners": ["environment", "population", "economy"]},),
+    "arcana without magic": ({"path": "detail", "owners": ["arcana"]},),
+    "owner order": ({"path": "detail", "owners": ["economy", "population"]},),
+    "empty boundary answer": ({"path": "boundary", "answer": ""},),
+}
 
 
-def _adds_detail(files, kwargs):
-    path = "population/karth-city.md"
-    text = read_text(app_dir[0] / path) + "\nThe people eat barley bread.\n"
-    return [response(tool("write_file", {"path": path, "content": text}, "w1"), stop="tool_use"),
-            response(text_block(report_text(log="Barley bread.")))]
+@pytest.mark.parametrize("name", list(BAD_ROUTES))
+def test_route_check_corrects_a_bad_route(app, name):
+    from chronicler.explore import route
+    if name == "arcana without magic":
+        w = app.main_world / "world.yaml"
+        w.write_text(read_text(w).replace("magic: low", "magic: none"), encoding="utf-8", newline="\n")
+    reply = "both" if name == "second clarify" else None
+    pair = [chron_json({**DEFAULT_ROUTE, **BAD_ROUTES[name][-1]}), chron_json({**DEFAULT_ROUTE, "path": "recall"})]
+    app.client = FakeClient(scripted_agent({**chron_defaults(), "chronicler:explore_route": lambda kw: pair}))
+    assert route(app, "Tell me.", reply).path == "recall"
+    calls = chron_calls(app.client, "explore_route")
+    assert len(calls) == 2 and "invalid" in str(calls[1]["messages"][-1]["content"])
 
 
-app_dir = []
+def adds_detail(world):
+    def script(files, kwargs):
+        path = "population/karth-city.md"
+        text = read_text(world / path) + "\nThe people eat barley bread.\n"
+        return [response(tool("write_file", {"path": path, "content": text}, "w1"), stop="tool_use"),
+                response(text_block(report_text(log="Barley bread.")))]
+    return script
+
+
+BAD_AUDIT = {"violations": [{"agent": "population", "file": "population/karth-city.md", "rule": "r1",
+                             "stands": "s", "fix": "f"}]}
+
+
+def audits(client):
+    return [c for c in client.calls if role_of(c) == "continuity" and brief_of(c).get("mode") == "audit"
+            and is_first_turn(c)]
+
+
+def revisions(client):
+    return [c for c in client.calls if role_of(c) == "population" and "revision" in brief_of(c)
+            and is_first_turn(c)]
+
+
+def bad_then_clean():
+    seen = []
+
+    def script(files, kwargs):
+        if brief_of(kwargs).get("mode") == "audit" and is_first_turn(kwargs):
+            seen.append(1)
+        return continuity_with(audit=BAD_AUDIT if len(seen) <= 1 else None)(files, kwargs)
+    return script
+
+
+def test_detail_revision_then_clean_audit_succeeds(app):
+    app.client = FakeClient(scripted_agent({**quiet_all(), **chron_defaults(),
+        "continuity": bad_then_clean(),
+        "chronicler:explore_route": routes({"path": "detail", "owners": ["population"]})}))
+    o = run_explore(app, "What do people eat?", lambda q: "")
+    assert o.prompt == 2 and 2 in app.repo.live_prompts()
+    assert len(audits(app.client)) == 2 and len(revisions(app.client)) >= 1
+    assert "audit 1: r1" in read_text(app.main_world / "ticks/P-0002-explore.md")
+
 
 
 def test_detail_tags_and_marks_new(app):
-    app_dir[:] = [app.main_world]
-    app.client = FakeClient(scripted_agent({**quiet_all(), "population": _adds_detail, **chron_defaults(),
+    app.client = FakeClient(scripted_agent({**quiet_all(), "population": adds_detail(app.main_world), **chron_defaults(),
         "chronicler:explore_route": routes({"path": "detail", "owners": ["population"]}),
         "chronicler:recall": lambda kw: [chron_json({"answer": f"New: {payload_of(kw)['newly_established']}"})]}))
     o = run_explore(app, "What do people eat in Karth City?", lambda q: "")
@@ -91,6 +138,7 @@ def test_detail_fails_twice_resets(app):
     o = run_explore(app, "What do people eat?", lambda q: "")
     assert o.prompt is None and app.repo.head() == head and app.repo.live_prompts() == [1]
     assert payload_of(chron_calls(app.client, "recall")[-1])["detail_failed"] is True
+    assert len(audits(app.client)) == 2 and len(revisions(app.client)) >= 1
 
 
 def test_stopped_in_detail_resets_and_reraises(app):
@@ -113,6 +161,7 @@ def test_paused_forces_recall(app):
         "chronicler:explore_route": routes({"path": "detail", "owners": ["population"]})}))
     assert run_explore(app, "What do people eat?", lambda q: "").prompt is None
     assert payload_of(chron_calls(app.client, "explore_route")[0])["paused"] is True
+    assert payload_of(chron_calls(app.client, "recall")[0])["paused"] is True
 
 
 def test_tick_state_round_trips_mode_and_question(app):

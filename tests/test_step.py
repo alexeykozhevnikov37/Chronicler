@@ -129,3 +129,12 @@ def test_end_of_tick_is_not_called_for_a_zero_pass(app):
     app.client = FakeClient(scripted_agent(quiet_all()))
     run_zero_pass(app, Calendar.from_world(_world_yaml(app.main_world)), 2, "explore", [], ["factions"])
     assert called == []
+
+
+def test_blocked_guard_raises_step_error_with_its_message(app):
+    (app.main_world / "stray.txt").write_text("x\n", encoding="utf-8")
+    import subprocess
+    subprocess.run(["git", "add", "-A"], cwd=app.repo.main, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "stray"], cwd=app.repo.main, check=True)
+    with pytest.raises(StepError, match="commits not made by the Chronicler"):
+        run_step(app, Span(years=1))

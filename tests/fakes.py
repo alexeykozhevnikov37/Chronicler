@@ -194,7 +194,7 @@ def chron_defaults() -> dict:
         "end_of_tick": {"digest": "", "open_threads": "", "texture": [], "used_texture": [],
                         "ongoing_shown": []},
         "chronicle": {"title": "", "narrative": "", "facts_used": []},
-        "explore_route": {"route": "recall"},
+        "explore_route": {"path": "recall", "question": "", "owners": [], "answer": "", "records": False},
         "recall": {"answer": ""},
         "notes": {"notes": [], "summary": ""},
         "genesis_turn": {"questions": []},
@@ -229,7 +229,8 @@ def raise_once(role):
 
 
 def kind_of(kwargs) -> str:
-    return _KIND.search(kwargs["system"][0]["text"]).group(1)
+    m = _KIND.search(kwargs["system"][0]["text"])
+    return m.group(1) if m else None
 
 
 def DECREE(text, kind, until=None, about=()):
