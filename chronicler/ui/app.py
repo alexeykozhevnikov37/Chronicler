@@ -1,7 +1,10 @@
 """The desktop application: main window, start menu, Load world (v10 §17.1, §17.2)."""
+import logging
 import os
 import sys
 import threading
+from dataclasses import replace
+from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
@@ -10,17 +13,21 @@ from PySide6.QtWidgets import (QApplication, QLabel, QListWidget, QListWidgetIte
 
 from chronicler.config import Settings, load_settings
 from chronicler.genesis import GenesisFlow
-from chronicler.logs import log_path, setup_logging
+from chronicler.logs import setup_logging
+from chronicler.prefs import prefs_path, save_units
 from chronicler.prompts import verify_prompts
 from chronicler.runner import make_client
 from chronicler.session import SessionError, WorldSession
 from chronicler.ui.genesis_view import GenesisView
+from chronicler.ui.menu import MenuOverlay
 from chronicler.ui.runner import Runner
 from chronicler.ui.world_view import WorldView
 from chronicler.worlds import clean_unfinished, list_worlds
 
+logger = logging.getLogger("chronicler.ui")
 NO_KEY = "Set ANTHROPIC_API_KEY to start."
 CLOSE_QUESTION = "The Chronicler is still working. Closing abandons the current action. Close anyway?"
+LEAVE_QUESTION = "The Chronicler is still working. Leaving abandons the current action. Leave anyway?"
 
 
 def apply_font(app: QApplication) -> None:
@@ -35,7 +42,7 @@ class StartMenu(QWidget):
         self.load_button = QPushButton("Load world")
         self.exit_button = QPushButton("Exit")
         self.notice = QLabel("")
-        self.log_label = QLabel(f"Log: {log_path()}")
+        self.log_label = QLabel(f"Logs: {window.settings.logs_dir}")
         self.log_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.log_label.setWordWrap(True)
         layout = QVBoxLayout(self)
@@ -84,6 +91,7 @@ class LoadWorld(QWidget):
         self.error.setText("")
         wid = self.ids[self.list.row(item)]
         w = self.main_window
+        w.select_log(wid)
         try:
             session = w.session_factory(w.settings, wid, w.client_factory(), w.runner.emit_progress)
         except SessionError as e:
@@ -113,8 +121,59 @@ class MainWindow(QMainWindow):
         self.world_view: QWidget = QWidget()
         for w in (self.start, self.load, self.genesis_view, self.world_view):
             self.stack.addWidget(w)
+        self.menu = MenuOverlay(self)
+
+    def select_log(self, world: str | None) -> Path:
+        """Write the log of `world` from now on (the application's own log when `world` is None)."""
+        return setup_logging(self.settings.logs_dir, self.settings.limits, world)
+
+    # ---- the menu overlay --------------------------------------------------
+    def show_menu(self) -> None:
+        self.menu.open(self.settings.units)
+
+    def hide_menu(self) -> None:
+        self.menu.hide()
+
+    def to_main_menu(self) -> None:
+        """Leave the open world or Genesis for the start menu, abandoning work that still runs."""
+        if self.runner.busy:
+            answer = QMessageBox.question(self, "Chronicler", LEAVE_QUESTION,
+                                          QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            if answer != QMessageBox.Yes:
+                return
+            self._stop_work()
+            if self.runner.busy:   # the worker did not end in time: its session stays open for it
+                return
+        if self.session is not None:
+            self.session.close()
+            self.session = None
+        self.hide_menu()
+        self.show_start()
+
+    def set_units(self, units: str) -> None:
+        """Keep the measuring system and give it to the open world or Genesis for their next calls."""
+        self.settings = replace(self.settings, units=units)
+        try:
+            save_units(prefs_path(), units)
+        except OSError:   # the choice still holds for this run
+            logger.exception("the units preference could not be saved")
+        if self.session is not None:
+            self.session.set_units(units)
+        flow = getattr(self.genesis_view, "_flow", None)
+        if flow is not None:
+            flow.set_units(units)
+
+    def _stop_work(self) -> None:
+        self.runner.stop(self.session.stop if self.session else self.genesis_stop.set)
+        self.runner.join(self.settings.limits.close_wait_s)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self.menu.isVisible():
+            self.menu.fit()
 
     def show_start(self) -> None:
+        self.select_log(None)
         self.stack.setCurrentWidget(self.start)
 
     def show_load(self) -> None:
@@ -145,8 +204,7 @@ class MainWindow(QMainWindow):
             if answer != QMessageBox.Yes:
                 event.ignore()
                 return
-            self.runner.stop(self.session.stop if self.session else self.genesis_stop.set)
-            self.runner.join(self.settings.limits.close_wait_s)
+            self._stop_work()
         if self.session is not None:
             self.session.close()
             self.session = None
@@ -155,7 +213,7 @@ class MainWindow(QMainWindow):
 
 def main() -> int:
     settings = load_settings()
-    setup_logging(settings.limits)
+    setup_logging(settings.logs_dir, settings.limits)
     verify_prompts(settings.prompts_dir)
     app = QApplication(sys.argv)
     apply_font(app)

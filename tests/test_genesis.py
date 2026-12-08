@@ -88,7 +88,7 @@ def existing_world(settings, world):
     import shutil
     home = settings.worlds_home
     r = Repo.init(home / "testia", home / ".agents" / "testia")
-    shutil.copytree(world, r.main / "worlds" / "testia")
+    shutil.copytree(world, r.main, dirs_exist_ok=True)
     r.commit_main("genesis")
     r.tag_prompt(1)
 
@@ -155,12 +155,12 @@ def test_confirm_creates_world(settings, client_for):
     flow = flow_of(settings, client_for, full_script(), ("image/png", b"\x89PNG"))
     wid = flow.confirm()
     r = Repo(settings.worlds_home / wid, settings.worlds_home / ".agents" / wid)
-    w = r.main / "worlds" / wid
+    w = r.main
     assert r.live_prompts() == [1] and (w / "genesis/map.png").exists() and (w / "ticks/P-0001-genesis.md").exists()
     assert read_text(next((w / "chronicle").glob("P-0001-*.md"))).endswith(SHEET["prolog"] + "\n")
     assert not (r.local_dir / GENESIS_MARKER).exists() and [x.id for x in list_worlds(settings)] == ["valdoria"]
     assert read_text(w / "world_notes.md") == "- [n-01] Name places plainly. (source: P-0001)\n"
-    assert (w / "index.yaml").exists() and (r.agent / "worlds/valdoria/world.yaml").exists()
+    assert (w / "index.yaml").exists() and (r.agent / "world.yaml").exists()
     assert r._m("log", "-1", "--format=%s").strip() == "[valdoria] P1 100-01-01 | genesis"
     assert load_yaml(read_text(w / "ticks/P-0001-genesis.md").split("---\n")[1])["paused"] is False
     assert b"\r" not in (w / "canon/general.md").read_bytes()
@@ -169,7 +169,7 @@ def test_confirm_creates_world(settings, client_for):
 def test_genesis_writes_empty_inbox(settings, client_for):
     from chronicler.inbox import load_inbox
     wid = flow_of(settings, client_for, full_script()).confirm()
-    w = settings.worlds_home / wid / "worlds" / wid
+    w = settings.worlds_home / wid
     assert (w / "inbox.yaml").exists() and load_inbox(w).items == []
 
 
@@ -185,7 +185,7 @@ def test_record_holds_answers_and_changes_but_not_denied_sheets(settings, client
     flow.answer("Low.")
     flow.deny("Make it grim.")
     wid = flow.confirm()
-    w = settings.worlds_home / wid / "worlds" / wid
+    w = settings.worlds_home / wid
     qs = read_text(w / "genesis/questions.md")
     assert qs.index("Magic?") < qs.index("Low.") < qs.index("Make it grim.")
     assert load_yaml(read_text(w / "genesis/sheet.yaml"))["tone"] == "epic"
@@ -226,7 +226,7 @@ def test_lint_errors_get_one_fix(settings, client_for):
     fix = payload_of(next(c for c in flow.client.calls if "genesis_fix" in c["system"][0]["text"]))
     assert [f["path"] for f in fix["files"]] == ["factions/karth.md"] and "ghost" in fix["files"][0]["content"]
     assert any("ghost" in e for e in fix["errors"])
-    assert "ghost" not in read_text(settings.worlds_home / wid / "worlds" / wid / "factions/karth.md")
+    assert "ghost" not in read_text(settings.worlds_home / wid / "factions/karth.md")
 
 
 def test_lint_still_failing_after_the_fix_cleans_up(settings, client_for):
@@ -250,7 +250,7 @@ def test_audit_violations_get_one_fix(settings, client_for):
     wid = flow.confirm()
     fix = payload_of(next(c for c in flow.client.calls if "genesis_fix" in c["system"][0]["text"]))
     assert "Velm rules the highlands" in fix["errors"][0] and [f["path"] for f in fix["files"]] == ["factions/velm.md"]
-    assert "no ruler" in read_text(settings.worlds_home / wid / "worlds" / wid / "factions/velm.md")
+    assert "no ruler" in read_text(settings.worlds_home / wid / "factions/velm.md")
 
 
 def test_world_files_must_match_the_sheet_and_layout(settings, client_for):
@@ -343,3 +343,28 @@ def test_failed_turn_rolls_the_flow_back(settings, client_for):
         flow.answer("Yes.")
     assert flow._log == [] and flow._asked == 0 and flow._pending == "Q?"
     assert isinstance(flow.answer("Yes."), Sheet) and payload_of(flow.client.calls[-1])["qa"][0]["answer"] == "Yes."
+
+
+def test_genesis_writes_the_world_at_the_repository_root(settings, client_for):
+    wid = flow_of(settings, client_for, full_script()).confirm()
+    root = settings.worlds_home / wid
+    assert (root / "world.yaml").is_file() and not (root / "worlds").exists()
+
+
+def test_confirm_saves_the_call_log(settings, client_for):
+    from chronicler.worlds import read_genesis_debug
+    wid = flow_of(settings, client_for, full_script()).confirm()
+    entries = read_genesis_debug(Repo(settings.worlds_home / wid, settings.worlds_home / ".agents" / wid).local_dir)
+    calls = {e["call"] for e in entries if e["kind"] == "chronicler"}
+    assert {"genesis_world", "genesis_entities"} <= calls
+    assert [e["role"] for e in entries if e["kind"] == "agent"] == ["continuity"]
+
+
+def test_set_units_reaches_the_next_call(settings, client_for):
+    script = {"chronicler:genesis_turn": seq({"question": None, "sheet": SHEET}, {"question": None, "sheet": SHEET})}
+    flow = GenesisFlow(settings, client_for(script), print, threading.Event())
+    flow.start(Premise("Valdoria", "A grain world.", None))
+    assert flow.client.calls[0]["system"][0]["text"].startswith("UNITS=SI")
+    flow.set_units("US")
+    flow.deny("Change the tone.")
+    assert flow.client.calls[1]["system"][0]["text"].startswith("UNITS=US")

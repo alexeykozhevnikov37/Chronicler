@@ -1,6 +1,5 @@
-"""The application log: one rotating file with tracebacks and call outcomes (v10 §17.1)."""
+"""The application log: one rotating file per world with tracebacks and call outcomes (v10 §17.1)."""
 import logging
-import os
 import sys
 import threading
 from logging.handlers import RotatingFileHandler
@@ -8,16 +7,16 @@ from pathlib import Path
 
 from chronicler.config import Limits
 
-LOG_ENV = "CHRONICLER_LOG"
 LOGGER = "chronicler"
 _FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 _logger = logging.getLogger(LOGGER)
 _previous_hooks: dict = {}
 
 
-def log_path() -> Path:
-    env = os.environ.get(LOG_ENV)
-    return Path(env) if env else Path.home() / ".chronicler" / "logs" / "chronicler.log"
+def log_path(logs_dir: Path, world: str | None = None) -> Path:
+    """The log file of a world, or the application's own log when no world is open."""
+    folder = Path(logs_dir) / world if world else Path(logs_dir)
+    return folder / "chronicler.log"
 
 
 def _uncaught(exc_type, exc, tb) -> None:
@@ -37,15 +36,21 @@ def close_logging() -> None:
         handler.close()
 
 
-def setup_logging(limits: Limits) -> Path:
-    """Write the log to `log_path()`, keep tracebacks of uncaught exceptions, and return the path."""
-    path = log_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
+def setup_logging(logs_dir: Path, limits: Limits, world: str | None = None) -> Path:
+    """Write the log to `log_path(logs_dir, world)`, keep tracebacks of uncaught exceptions, and return the path.
+
+    Calling it again switches the file. A folder that cannot be written costs the log, not the program."""
+    path = log_path(logs_dir, world)
     close_logging()
-    handler = RotatingFileHandler(path, maxBytes=limits.log_bytes, backupCount=limits.log_backups,
-                                  encoding="utf-8")
-    handler.setFormatter(logging.Formatter(_FORMAT))
-    _logger.addHandler(handler)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handler = RotatingFileHandler(path, maxBytes=limits.log_bytes, backupCount=limits.log_backups,
+                                      encoding="utf-8")
+    except OSError as e:
+        print(f"Chronicler: cannot write the log {path}: {e}", file=sys.stderr)
+    else:
+        handler.setFormatter(logging.Formatter(_FORMAT))
+        _logger.addHandler(handler)
     _logger.setLevel(logging.INFO)
     _logger.propagate = False
     if sys.excepthook is not _uncaught:

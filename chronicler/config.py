@@ -4,6 +4,7 @@ import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
+from chronicler.prefs import load_units, prefs_path
 from chronicler.prompts import CHRONICLER_KINDS
 from chronicler.roles import DOMAIN_ROLES, ROLES
 
@@ -78,6 +79,7 @@ DEFAULT_MODELS: dict[str, str] = {
 }
 
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
+LOGS_DIR = Path(__file__).resolve().parent.parent / "logs"
 
 _MODEL_KEYS = frozenset(ROLES) | {"chronicler"} | {chronicler_model_key(k) for k in CHRONICLER_KINDS}
 
@@ -93,10 +95,12 @@ class AppConfig:
     effort: dict[str, str] = field(default_factory=dict)
     prompts_dir: Path = Path("prompts")
     limits: Limits = field(default_factory=Limits)
+    units: str = "SI"
 
     @property
     def world_rel(self) -> str:
-        return f"worlds/{self.world}"
+        """The world folder's path inside the repository: the repository root, so the empty string."""
+        return ""
 
 
 @dataclass(frozen=True)
@@ -107,7 +111,9 @@ class Settings:
     models: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_MODELS))
     effort: dict[str, str] = field(default_factory=dict)
     prompts_dir: Path = PROMPTS_DIR
+    logs_dir: Path = LOGS_DIR
     limits: Limits = field(default_factory=Limits)
+    units: str = "SI"
 
 
 def load_settings(path: Path | None = None) -> Settings:
@@ -135,10 +141,14 @@ def load_settings(path: Path | None = None) -> Settings:
             kwargs[k] = app[k]
     if "prompts_dir" in app:
         kwargs["prompts_dir"] = Path(app["prompts_dir"])
-    return Settings(models={**DEFAULT_MODELS, **models}, effort=effort, limits=Limits(**lim), **kwargs)
+    logs_dir = os.environ.get("CHRONICLER_LOG_DIR") or app.get("logs_dir")
+    if logs_dir:
+        kwargs["logs_dir"] = Path(logs_dir)
+    return Settings(models={**DEFAULT_MODELS, **models}, effort=effort, limits=Limits(**lim),
+                    units=load_units(prefs_path()), **kwargs)
 
 
 def world_config(s: Settings, world_id: str) -> AppConfig:
     return AppConfig(repo=s.worlds_home / world_id, agent=s.worlds_home / ".agents" / world_id,
                      world=world_id, branch=s.branch, remote=s.remote, models=dict(s.models),
-                     effort=dict(s.effort), prompts_dir=s.prompts_dir, limits=s.limits)
+                     effort=dict(s.effort), prompts_dir=s.prompts_dir, limits=s.limits, units=s.units)

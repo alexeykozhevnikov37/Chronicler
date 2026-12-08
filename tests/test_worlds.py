@@ -22,7 +22,7 @@ def test_world_id_needs_letters():
 def test_list_and_clean(tmp_path, world, git_env):
     s = Settings(worlds_home=tmp_path)
     done = Repo.init(tmp_path / "testia", tmp_path / ".agents/testia")
-    shutil.copytree(world, done.main / "worlds/testia")
+    shutil.copytree(world, done.main, dirs_exist_ok=True)
     done.commit_main("genesis"); done.tag_prompt(1)
     half = Repo.init(tmp_path / "half", tmp_path / ".agents/half")
     (half.local_dir / GENESIS_MARKER).write_text("", encoding="utf-8")
@@ -39,3 +39,14 @@ def test_list_and_clean(tmp_path, world, git_env):
 def test_list_worlds_missing_home(tmp_path):
     assert list_worlds(Settings(worlds_home=tmp_path / "none")) == []
     assert clean_unfinished(Settings(worlds_home=tmp_path / "none")) == []
+
+
+def test_read_genesis_debug_tolerates_a_missing_or_broken_file(tmp_path):
+    from chronicler.worlds import GENESIS_DEBUG, read_genesis_debug
+    assert read_genesis_debug(tmp_path) == []
+    (tmp_path / GENESIS_DEBUG).write_text('{not json', encoding='utf-8')
+    assert read_genesis_debug(tmp_path) == []
+    (tmp_path / GENESIS_DEBUG).write_text('{"a": 1}', encoding='utf-8')
+    assert read_genesis_debug(tmp_path) == []
+    (tmp_path / GENESIS_DEBUG).write_text('[{"kind": "chronicler"}]', encoding='utf-8')
+    assert read_genesis_debug(tmp_path) == [{'kind': 'chronicler'}]

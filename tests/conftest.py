@@ -103,7 +103,7 @@ def repo(tmp_path, world, git_env):
     subprocess.run(["git", "init", "-q", "--bare", "-b", "master", str(remote)], check=True)
     subprocess.run(["git", "clone", "-q", str(remote), str(main)], check=True)
     subprocess.run(["git", "config", "core.autocrlf", "false"], cwd=main, check=True)
-    shutil.copytree(world, main / "worlds" / "testia")
+    shutil.copytree(world, main, dirs_exist_ok=True)
     r = Repo(main, agent)
     r.commit_main("genesis")
     r.tag_prompt(1)
@@ -122,6 +122,8 @@ def prompts(tmp_path):
     (d / "Continuity-preflight-prompt.md").write_text("ROLE=continuity PREFLIGHT\n", encoding="utf-8")
     for k in KINDS:
         prompt_path(d, k).write_text(f"ROLE=chronicler KIND={k}\n", encoding="utf-8")
+    for u in ("SI", "US"):
+        (d / f"Units-{u}.md").write_text(f"UNITS={u}\n", encoding="utf-8")
     return d
 
 
@@ -138,4 +140,4 @@ def app(repo, prompts):
 def settings(tmp_path, prompts, git_env):
     from chronicler.config import Settings
 
-    return Settings(worlds_home=tmp_path / "home", prompts_dir=prompts)
+    return Settings(worlds_home=tmp_path / "home", prompts_dir=prompts, logs_dir=tmp_path / "logs")

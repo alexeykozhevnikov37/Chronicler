@@ -1,9 +1,10 @@
 """Genesis: from a premise to a world repository (§5, §6, §10.8, §17.2)."""
 from __future__ import annotations
 
+import json
 import threading
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import yaml
@@ -29,7 +30,7 @@ from .state import load_state
 from .technology import parse_tech, validate_tech
 from .textio import dump_yaml, load_yaml, read_text, write_text
 from .world import SHEET_SCHEMA, check_sheet, notes_lines, validate_world_yaml
-from .worlds import AGENTS_DIR, GENESIS_MARKER, remove_tree, clean_unfinished, world_id
+from .worlds import AGENTS_DIR, GENESIS_DEBUG, GENESIS_MARKER, remove_tree, clean_unfinished, world_id
 
 CANON_FILES = ("general", "environment", "arcana", "population", "economy", "culture", "factions", "conflicts")
 TECH_FILES = ("general", "arcana", "population", "economy", "culture", "factions", "conflicts")
@@ -78,12 +79,17 @@ class GenesisFlow:
         self.stop = stop
         self.call_log: list[dict] = []
         self.env = ChronEnv(client, settings.models, settings.effort, settings.prompts_dir,
-                            settings.limits, progress, stop.is_set, self.call_log)
+                            settings.limits, progress, stop.is_set, self.call_log, settings.units)
         self.premise: Premise | None = None
         self.sheet: Sheet | None = None
         self._log: list[dict] = []      # {"question", "answer"} and {"change"} entries, in order
         self._asked = 0                 # questions answered in the current round
         self._pending: str | None = None
+
+    def set_units(self, units: str) -> None:
+        """The measuring system for the calls from now on."""
+        self.settings = replace(self.settings, units=units)
+        self.env.units = units
 
     # ---- the conversation ------------------------------------------------
     def start(self, p: Premise) -> Question | Sheet:
@@ -292,7 +298,7 @@ class GenesisFlow:
         repo = Repo.init(main, agent, s.branch)
         repo.remote = s.remote
         (repo.local_dir / GENESIS_MARKER).write_text("", encoding="utf-8")
-        world = main / "worlds" / wid
+        world = main
         premise = {"name": self.premise.name, "description": self.premise.description}
 
         world_files = chron.ask(
@@ -335,6 +341,7 @@ class GenesisFlow:
                         for e in self.call_log if e.get("kind") == "chronicler"])
         write_record(world, record)
 
+        write_text(repo.local_dir / GENESIS_DEBUG, json.dumps(self.call_log, ensure_ascii=False) + "\n")
         repo.commit_main(f"[{wid}] P1 {start} | genesis")
         repo.tag_prompt(1)
         repo.push_prompt(1)

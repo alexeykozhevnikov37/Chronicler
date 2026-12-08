@@ -8,6 +8,7 @@ from chronicler.session import Rejected, UndoNotice
 from chronicler.ui import texts
 from chronicler.ui.texts import ERROR_STYLE
 from chronicler.ui.debug_view import DebugDialog
+from chronicler.ui.menu import menu_button, top_row
 from chronicler.ui.actions_view import ChoiceBlockWidget, NextActions, QuestionWidget
 
 HOURGLASS = ("⏳", "⌛")
@@ -153,6 +154,7 @@ class WorldView(QWidget):
         self.debug_button.setToolTip("Debug")
         self.debug_button.setFixedSize(DEBUG_SIDE, DEBUG_SIDE)
         self.debug_button.clicked.connect(self._debug_clicked)
+        self.menu_button = menu_button(window)
 
         # Only the message scrolls; the waiting text, the status and the actions stay in view.
         messages = QWidget()
@@ -167,6 +169,7 @@ class WorldView(QWidget):
         debug_row.addStretch()
         debug_row.addWidget(self.debug_button)
         right = QVBoxLayout()
+        right.addLayout(top_row(self.menu_button))
         right.addWidget(self.header_label)
         right.addWidget(self.message_scroll, 1)
         for w in (self.waiting_label, self.status, self.notice_label):
@@ -252,8 +255,7 @@ class WorldView(QWidget):
         is_last = self._is_last_selected()
         self.message_view.show_message(message, is_last)
         running = self._running()
-        kind = self._action_kind if self._acting else (message.kind if message else "")
-        self.header_label.setVisible(is_last and running and kind in HEADER_KINDS)
+        self.header_label.setVisible(is_last and running and self._kind() in HEADER_KINDS)
         self.waiting_label.setVisible(is_last and running)
         self.status.setVisible(is_last)
         self.actions.setVisible(is_last and not running)
@@ -262,9 +264,16 @@ class WorldView(QWidget):
         self._update_texts()
         self._update_timer(running)
 
+    def _kind(self) -> str:
+        """The kind of the action that is running (or of the last message, when it is still running)."""
+        if self._acting:
+            return self._action_kind
+        last = self._last()
+        return last.kind if last is not None else ""
+
     def _update_texts(self) -> None:
         self.header_label.setText(texts.header_text(self._span))
-        self.waiting_label.setText(texts.waiting_text(self._event, self._phase))
+        self.waiting_label.setText(texts.waiting_text(self._event, self._phase, self._kind()))
 
     def _update_timer(self, running: bool) -> None:
         if running and not self.timer.isActive():

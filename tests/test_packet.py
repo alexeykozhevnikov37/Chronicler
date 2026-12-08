@@ -118,3 +118,15 @@ def test_about_status_ended_and_tombstone(world):
     assert about_status(ix, ["velm", "old-king", "karth"]) == [
         {"id": "velm", "status": "ended"}, {"id": "old-king", "status": "tombstone"},
         {"id": "karth", "status": "active"}]
+
+
+def test_packet_diff_paths_have_no_leading_slash(ctx, monkeypatch):  # noqa: F811
+    seen = []
+    monkeypatch.setattr(ctx.repo, 'commit_diff', lambda sha, paths: seen.append(list(paths)) or '')
+    ctx.client = FakeClient(scripted_agent({'factions': quiet_with()}))
+    rec = run_agent_call(ctx, 'factions', {'mode': 'tick', 'mandatory': []}, ['factions/karth.md'], [])
+    s = load_yaml(dump_yaml(call_summary(rec)))
+    build_packet(repo=ctx.repo, cfg=ctx.cfg, world=ctx.cfg.repo / ctx.cfg.world_rel, pass_id='T1',
+                 period=None, mandatory=[], calls=[s], inbox=ctx.inbox, index=ctx.index, tick=1,
+                 today=WorldDate(110, 1, 1))
+    assert seen and all(not p.startswith('/') for p in seen[0]) and 'factions' in seen[0] and 'technology' in seen[0]

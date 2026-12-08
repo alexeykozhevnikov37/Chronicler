@@ -135,17 +135,17 @@ There is `world_notes.md` file.
 
 ## 6. Repository layout
 
-Each world is its own git repository, kept as a folder `<world>/` inside the worlds home folder. The worlds home is configuration. The repository holds the world under `worlds/<world>/`, so a world repository has exactly one entry in `worlds/`. The application's code lives elsewhere.
+Each world is its own git repository, kept as a folder `<world>/` inside the worlds home folder (default `~/Chronicler/worlds`, so a world lives at `~/Chronicler/worlds/ruruk/`). The worlds home is configuration. The repository root is the world folder: the world's files sit directly in it, and the slug appears in the path once. The application's code lives elsewhere.
 
 ```
 <worlds home>/
-  <world>/                        one git repository per world
+  <world>/                        one git repository per world; its root is the world folder, laid out as below
     .git/chronicler/              the application's local files for this world, never committed:
-                                  messages.jsonl (§17.4), app.log (Recall reads), the lock file
-    worlds/<world>/               the world folder, laid out as below
+                                  messages.jsonl (§17.4), genesis-debug.json (§17.6), app.log (Recall reads),
+                                  the lock file
   .agents/<world>/                the world's agent folder (a worktree of <world>/)
 
-worlds/<world>/
+<world>/
   world.yaml                    immutable
   world_notes.md                the user's standing notes; created by Genesis and empty by default
   state.yaml
@@ -417,7 +417,7 @@ Upstream events are selected by the app in two passes: first those of importance
 
 ### 8.3 Report of a domain agent
 
-The report is the agent's final message: one JSON object. Its JSON schema is fixed in code and sent with every request as the required output format, so the model must return an object of that shape. The app checks the object again against the same schema, then against the rules below that a schema cannot express (ids, dates, the period, who may receive a request). An invalid report gets one request to correct it.
+The report is the agent's final message: one JSON object. Its JSON schema is fixed in code and sent with every request as the required output format, so the model must return an object of that shape. The app checks the object again against the same schema, then against the rules below that a schema cannot express (ids, dates, the period, who may receive a request). An invalid report gets one request to correct it. The schema that is sent leaves out the keywords the API does not accept (`minimum`, `maximum`, `maxItems`, a `minItems` above 1, length limits); the app's own check uses the full schema, so those limits still hold and a breach gets the same one correction. The same applies to the schemas of the Chronicler model's answers.
 
 | Field | Content |
 |---|---|
@@ -891,6 +891,8 @@ Done by code: checking spans; writing `world_notes.md` from Intake's notes, with
 
 The user's replies to the system's own questions are choices in a choice block (§17.5) or text. Text that states a fact (an Inquiry answer, a confirmation answer) is judged only by preflight, which may find it `unclear`; text that names a decree to replace is matched by code; text that answers a Genesis or Explore question is read by the Chronicler model that asked it.
 
+**Units.** Every model call starts its system prompt with the text for the user's measuring system (§17.1); this is the only text the application adds to a role's prompt.
+
 **Generated options stay out of the record.** The brief and the three generated options of a choice block are stored only in the message log (`.git/chronicler/messages.jsonl`, §17.4), which no model reads. An option reaches an agent, a pass record, canon or a chronicle entry only when the user chooses it, and then only as the chosen text. Options not chosen, and Genesis sheets that were denied, never reach any model call or any file in the repository.
 
 ---
@@ -922,7 +924,8 @@ Settled since v9: the Inquiry answers (§10.9), the confirmation of a conflictin
 - A PySide6 desktop application. Every text is in Verdana, falling back to the system sans-serif.
 - One world is open at a time. Model calls and git work run on a background thread; the window stays responsive and receives progress from the work as it happens.
 - An API credential is read from the environment. Without one, the start menu says so and New world and Load world are disabled.
-- The application writes one rotating log file, `~/.chronicler/logs/chronicler.log` (the environment variable `CHRONICLER_LOG` names another file). It holds the start, every failure with its traceback (also the uncaught ones and those on the background thread), every failed git command and one line per model call (what it was, seconds, tokens, why it failed). It never holds a prompt or a model answer; a failure message may quote a short piece of what the model wrote. Its size and the number of old files kept are `Limits.log_bytes` and `Limits.log_backups`. The start menu shows its path.
+- The application writes one rotating log file per world, `logs/<world>/chronicler.log` in the application's folder, and its own log, `logs/chronicler.log`, while no world is open (Load world, Genesis before the name is known, the start menu). The folder is `[app] logs_dir` in the configuration file, or the environment variable `CHRONICLER_LOG_DIR`; `logs/` is ignored by git. The log switches when a world is opened, when Genesis gets a name and when the user returns to the start menu. A folder that cannot be written costs the log, not the program: one line goes to the console. A log holds the start, every failure with its traceback (also the uncaught ones and those on the background thread), every failed git command and one line per model call (what it was, seconds, tokens, why it failed). It never holds a prompt or a model answer; a failure message may quote a short piece of what the model wrote. Its size and the number of old files kept are `Limits.log_bytes` and `Limits.log_backups`. The start menu shows the logs folder.
+- The user's measuring system, `SI` (default) or `US`, is set in the menu (§17.8) and kept in `~/.chronicler/preferences.json` (the environment variable `CHRONICLER_PREFS` names another file). The first part of every system prompt, for a sub-agent and for the Chronicler model alike, is the text of `prompts/Units-SI.md` or `prompts/Units-US.md`: real-world measures written from then on use that system. Figures already in the files stay as they are.
 - Closing the window while work runs asks "The Chronicler is still working. Closing abandons the current action. Close anyway?". On yes, the work is stopped; the guard of the next prompt (§10.2) abandons what it left.
 
 ### 17.2 Start menu and Genesis
@@ -962,6 +965,7 @@ Settled since v9: the Inquiry answers (§10.9), the confirmation of a conflictin
 | Conflict | The Chronicler thinks about war... |
 | Continuity | The Chronicler thinks about the future and the past... |
 | Weighing an Inquiry answer (preflight and the raising agent's call) | The Chronicler thinks about Fate |
+| Anything else during Explore (Chronicler model calls) | The Chronicler ponders over your question... |
 | Anything else (Chronicler model calls, git, lint) | The Chronicler thinks about philosophy... |
 
 - The status line: `<World name> Year <Y>`, then `Month <M>` when the span of the last step (the user's or the Chronicler's) had a non-zero month count, then `Day <D>` when it had a non-zero day count; a shown day always brings its month. After Genesis, before any step, only the year is shown. Under it, "Ongoing events:" and at most 7 entries from `state.yaml` `ongoing_shown`, each as `<entity name>: <what>`. Other ongoing conditions still exist in their entity files; they are only not listed here.
@@ -1014,9 +1018,19 @@ A Debug button on any selected message that has a response: a small square butto
 - the app's moves: files archived, revived and restored;
 - for Recall, the files read, from `.git/chronicler/app.log`.
 
+The Genesis message has no action of its own in the log, so Genesis saves its call log (every Chronicler call and the starting audit) in `.git/chronicler/genesis-debug.json` just before it commits, and the Genesis message takes its debug entries from that file when the world is first opened. A world made before this file existed shows an empty list.
+
 ### 17.7 Interruptions and Undo
 
 - **Progress.** The engine reports progress through a callback it is given: an event when a model call starts (with its role or Chronicler call kind), when the span is known, when a choice block is needed, and when the action ends. The window turns these into the waiting text, the header and the blocks.
 - **Stopping.** Closing the window sets a stop flag. The engine checks it between model turns, between calls and before the tick starts, and then raises; a model request already sent is not waited for. Work stopped in the middle is unfinished work for the guard of the next prompt (§10.2), which tags it `abandoned/<hash>` and resets to the last live tag.
 - **Blocks that are not answered.** An Inquiry block survives closing, because the pause is recorded in `state.yaml` and tagged (§10.9); on the next open it is shown again from the message log. A confirmation block, a decree-cap block and an Explore clarifying question do not survive: nothing of their action was committed, and on the next open the message is marked "Abandoned when the Chronicler was closed." with no response. Genesis does not survive either; its world repository is only created after the sheet is confirmed (§10.8 step 7), and a folder left without `P-0001` by a crash during the writing is deleted the next time the start menu opens.
 - **Undo** creates no message. After a successful Undo, the main area shows a notice under the remaining last message: what was undone, the date the world is back at and the number of commits, for example "Undone: Observe: 23 years. The world is back at 3876-01-01; 14 commits removed." The notice is not stored and goes when another action starts.
+
+### 17.8 Menu
+
+The Genesis screens (the premise, the questions, the world sheet) and the World screen each show a small menu button (☰, tooltip "Menu") in the top right. It opens an overlay inside the window, over the screen, and no other window; Escape closes it.
+
+- **To main menu.** Closes the open world (or drops the Genesis in progress) and shows the start menu. If work is running, it asks "The Chronicler is still working. Leaving abandons the current action. Leave anyway?" first; on yes the work is stopped as when the window is closed (§17.7), and Genesis removes its unfinished world folder (§10.8 step 7). The log switches back to the application's own (§17.1).
+- **Settings.** One setting, "Metric system", with the choices `US` and `SI`. A choice is kept at once (§17.1) and applies to the model calls that start after it; a call that is already running keeps the old one. Back returns to the menu.
+- **Exit.** Closes the window (§17.1, §17.7).

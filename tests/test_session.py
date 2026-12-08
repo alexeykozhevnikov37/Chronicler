@@ -23,7 +23,7 @@ def session(tmp_path, world, settings):
     subprocess.run(["git", "init", "-q", "--bare", "-b", "master", str(remote)], check=True)
     subprocess.run(["git", "clone", "-q", str(remote), str(main)], check=True)
     subprocess.run(["git", "config", "core.autocrlf", "false"], cwd=main, check=True)
-    shutil.copytree(world, main / "worlds" / "testia")
+    shutil.copytree(world, main, dirs_exist_ok=True)
     r = Repo(main, settings.worlds_home / ".agents" / "testia")
     r.commit_main("genesis")
     r.tag_prompt(1)
@@ -224,3 +224,25 @@ def test_answer_after_explore_while_paused(session):
     session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N.")}))
     m = session.answer_inquiry(Choice(1, "The clans rule."))
     assert m is paused and m.state == "done" and not session.status().paused
+
+
+def test_genesis_message_carries_the_debug_entries(tmp_path, world, settings):
+    from chronicler.worlds import GENESIS_DEBUG
+    main = settings.worlds_home / "testia"
+    r = Repo.init(main, settings.worlds_home / ".agents" / "testia")
+    shutil.copytree(world, main, dirs_exist_ok=True)
+    r.commit_main("genesis")
+    r.tag_prompt(1)
+    (r.local_dir / GENESIS_DEBUG).write_text('[{"kind": "chronicler", "call": "genesis_world"}]', encoding="utf-8")
+    s = WorldSession.open(settings, "testia", FakeClient([]), lambda e: None)
+    try:
+        assert s.messages.items[0].kind == "genesis"
+        assert s.messages.items[0].debug == [{"kind": "chronicler", "call": "genesis_world"}]
+    finally:
+        s.close()
+
+
+def test_set_units_changes_what_the_next_call_gets(session):
+    assert session.app.cfg.units == "SI"
+    session.set_units("US")
+    assert session.app.cfg.units == "US" and session.app.env.units == "US"

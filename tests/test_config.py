@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 
@@ -18,7 +20,7 @@ def test_settings_defaults_and_file(tmp_path, monkeypatch):
     s = load_settings(p)
     c = world_config(s, "valdoria")
     assert (c.repo, c.agent, c.world) == (Path("W/valdoria"), Path("W/.agents/valdoria"), "valdoria")
-    assert c.limits.ongoing_shown == 5 and c.world_rel == "worlds/valdoria"
+    assert c.limits.ongoing_shown == 5 and c.world_rel == ""
     p.write_text('[limits]\nnope=1\n', encoding="utf-8")
     with pytest.raises(ValueError):
         load_settings(p)
@@ -109,3 +111,31 @@ def test_unknown_chronicler_kind_in_models_is_rejected(tmp_path):
     f.write_text('[models]\nchronicler_nope = "m"\n', encoding="utf-8")
     with pytest.raises(ValueError, match="unknown role"):
         load_settings(f)
+
+
+def test_logs_dir_default_is_the_project_logs_folder(tmp_path, monkeypatch):
+    import chronicler
+    from chronicler.config import load_settings
+    monkeypatch.delenv("CHRONICLER_LOG_DIR", raising=False)
+    s = load_settings(tmp_path / "none.toml")
+    assert s.logs_dir == Path(chronicler.__file__).resolve().parent.parent / "logs"
+
+
+def test_logs_dir_from_toml_and_env(tmp_path, monkeypatch):
+    from chronicler.config import load_settings
+    monkeypatch.delenv("CHRONICLER_LOG_DIR", raising=False)
+    p = tmp_path / "c.toml"
+    p.write_text('[app]\nlogs_dir = "L"\n', encoding="utf-8")
+    assert load_settings(p).logs_dir == Path("L")
+    monkeypatch.setenv("CHRONICLER_LOG_DIR", str(tmp_path / "E"))
+    assert load_settings(p).logs_dir == tmp_path / "E"
+
+
+def test_settings_read_units_from_prefs(tmp_path, monkeypatch):
+    from chronicler.config import load_settings
+    prefs = tmp_path / "prefs.json"
+    prefs.write_text('{"units": "US"}', encoding="utf-8")
+    monkeypatch.setenv("CHRONICLER_PREFS", str(prefs))
+    assert load_settings(tmp_path / "none.toml").units == "US"
+    monkeypatch.setenv("CHRONICLER_PREFS", str(tmp_path / "missing.json"))
+    assert load_settings(tmp_path / "none.toml").units == "SI"

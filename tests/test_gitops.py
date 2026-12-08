@@ -2,7 +2,7 @@ import shutil, subprocess, pytest
 from chronicler.gitops import *
 from chronicler.textio import write_text
 
-W = "worlds/testia"
+W = ""
 
 def test_call_cycle(repo):
     base = repo.start_call("T1-1-factions")
@@ -10,7 +10,7 @@ def test_call_cycle(repo):
     write_text(repo.agent / W / "factions" / "new.md", "x")
     (repo.agent / W / "factions" / "velm.md").unlink()
     assert repo.commit_call("factions call")
-    assert sorted(repo.changed_files("T1-1-factions")) == [f"{W}/factions/new.md", f"{W}/factions/velm.md"]
+    assert sorted(repo.changed_files("T1-1-factions")) == [f"factions/new.md", f"factions/velm.md"]
     assert not (repo.main / W / "factions" / "new.md").exists()      # master untouched until merge
     sha = repo.merge_call("T1-1-factions", "[testia] T1 | Factions: x")
     repo.finish_call("T1-1-factions")
@@ -21,7 +21,7 @@ def test_partial_merge_and_moved_master(repo):
     repo.start_call("T1-2-economy")
     write_text(repo.agent / W / "economy" / "a.md", "a"); write_text(repo.agent / W / "economy" / "b.md", "b")
     repo.commit_call("eco")
-    repo.merge_call("T1-2-economy", "s", only=[f"{W}/economy/a.md"])
+    repo.merge_call("T1-2-economy", "s", only=[f"economy/a.md"])
     assert (repo.main / W / "economy" / "a.md").exists() and not (repo.main / W / "economy" / "b.md").exists()
     repo.finish_call("T1-2-economy")
     repo.start_call("T1-3-culture"); write_text(repo.agent / W / "culture" / "c.md", "c"); repo.commit_call("c")
@@ -48,11 +48,11 @@ def test_lock_reentrant(repo):
 
 def test_no_remote_guard_and_push(tmp_path, world, git_env):
     r = Repo.init(tmp_path / "w", tmp_path / ".agents/w")
-    shutil.copytree(world, r.main / "worlds/testia")
+    shutil.copytree(world, r.main, dirs_exist_ok=True)
     r.commit_main("genesis"); r.tag_prompt(1); r.push_prompt(1); r.setup_agent_folder()
     assert not r.has_remote() and r.guard().ok
     r.fetch()
-    assert r.show("P-0001", "worlds/testia/world.yaml").startswith("name: Testia")
+    assert r.show("P-0001", "world.yaml").startswith("name: Testia")
     assert r.show("P-0001", "nope.txt") is None
     assert r.tag_date("P-0001") == r.tag_date("P-0001")[:10] and len(r.tag_date("P-0001")) == 10
     r.tag_prompt(2)
@@ -120,7 +120,7 @@ def test_file_becomes_directory_and_only_with_deletion(repo):
     (repo.agent / W / "factions" / "velm.md").unlink()
     write_text(repo.agent / W / "factions" / "z.md", "z")
     repo.commit_call("c2")
-    repo.merge_call("c2", "s", only=[f"{W}/factions/velm.md"])
+    repo.merge_call("c2", "s", only=[f"factions/velm.md"])
     assert not (repo.main / W / "factions" / "velm.md").exists()
     assert not (repo.main / W / "factions" / "z.md").exists()
 
@@ -142,19 +142,19 @@ def test_agent_folder_must_be_own_worktree(repo, tmp_path):
 
 
 def test_commit_diff_and_restore_tree(repo):
-    w = repo.main / "worlds/testia"
+    w = repo.main
     base = repo.head()
     (w / "factions").mkdir(exist_ok=True)
     (w / "factions/new.md").write_text("x\n", encoding="utf-8")
     sha = repo.commit_main("add new")
-    assert "factions/new.md" in repo.commit_diff(sha, ["worlds/testia/factions"])
-    assert repo.commit_diff(sha, ["worlds/testia/economy"]) == ""
+    assert "factions/new.md" in repo.commit_diff(sha, ["factions"])
+    assert repo.commit_diff(sha, ["economy"]) == ""
     assert repo.commit_diff(sha, []) == ""
-    head = repo.restore_tree(base, "worlds/testia", "reset")
+    head = repo.restore_tree(base, "", "reset")
     assert head is not None and not (w / "factions/new.md").exists()
     assert repo._m("rev-list", "--count", f"{base}..HEAD").strip() == "2"
     assert repo._m("status", "--porcelain").strip() == ""
-    assert repo.restore_tree(base, "worlds/testia", "again") is None
+    assert repo.restore_tree(base, "", "again") is None
 
 
 def _recorded_git(monkeypatch, platform):

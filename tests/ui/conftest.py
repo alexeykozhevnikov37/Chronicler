@@ -9,12 +9,18 @@ import pytest  # noqa: E402
 from chronicler.gitops import Repo  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _own_prefs(tmp_path, monkeypatch):
+    """The units preference of a UI test never reaches the user's real file."""
+    monkeypatch.setenv("CHRONICLER_PREFS", str(tmp_path / "prefs.json"))
+
+
 @pytest.fixture
 def many_worlds(settings, world):
     for i in range(7):
         wid = f"world-{i}"
         r = Repo.init(settings.worlds_home / wid, settings.worlds_home / ".agents" / wid)
-        shutil.copytree(world, r.main / "worlds" / wid)
+        shutil.copytree(world, r.main, dirs_exist_ok=True)
         r.commit_main("genesis")
         r.tag_prompt(1)
     return settings

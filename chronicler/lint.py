@@ -364,7 +364,8 @@ def lint_world(world: Path, limits: Limits) -> list[LintError]:
     """Every file of a world folder: layout, parse, entity, duplicate, link, date, tech and canon caps."""
     world = Path(world)
     ctx = _Ctx("continuity", "genesis", world, world, [], Index(), limits, _state_period(world), [])
-    for f in sorted(p for p in world.rglob("*") if p.is_file()):
+    # The world is the repository root, so its git folder is not part of the world.
+    for f in sorted(p for p in world.rglob("*") if p.is_file() and p.relative_to(world).parts[0] != ".git"):
         path = f.relative_to(world).as_posix()
         try:
             ok = normalize_path(path) == path

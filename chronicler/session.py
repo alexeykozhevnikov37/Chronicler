@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from . import narrate
 from .actions import Declined, InputRejected, check_span, run_intervene, run_observe, span_words
@@ -22,6 +22,7 @@ from .runner import CallFailed
 from .state import load_state
 from .step import Refused, StepError, StepResult, answer_inquiry
 from .tick import App, _world_yaml
+from .worlds import read_genesis_debug
 
 
 class SessionError(Exception):
@@ -94,6 +95,7 @@ class WorldSession:
                 m.prompts = [1]
                 m.parts.append(Part("narrative", 1, narrate.chronicle_text(app.main_world, 1) or ""))
                 m.state = "done"
+                m.debug = read_genesis_debug(repo.local_dir)
                 log.save()
         except BaseException:
             stack.close()
@@ -102,6 +104,10 @@ class WorldSession:
 
     def close(self) -> None:
         self._stack.close()
+
+    def set_units(self, units: str) -> None:
+        """The measuring system for the calls from now on."""
+        self.app.cfg = replace(self.app.cfg, units=units)
 
     def stop(self) -> None:
         self.app.stop.set()

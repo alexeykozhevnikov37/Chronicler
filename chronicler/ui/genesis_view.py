@@ -9,7 +9,9 @@ from PySide6.QtWidgets import (QFileDialog, QFormLayout, QHBoxLayout, QLabel, QL
 from chronicler.calendar import is_standard
 from chronicler.genesis import Premise, Question, Sheet
 from chronicler.ui import texts
+from chronicler.ui.menu import menu_button, top_row
 from chronicler.ui.texts import ERROR_STYLE
+from chronicler.worlds import world_id
 
 NAME_TIP = "World name cannot be changed"
 CHANGES = "Things to change"
@@ -58,7 +60,9 @@ class GenesisView(QWidget):
         self.error_label.setWordWrap(True)
         self.error_label.setStyleSheet(ERROR_STYLE)
         self.back_button = QPushButton("Back")
+        self.menu_button = menu_button(window)
         layout = QVBoxLayout(self)
+        layout.addLayout(top_row(self.menu_button))
         layout.addWidget(self.pages)
         layout.addWidget(self.error_label)
         layout.addWidget(self.back_button)
@@ -211,6 +215,10 @@ class GenesisView(QWidget):
     def _send_premise(self) -> None:
         w = self.main_window
         premise = Premise(self.name_edit.text(), self.description_edit.toPlainText(), self._image)
+        try:
+            w.select_log(world_id(premise.name))
+        except ValueError:   # a name without letters is rejected by the flow
+            pass
         if self._flow is None:
             self._flow = w.genesis_factory(w.settings, w.client_factory(), w.runner.emit_progress,
                                            w.genesis_stop)

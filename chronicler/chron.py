@@ -10,7 +10,7 @@ from jsonschema import Draft202012Validator
 
 from .config import Limits, chronicler_model_key
 from .logs import log_call
-from .prompts import CHRONICLER_KINDS, chronicler_prompt_name, read_prompt
+from .prompts import CHRONICLER_KINDS, chronicler_prompt_name, compose_system
 from .report import ReportError, parse_report
 from .runner import CallFailed, ChronSession, Stopped
 from .state import load_state
@@ -30,6 +30,7 @@ class ChronEnv:
     progress: Callable[[dict], None]
     stop: Callable[[], bool]
     call_log: list[dict]
+    units: str = "SI"
 
 
 def prompt_path(prompts_dir: Path, kind: str) -> Path:
@@ -60,7 +61,7 @@ def ask(env: ChronEnv, kind: str, payload: dict, schema: dict, *,
             {"type": "image", "source": {"type": "base64", "media_type": media,
                                          "data": base64.b64encode(data).decode("ascii")}}
             for media, data in images]
-    system = read_prompt(env.prompts_dir, chronicler_prompt_name(kind))
+    system = compose_system(env.prompts_dir, chronicler_prompt_name(kind), env.units)
     model_key = chronicler_model_key(kind)
     session = ChronSession(env.client, env.models.get(model_key, env.models["chronicler"]), system,
                            env.limits, env.effort.get(model_key, env.effort.get("chronicler")), env.stop, tools, roll)
