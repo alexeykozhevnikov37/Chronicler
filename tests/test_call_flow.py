@@ -6,7 +6,7 @@ from chronicler.index import build_index, write_index
 from chronicler.lint import lint_call, passing_files
 from chronicler.tools import ToolBox, minimal_set
 
-W = "worlds/testia"
+W = ""
 CAL = Calendar([(f"M{i:02d}", 30) for i in range(1, 13)], [])
 
 def test_one_call_from_branch_to_master(repo):
@@ -25,7 +25,7 @@ def test_one_call_from_branch_to_master(repo):
         box.write_file(path, dump_entity(e))
     repo.commit_call("factions call")
 
-    changed = [p.removeprefix(W + "/") for p in repo.changed_files("T1-6-factions")]
+    changed = [p.removeprefix(W) for p in repo.changed_files("T1-6-factions")]
     errs = lint_call("factions", "tick", main_w, agent_w, changed, index, L, period=period, dossier_own=own)
     assert errs == [] and sorted(passing_files(changed, errs)) == sorted(own)
 

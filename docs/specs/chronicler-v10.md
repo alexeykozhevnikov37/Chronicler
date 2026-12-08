@@ -135,17 +135,16 @@ There is `world_notes.md` file.
 
 ## 6. Repository layout
 
-Each world is its own git repository, kept as a folder `<world>/` inside the worlds home folder. The worlds home is configuration. The repository holds the world under `worlds/<world>/`, so a world repository has exactly one entry in `worlds/`. The application's code lives elsewhere.
+Each world is its own git repository, kept as a folder `<world>/` inside the worlds home folder (default `~/Chronicler/worlds`, so a world lives at `~/Chronicler/worlds/ruruk/`). The worlds home is configuration. The repository root is the world folder: the world's files sit directly in it, and the slug appears in the path once. The application's code lives elsewhere.
 
 ```
 <worlds home>/
-  <world>/                        one git repository per world
+  <world>/                        one git repository per world; its root is the world folder, laid out as below
     .git/chronicler/              the application's local files for this world, never committed:
                                   messages.jsonl (§17.4), app.log (Recall reads), the lock file
-    worlds/<world>/               the world folder, laid out as below
   .agents/<world>/                the world's agent folder (a worktree of <world>/)
 
-worlds/<world>/
+<world>/
   world.yaml                    immutable
   world_notes.md                the user's standing notes; created by Genesis and empty by default
   state.yaml

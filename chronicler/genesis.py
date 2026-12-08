@@ -292,7 +292,7 @@ class GenesisFlow:
         repo = Repo.init(main, agent, s.branch)
         repo.remote = s.remote
         (repo.local_dir / GENESIS_MARKER).write_text("", encoding="utf-8")
-        world = main / "worlds" / wid
+        world = main
         premise = {"name": self.premise.name, "description": self.premise.description}
 
         world_files = chron.ask(

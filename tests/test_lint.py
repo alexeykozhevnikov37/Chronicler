@@ -138,3 +138,8 @@ def test_lint_world_every_file_and_the_layout(world, tmp_path):
         ("factions/karthia.md", "link"), ("canon/economy.md", "canon_caps"),
         ("technology/economy.yaml", "tech"), ("population/bad-date.md", "entity")}
     assert not any(e.path in ("factions/velm.md", "conflicts/border-feud.md") for e in errs)
+
+
+def test_lint_world_ignores_the_git_folder_of_a_root_world(world):
+    write_text(world / ".git" / "config", "[core]\n")
+    assert lint_world(world, Limits()) == []

@@ -56,9 +56,11 @@ def list_worlds(s: Settings) -> list[WorldEntry]:
             if not live or live[0] != 1:
                 continue
             tag = f"P-{live[-1]:04d}"
-            rel = f"worlds/{folder.name}"
-            world = load_yaml(repo.show(tag, f"{rel}/world.yaml") or "") or {}
-            state = load_yaml(repo.show(tag, f"{rel}/state.yaml") or "") or {}
+            text = repo.show(tag, "world.yaml")
+            if text is None:   # a world made in the old layout (files under worlds/<id>/) is not listed
+                continue
+            world = load_yaml(text) or {}
+            state = load_yaml(repo.show(tag, "state.yaml") or "") or {}
             entries.append(WorldEntry(folder.name, str(world.get("name", folder.name)),
                                       str(state.get("date", "")), repo.tag_date(tag)))
         except GitError:

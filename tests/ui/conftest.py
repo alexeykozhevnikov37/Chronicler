@@ -14,7 +14,7 @@ def many_worlds(settings, world):
     for i in range(7):
         wid = f"world-{i}"
         r = Repo.init(settings.worlds_home / wid, settings.worlds_home / ".agents" / wid)
-        shutil.copytree(world, r.main / "worlds" / wid)
+        shutil.copytree(world, r.main, dirs_exist_ok=True)
         r.commit_main("genesis")
         r.tag_prompt(1)
     return settings

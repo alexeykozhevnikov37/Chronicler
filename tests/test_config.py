@@ -18,7 +18,7 @@ def test_settings_defaults_and_file(tmp_path, monkeypatch):
     s = load_settings(p)
     c = world_config(s, "valdoria")
     assert (c.repo, c.agent, c.world) == (Path("W/valdoria"), Path("W/.agents/valdoria"), "valdoria")
-    assert c.limits.ongoing_shown == 5 and c.world_rel == "worlds/valdoria"
+    assert c.limits.ongoing_shown == 5 and c.world_rel == ""
     p.write_text('[limits]\nnope=1\n', encoding="utf-8")
     with pytest.raises(ValueError):
         load_settings(p)

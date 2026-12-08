@@ -22,7 +22,7 @@ def test_world_id_needs_letters():
 def test_list_and_clean(tmp_path, world, git_env):
     s = Settings(worlds_home=tmp_path)
     done = Repo.init(tmp_path / "testia", tmp_path / ".agents/testia")
-    shutil.copytree(world, done.main / "worlds/testia")
+    shutil.copytree(world, done.main, dirs_exist_ok=True)
     done.commit_main("genesis"); done.tag_prompt(1)
     half = Repo.init(tmp_path / "half", tmp_path / ".agents/half")
     (half.local_dir / GENESIS_MARKER).write_text("", encoding="utf-8")

@@ -15,7 +15,7 @@ from chronicler.state import State
 from tests.fakes import (FakeClient, continuity_with, bump_as_of, quiet_with, report_text, response,
                          scripted_agent, text, tool)
 
-W = "worlds/testia"
+W = ""
 
 
 @pytest.fixture

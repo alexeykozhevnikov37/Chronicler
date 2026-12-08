@@ -23,7 +23,7 @@ def session(tmp_path, world, settings):
     subprocess.run(["git", "init", "-q", "--bare", "-b", "master", str(remote)], check=True)
     subprocess.run(["git", "clone", "-q", str(remote), str(main)], check=True)
     subprocess.run(["git", "config", "core.autocrlf", "false"], cwd=main, check=True)
-    shutil.copytree(world, main / "worlds" / "testia")
+    shutil.copytree(world, main, dirs_exist_ok=True)
     r = Repo(main, settings.worlds_home / ".agents" / "testia")
     r.commit_main("genesis")
     r.tag_prompt(1)

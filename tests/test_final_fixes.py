@@ -12,7 +12,6 @@ from chronicler.config import Limits
 from chronicler.textio import write_text
 from chronicler.tools import ToolBox, ToolError, minimal_set
 
-W = "worlds/testia"
 
 
 # 1. writes
@@ -36,31 +35,34 @@ def test_write_file_rejects_bad_content(world):
     assert b.written == [] and not (world / "factions" / "new.md").exists()
 
 
-# 2. under
+# 2. under: a folder of the repository is the area a call may change (the world itself is the root)
+AREA = "factions"
+
+
 def _call_with_two_areas(repo):
     repo.start_call("T1-1-factions")
-    write_text(repo.agent / W / "factions" / "new.md", "n")
-    write_text(repo.agent / W / "factions" / "other.md", "o")
+    write_text(repo.agent / AREA / "new.md", "n")
+    write_text(repo.agent / AREA / "other.md", "o")
     write_text(repo.agent / "README.md", "r")
     repo.commit_call("call")
 
 
 def test_changed_files_under(repo):
     _call_with_two_areas(repo)
-    assert sorted(repo.changed_files("T1-1-factions", under=W)) == ["factions/new.md", "factions/other.md"]
-    assert repo.changed_outside("T1-1-factions", W) == ["README.md"]
+    assert sorted(repo.changed_files("T1-1-factions", under=AREA)) == ["new.md", "other.md"]
+    assert repo.changed_outside("T1-1-factions", AREA) == ["README.md"]
     assert "README.md" in repo.changed_files("T1-1-factions")
 
 
 def test_merge_call_under(repo):
     _call_with_two_areas(repo)
-    repo.merge_call("T1-1-factions", "s", only=["factions/new.md"], under=W)
-    assert (repo.main / W / "factions" / "new.md").exists()
-    assert not (repo.main / W / "factions" / "other.md").exists()
+    repo.merge_call("T1-1-factions", "s", only=["new.md"], under=AREA)
+    assert (repo.main / AREA / "new.md").exists()
+    assert not (repo.main / AREA / "other.md").exists()
     repo.finish_call("T1-1-factions")
     _call_with_two_areas(repo)
-    repo.merge_call("T1-1-factions", "s2", under=W)
-    assert (repo.main / W / "factions" / "other.md").exists()
+    repo.merge_call("T1-1-factions", "s2", under=AREA)
+    assert (repo.main / AREA / "other.md").exists()
     assert not (repo.main / "README.md").exists()
 
 

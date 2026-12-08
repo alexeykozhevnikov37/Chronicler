@@ -1,4 +1,5 @@
 """The audit packet for the Continuity agent and its mechanical findings (spec §8.2, §9.1)."""
+import posixpath
 import re
 from pathlib import Path
 
@@ -133,7 +134,7 @@ def build_packet(*, repo: Repo, cfg: AppConfig, world: Path, pass_id: str, perio
                  mandatory: list[dict], calls: list[dict], inbox: Inbox, index: Index, tick: int, today: WorldDate) -> dict:
     domain = [c for c in calls if c["role"] != "continuity"]
     wr = cfg.world_rel
-    paths = [f"{wr}/{f}" for f in FOLDER.values()] + [f"{wr}/technology"]
+    paths = [posixpath.join(wr, f) for f in [*FOLDER.values(), "technology"]]
     keys = ("name", "role", "mode", "period", "mandatory", "events", "inquiries", "tagged_log",
             "shared_proposals", "read_log")
     out_calls = []

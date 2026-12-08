@@ -182,7 +182,7 @@ class Repo:
         return self._m("diff", "--no-renames", f"{sha}^", sha, "--", *paths)
 
     def restore_tree(self, ref: str, under: str, subject: str) -> str | None:
-        under = under.strip("/")
+        under = under.strip("/") or "."
         self._m("rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", under)
         self._m("clean", "-fdq", "--", under)
         self._m("checkout", ref, "--", under)
@@ -220,7 +220,8 @@ class Repo:
 
     @staticmethod
     def _prefix(under: str) -> str:
-        return under.strip("/") + "/"
+        under = under.strip("/")
+        return under + "/" if under else ""
 
     def changed_files(self, name: str, under: str | None = None) -> list[str]:
         paths = [p for _, p in self._diff(name)]

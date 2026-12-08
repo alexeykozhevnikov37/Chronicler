@@ -96,7 +96,8 @@ class AppConfig:
 
     @property
     def world_rel(self) -> str:
-        return f"worlds/{self.world}"
+        """The world folder's path inside the repository: the repository root, so the empty string."""
+        return ""
 
 
 @dataclass(frozen=True)

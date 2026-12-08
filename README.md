@@ -70,7 +70,7 @@ The chronicle of each step appears in the main area. The left panel lists your e
 - `chronicler/`: the app. `chronicler/ui/`: the desktop UI.
 - `prompts/`: system prompts of the in-app agents.
 - `docs/specs/`: the specification. `docs/superpowers/plans/`: implementation plans.
-- `<worlds home>/<world>/`: one git repository per world. Only the app writes to it.
+- `<worlds home>/<world>/`: one git repository per world; the world's files sit at its root. Worlds made with an older version (files under `worlds/<world>/`) are not found by Load world. Only the app writes to it.
 
 ## Tests
 
