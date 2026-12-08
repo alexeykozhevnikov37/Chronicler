@@ -86,7 +86,8 @@ class Inbox:
 
 
 def load_inbox(world: Path) -> Inbox:
-    data = load_yaml(read_text(Path(world) / "inbox.yaml")) or []
+    path = Path(world) / "inbox.yaml"
+    data = load_yaml(read_text(path)) or [] if path.is_file() else []
     return Inbox([
         InboxItem(
             id=str(d["id"]), from_=str(d["from"]), to=str(d["to"]), kind=str(d["kind"]),

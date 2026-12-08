@@ -167,3 +167,11 @@ def test_end_tick_ended_ids_are_sorted(app):
     end_entity(app, "karth")
     rec = end_tick(app, cal, ts, make_ctx(app, cal, ts))
     assert rec.ended == ["karth", "velm"]
+
+
+def test_world_without_inbox_runs_a_step(app):
+    (app.main_world / "inbox.yaml").unlink()
+    _publish(app)
+    app.client = FakeClient(scripted_agent(quiet_all()))
+    run_step(app, Span(years=10))
+    assert load_state(app.main_world).counters["tick"] == 2

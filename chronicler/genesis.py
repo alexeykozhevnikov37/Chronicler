@@ -17,7 +17,7 @@ from .chron import ChronEnv
 from .config import Settings, world_config
 from .entity import EntityError, parse_entity, validate_entity
 from .gitops import Repo
-from .inbox import Inbox
+from .inbox import Inbox, save_inbox
 from .index import build_index, write_index
 from .lint import lint_world
 from .policy import PathError, normalize_path
@@ -301,6 +301,7 @@ class GenesisFlow:
             _FILES_SCHEMA, check=self._check_world_files, images=self._images())["files"]
         self._write(world, world_files)
         write_text(world / "world_notes.md", notes_lines(sheet["world_notes"]))
+        save_inbox(world, Inbox())
 
         entities = chron.ask(
             self.env, "genesis_entities", {"sheet": sheet, "files": world_files}, _FILES_SCHEMA,

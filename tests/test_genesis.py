@@ -166,6 +166,13 @@ def test_confirm_creates_world(settings, client_for):
     assert b"\r" not in (w / "canon/general.md").read_bytes()
 
 
+def test_genesis_writes_empty_inbox(settings, client_for):
+    from chronicler.inbox import load_inbox
+    wid = flow_of(settings, client_for, full_script()).confirm()
+    w = settings.worlds_home / wid / "worlds" / wid
+    assert (w / "inbox.yaml").exists() and load_inbox(w).items == []
+
+
 def test_record_holds_answers_and_changes_but_not_denied_sheets(settings, client_for):
     grim = {**SHEET, "tone": "grim", "world_notes": []}
     grim_files = _world_files()
