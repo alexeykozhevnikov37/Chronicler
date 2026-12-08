@@ -1,4 +1,5 @@
 """The desktop application: main window, start menu, Load world (v10 §17.1, §17.2)."""
+import logging
 import os
 import sys
 import threading
@@ -23,6 +24,7 @@ from chronicler.ui.runner import Runner
 from chronicler.ui.world_view import WorldView
 from chronicler.worlds import clean_unfinished, list_worlds
 
+logger = logging.getLogger("chronicler.ui")
 NO_KEY = "Set ANTHROPIC_API_KEY to start."
 CLOSE_QUESTION = "The Chronicler is still working. Closing abandons the current action. Close anyway?"
 LEAVE_QUESTION = "The Chronicler is still working. Leaving abandons the current action. Leave anyway?"
@@ -140,6 +142,8 @@ class MainWindow(QMainWindow):
             if answer != QMessageBox.Yes:
                 return
             self._stop_work()
+            if self.runner.busy:   # the worker did not end in time: its session stays open for it
+                return
         if self.session is not None:
             self.session.close()
             self.session = None
@@ -149,7 +153,10 @@ class MainWindow(QMainWindow):
     def set_units(self, units: str) -> None:
         """Keep the measuring system and give it to the open world or Genesis for their next calls."""
         self.settings = replace(self.settings, units=units)
-        save_units(prefs_path(), units)
+        try:
+            save_units(prefs_path(), units)
+        except OSError:   # the choice still holds for this run
+            logger.exception("the units preference could not be saved")
         if self.session is not None:
             self.session.set_units(units)
         flow = getattr(self.genesis_view, "_flow", None)

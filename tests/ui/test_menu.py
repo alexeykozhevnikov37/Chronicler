@@ -119,3 +119,29 @@ def test_changing_units_while_an_action_runs_does_not_fail(qtbot, window, world_
     release.set()
     qtbot.waitUntil(lambda: not window.runner.busy)
     assert failed == [] and fake_session.units == "US"
+
+
+def test_to_main_menu_keeps_the_session_when_the_work_does_not_stop(qtbot, window, world_view, fake_session,
+                                                                    monkeypatch):
+    release = threading.Event()
+    window.runner.start(lambda: release.wait(5))
+    qtbot.waitUntil(lambda: window.runner.busy)
+    _answer(monkeypatch, QMessageBox.Yes)
+    monkeypatch.setattr(window, "_stop_work", lambda: None)   # the join timed out: the worker still runs
+    try:
+        window.to_main_menu()
+        assert window.session is fake_session and not fake_session.closed
+        assert window.stack.currentWidget() is window.world_view
+    finally:
+        release.set()
+        qtbot.waitUntil(lambda: not window.runner.busy)
+
+
+def test_units_are_applied_even_if_saving_them_fails(qtbot, window, world_view, fake_session, monkeypatch):
+    import chronicler.ui.app as app_module
+
+    def broken(path, units):
+        raise OSError("read-only home")
+    monkeypatch.setattr(app_module, "save_units", broken)
+    window.set_units("US")
+    assert window.settings.units == "US" and fake_session.units == "US"
