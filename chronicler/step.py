@@ -3,7 +3,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
-from .calendar import Calendar, Period, Span, WorldDate, parse_date, parse_span, within_limits
+from .calendar import Calendar, Period, Span, WorldDate, parse_date, within_limits
+from .config import Limits
 from .call import TickFailed
 from .canon import parse_canon
 from .decree import Answer, Decree, canon_ids, mandatory_item, preflight_call, validate_decree
@@ -14,6 +15,10 @@ from .runner import CallFailed, Stopped
 from .state import load_state, save_state
 from .textio import read_text, write_text
 from .tick import App, Paused, TickState, _world_yaml, apply_answer, continue_tick, cut_before, make_ctx, run_tick
+
+
+ZERO_SPAN = "Choose a span longer than zero."
+SPAN_TOO_LONG = "The time span is too long"
 
 
 class StepError(Exception):
@@ -69,19 +74,20 @@ def _run_tick(app: App, cal: Calendar, step: StepState, mandatory: list[dict]) -
     return run_tick(app, cal, Period(today, parse_date(step.end)), mandatory, step)
 
 
-def _checked_end(wy: dict, cal: Calendar, today: str, span: Span) -> WorldDate:
-    """The end date of a non-zero span, which must lie within the world's time scale limits."""
+def span_bounds(limits: Limits) -> tuple[Span, Span]:
+    """The shortest and the longest span of a step, the same for every world."""
+    return Span(0, 0, limits.span_min_days), Span(limits.span_max_years, 0, 0)
+
+
+def _checked_end(limits: Limits, cal: Calendar, today: str, span: Span) -> WorldDate:
+    """The end date of a non-zero span that is not longer than the longest one."""
     start = parse_date(today)
-    end = cal.add(start, span)
-    tsl = wy.get("time_scale_limits") or {}
-    missing = [k for k in ("min", "max") if k not in tsl]
-    if missing:
-        raise StepError("world.yaml has no time_scale_limits." + " or time_scale_limits.".join(missing))
-    lo, hi = (parse_span(str(tsl[k]))[0] for k in ("min", "max"))
-    if span.is_zero or not within_limits(cal, start, span, lo, hi):
-        raise StepError(f"the span is zero or outside the time scale limits "
-                        f"({tsl.get('min')} to {tsl.get('max')})")
-    return end
+    lo, hi = span_bounds(limits)
+    if span.is_zero:
+        raise StepError(ZERO_SPAN)
+    if not within_limits(cal, start, span, lo, hi):
+        raise StepError(SPAN_TOO_LONG)
+    return cal.add(start, span)
 
 
 def _write_note(app: App, note: NoteChange | None, prompt: int, date: str) -> None:
@@ -129,7 +135,7 @@ def run_step(app: App, span: Span, *, note: NoteChange | None = None) -> StepRes
             raise Stopped()
         wy = _world_yaml(world)
         cal = Calendar.from_world(wy)
-        end = _checked_end(wy, cal, state.date, span)
+        end = _checked_end(app.cfg.limits, cal, state.date, span)
         prompt = repo.next_prompt()
         step = StepState([prompt], str(end), span=_span_dict(span))
         with _abandon_on_failure(app, before):
@@ -165,7 +171,7 @@ def run_intervention(app: App, span: Span,
             errors = validate_decree(decree, cal, parse_date(state.date))
             if errors:
                 raise StepError("; ".join(errors))
-        end = _checked_end(wy, cal, state.date, span)
+        end = _checked_end(app.cfg.limits, cal, state.date, span)
         prompt = repo.next_prompt()
         step = StepState([prompt], str(end), span=_span_dict(span))
         with _abandon_on_failure(app, before):

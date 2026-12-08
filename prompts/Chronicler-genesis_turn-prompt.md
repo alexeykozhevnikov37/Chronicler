@@ -25,12 +25,12 @@ Give exactly one of `question` and `sheet`; the other is `null`.
 
 Ask only when `may_ask` is true and the premise, `qa`, `changes`, what is known of the world and the defaults leave open something that would change the world, that the user would care about, and that a guess would likely get wrong. Ask the single most valuable thing, one question, plain and short, in the language of the premise. Offer the default when there is one. Ask nothing the premise or an earlier answer already settles, and do not ask the user to design the world; imagine it. No question is needed when the premise is clear; asking fewer, or none, is normal. When `may_ask` is false, or nothing is worth asking, give the sheet.
 
-Answers about things the sheet has no field for, such as the shortest and longest span of a step, cannot go into the sheet. They stay in `qa`, which the next call reads. Accept them and do not try to fit them in another field.
+Answers about things the sheet has no field for, such as the name of a minor character, cannot go into the sheet. They stay in `qa`, which the next call reads. Accept them and do not try to fit them in another field.
 
 ## The sheet
 
 - `name`: exactly the premise `name`.
-- `tone`: the narrative voice in one or two lines.
+- `tone`: the narrative voice, exactly one of `all-round`, `epic`, `academic`, `intrigue` and `other`. `all-round` is the default and stands when the user says nothing about it. `epic` is for heroic, sweeping stories, `academic` for a scholarly record, `intrigue` for courts, plots and secrets. `other` is for a voice none of these fits; put what the user wants into `world_notes`.
 - `magic`: `none`, `low`, `medium` or `high`. It sets how often and how visibly magic acts. With `none`, nothing supernatural is ever fact. Take it from the user, or from the known world, else choose by the premise.
 - `magic_notes`: text that refines the level or overrides its defaults, or `""`.
 - `prolog`: the world as it stands on `start_date`, in a few paragraphs of prose: where and when it is, who lives there, what holds it together and what is stirring. It is the first entry of the chronicle, so write it as narration, not as a list or a design note. State only what holds on `start_date`; what the premise leaves unknown stays unknown. It must not contradict `magic` or `magic_notes`, and it states nothing that is unknown for a known world.
@@ -69,7 +69,7 @@ or, with a calendar abbreviated here (a real one lists all its months):
   "question": null,
   "sheet": {
     "name": "Karth",
-    "tone": "Sober and historical, with dry irony.",
+    "tone": "all-round",
     "magic": "low",
     "magic_notes": "Magic is rare, local and feared; no one casts spells in public.",
     "prolog": "In the spring of 431 ...\n\nSecond paragraph.",

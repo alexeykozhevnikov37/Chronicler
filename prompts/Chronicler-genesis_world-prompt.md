@@ -21,12 +21,10 @@ Exactly 17 files: `world.yaml`, `state.yaml`, eight canon files and seven techno
 
 ### `world.yaml`
 
-Fields: `name`, `tone`, `style`, `magic`, `magic_notes`, `start_date`, `calendar`, `time_scale_limits`, `prolog`.
+Fields: `name`, `tone`, `magic`, `magic_notes`, `start_date`, `calendar`, `prolog`.
 
 - Copy `name`, `tone`, `magic`, `magic_notes`, `prolog`, `start_date` (the sheet's `calendar.start_date`) and `calendar` (`months` and `seasons`, without `start_date`) from the sheet exactly, character for character. A copy that differs fails the check.
 - Write every string in `world.yaml`, `state.yaml` and the technology files as a double-quoted YAML scalar, ids and list items included. This is the safest way to keep the copy exact. A line break is the two characters `\n` inside the quotes, so in the JSON `content` you write `\\n`; a quote is `\\\"` and a backslash `\\\\`. An empty string is `""`, never a blank value. Integers (`days`, `counters`) stay unquoted.
-- `style`: one or two lines on the narrative voice, drawn from `tone` and `world_notes`. Add no fact.
-- `time_scale_limits`: `min` and `max` as spans of the units `y`, `m`, `d` with no spaces, such as `1d`, `3m`, `100y` (`m` is months). Use `1d` and `100y` unless the user said otherwise. `min` is not zero and does not exceed `max`.
 
 ### `state.yaml`
 

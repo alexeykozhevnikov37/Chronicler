@@ -1,16 +1,17 @@
 """The world sheet and `world.yaml` checks of Genesis (§5, §10.8)."""
 from __future__ import annotations
 
-from .calendar import Calendar, parse_date, parse_span
+from .calendar import Calendar, parse_date
 from .config import Limits
 from .notes import Note, render_notes
 from .report import _STR, _STRS, _arr, _obj
 
 MAGIC_LEVELS = ("none", "low", "medium", "high")
+TONES = ("all-round", "epic", "academic", "intrigue", "other")
 
 SHEET_SCHEMA: dict = _obj(
     name=_STR,
-    tone=_STR,
+    tone={"type": "string", "enum": list(TONES)},
     magic={"type": "string", "enum": list(MAGIC_LEVELS)},
     magic_notes=_STR,
     prolog=_STR,
@@ -22,8 +23,7 @@ SHEET_SCHEMA: dict = _obj(
     ),
 )
 
-_WORLD_FIELDS = ("name", "tone", "style", "magic", "magic_notes", "start_date", "calendar",
-                 "time_scale_limits", "prolog")
+_WORLD_FIELDS = ("name", "tone", "magic", "magic_notes", "start_date", "calendar", "prolog")
 
 
 def _calendar_errors(calendar, label: str) -> tuple[Calendar | None, list[str]]:
@@ -57,6 +57,8 @@ def check_sheet(sheet: dict, name: str, limits: Limits) -> list[str]:
     errors: list[str] = []
     if sheet.get("name") != name:
         errors.append(f"name: must be {name!r}, not {sheet.get('name')!r}")
+    if sheet.get("tone") not in TONES:
+        errors.append(f"tone: must be one of {', '.join(TONES)}, not {sheet.get('tone')!r}")
     cal, cal_errors = _calendar_errors(sheet.get("calendar"), "calendar")
     errors += cal_errors
     if cal is not None:
@@ -79,17 +81,6 @@ def check_sheet(sheet: dict, name: str, limits: Limits) -> list[str]:
     return errors
 
 
-def _span_days(cal: Calendar | None, start, value, label: str, errors: list[str]) -> int | None:
-    parsed = parse_span(value) if isinstance(value, str) else None
-    if parsed is None or parsed[1]:
-        errors.append(f"time_scale_limits.{label}: {value!r} is not a span such as 1d, 3m or 100y")
-        return None
-    span = parsed[0]
-    if cal is None:
-        return 0 if span.is_zero else 1
-    return cal.days_between(start, cal.add(start, span))
-
-
 def validate_world_yaml(data: dict, sheet: dict) -> list[str]:
     errors: list[str] = []
     if not isinstance(data, dict):
@@ -109,23 +100,6 @@ def validate_world_yaml(data: dict, sheet: dict) -> list[str]:
         got = {k: v for k, v in got.items() if k != "start_date"} if isinstance(got, dict) else got
         if got != want:
             errors.append("world.yaml: calendar must equal the confirmed sheet's")
-    limits = data.get("time_scale_limits")
-    if "time_scale_limits" in data:
-        if not isinstance(limits, dict) or "min" not in limits or "max" not in limits:
-            errors.append("world.yaml: time_scale_limits needs 'min' and 'max'")
-        else:
-            cal, _ = _calendar_errors(sheet.get("calendar"), "calendar")
-            try:
-                base = parse_date(start)
-                base = base if cal is not None and cal.valid(base) else parse_date("0-01-01")
-            except ValueError:
-                base = parse_date("0-01-01")
-            low = _span_days(cal, base, limits["min"], "min", errors)
-            high = _span_days(cal, base, limits["max"], "max", errors)
-            if low == 0:
-                errors.append("world.yaml: time_scale_limits.min must not be zero")
-            elif low is not None and high is not None and low > high:
-                errors.append("world.yaml: time_scale_limits.min must not exceed max")
     return errors
 
 

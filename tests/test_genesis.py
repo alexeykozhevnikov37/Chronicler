@@ -18,7 +18,7 @@ from tests.fakes import (FakeClient, chron_json, continuity_with, payload_of, sc
 MONTHS = [{"name": f"M{i:02d}", "days": 30} for i in range(1, 13)]
 SEASONS = [{"name": n, "months": [f"M{i:02d}" for i in range(s, s + 3)]}
            for n, s in (("Spring", 1), ("Summer", 4), ("Autumn", 7), ("Winter", 10))]
-SHEET = {"name": "Valdoria", "tone": "plain", "magic": "low", "magic_notes": "Rare and costly.",
+SHEET = {"name": "Valdoria", "tone": "all-round", "magic": "low", "magic_notes": "Rare and costly.",
          "prolog": "Karth is a grain kingdom of the lowlands, and the year is 100.",
          "world_notes": ["Name places plainly."],
          "calendar": {"months": MONTHS, "seasons": SEASONS, "start_date": "100-01-01"}}
@@ -48,10 +48,10 @@ def _files(d):
 
 def _world_files():
     out = {"world.yaml": dump_yaml({
-        "name": "Valdoria", "tone": "plain", "style": "chronicle", "magic": "low",
+        "name": "Valdoria", "tone": "all-round", "magic": "low",
         "magic_notes": "Rare and costly.", "start_date": "100-01-01",
         "calendar": {"months": MONTHS, "seasons": SEASONS},
-        "time_scale_limits": {"min": "1d", "max": "100y"}, "prolog": SHEET["prolog"]}),
+        "prolog": SHEET["prolog"]}),
         "state.yaml": dump_yaml({
             "date": "100-01-01", "open_threads": "", "last_tick_digest": "", "narration": "",
             "texture_pool": [], "schedule": [], "paused": None,
@@ -124,7 +124,7 @@ def test_questions_capped_then_sheet(settings, client_for):
 
 def test_deny_never_sends_old_sheet(settings, client_for):
     flow = GenesisFlow(settings, client_for({"chronicler:genesis_turn": seq(
-        {"question": None, "sheet": SHEET}, {"question": None, "sheet": {**SHEET, "tone": "grim"}})}), print, threading.Event())
+        {"question": None, "sheet": SHEET}, {"question": None, "sheet": {**SHEET, "tone": "epic"}})}), print, threading.Event())
     flow.start(Premise("Valdoria", "A grain world.", None))
     flow.deny("Make it grim.")
     p = payload_of(flow.client.calls[-1])
@@ -174,9 +174,9 @@ def test_genesis_writes_empty_inbox(settings, client_for):
 
 
 def test_record_holds_answers_and_changes_but_not_denied_sheets(settings, client_for):
-    grim = {**SHEET, "tone": "grim", "world_notes": []}
+    grim = {**SHEET, "tone": "epic", "world_notes": []}
     grim_files = _world_files()
-    grim_files["world.yaml"] = grim_files["world.yaml"].replace("tone: plain", "tone: grim")
+    grim_files["world.yaml"] = grim_files["world.yaml"].replace("tone: all-round", "tone: epic")
     script = full_script(**{"chronicler:genesis_world": seq({"files": _files(grim_files)}),
                             "chronicler:genesis_turn": seq(
         {"question": "Magic?", "sheet": None}, {"question": None, "sheet": SHEET},
@@ -188,10 +188,10 @@ def test_record_holds_answers_and_changes_but_not_denied_sheets(settings, client
     w = settings.worlds_home / wid / "worlds" / wid
     qs = read_text(w / "genesis/questions.md")
     assert qs.index("Magic?") < qs.index("Low.") < qs.index("Make it grim.")
-    assert load_yaml(read_text(w / "genesis/sheet.yaml"))["tone"] == "grim"
-    assert "A grain world." in read_text(w / "genesis/premise.md") and "plain" not in read_text(w / "genesis/sheet.yaml")
+    assert load_yaml(read_text(w / "genesis/sheet.yaml"))["tone"] == "epic"
+    assert "A grain world." in read_text(w / "genesis/premise.md") and "all-round" not in read_text(w / "genesis/sheet.yaml")
     world_call = next(c for c in flow.client.calls if "genesis_world" in c["system"][0]["text"])
-    assert payload_of(world_call)["sheet"]["tone"] == "grim" and "plain" not in json.dumps(payload_of(world_call))
+    assert payload_of(world_call)["sheet"]["tone"] == "epic" and "all-round" not in json.dumps(payload_of(world_call))
     assert world_call["messages"][0]["content"][1]["type"] == "image"
     assert read_text(w / "world_notes.md") == ""
 
@@ -255,7 +255,7 @@ def test_audit_violations_get_one_fix(settings, client_for):
 
 def test_world_files_must_match_the_sheet_and_layout(settings, client_for):
     wrong = _world_files()
-    wrong["world.yaml"] = wrong["world.yaml"].replace("tone: plain", "tone: grim")
+    wrong["world.yaml"] = wrong["world.yaml"].replace("tone: all-round", "tone: epic")
     flow = flow_of(settings, client_for, full_script(**{"chronicler:genesis_world": seq({"files": _files(wrong)})}))
     with pytest.raises(GenesisFailed, match="tone"):
         flow.confirm()
@@ -279,16 +279,30 @@ def test_check_sheet():
     assert SHEET_SCHEMA["properties"]["magic"]["enum"] == ["none", "low", "medium", "high"]
 
 
+def test_sheet_tone_must_be_one_of_the_enum():
+    from chronicler.world import TONES
+    assert TONES == ("all-round", "epic", "academic", "intrigue", "other")
+    lim = Limits()
+    for tone in TONES:
+        assert check_sheet({**SHEET, "tone": tone}, "Valdoria", lim) == []
+    assert any("tone" in m for m in check_sheet({**SHEET, "tone": "grim"}, "Valdoria", lim))
+    assert SHEET_SCHEMA["properties"]["tone"]["enum"] == list(TONES)
+
+
+def test_world_yaml_has_no_style_and_no_time_scale_limits():
+    data = load_yaml(_world_files()["world.yaml"])
+    assert "style" not in data and "time_scale_limits" not in data
+    assert validate_world_yaml(data, SHEET) == []
+
+
 def test_validate_world_yaml():
     data = load_yaml(_world_files()["world.yaml"])
     assert validate_world_yaml(data, SHEET) == []
     for key, value, word in (("magic", "high", "magic"), ("prolog", "x", "prolog"), ("start_date", "101-01-01", "start_date"),
-                             ("time_scale_limits", {"min": "0d", "max": "1y"}, "min"),
-                             ("time_scale_limits", {"min": "2y", "max": "1y"}, "min"),
-                             ("time_scale_limits", {"min": "soon", "max": "1y"}, "min"),
                              ("calendar", {"months": MONTHS[:6], "seasons": []}, "calendar")):
         assert word in "\n".join(validate_world_yaml({**data, key: value}, SHEET)), key
-    assert "style" in "\n".join(validate_world_yaml({k: v for k, v in data.items() if k != "style"}, SHEET))
+    assert "prolog" in "\n".join(validate_world_yaml({k: v for k, v in data.items() if k != "prolog"}, SHEET))
+    assert validate_world_yaml({**data, "style": "x", "time_scale_limits": {}}, SHEET) == []
 
 
 def test_notes_lines():

@@ -6,12 +6,12 @@ from dataclasses import dataclass
 
 from . import chron
 from .blocks import Choice, ChoiceBlock, cap_block, choice_error, confirm_block, match_decree
-from .calendar import Calendar, Span, WorldDate, parse_date, parse_span, within_limits
+from .calendar import Calendar, Span, WorldDate, parse_date, within_limits
 from .decree import Decree, canon_ids, decree_cap_lines, preflight_call, validate_decree
 from .index import build_index
 from .notes import NoteChange, apply_notes, check_wishes, parse_notes
 from .state import load_state
-from .step import StepError, StepResult, run_intervention, run_step
+from .step import SPAN_TOO_LONG, ZERO_SPAN, StepError, StepResult, run_intervention, run_step, span_bounds
 from .textio import read_text
 from .tools import RollTool
 from .tick import App, _world_yaml, make_ctx, zero_pass_state
@@ -119,17 +119,16 @@ def span_words(span: Span) -> str:
 
 def _scale(app: App) -> tuple[Calendar, WorldDate, Span, Span]:
     wy = _world_yaml(app.main_world)
-    tsl = wy.get("time_scale_limits") or {}
-    lo, hi = (parse_span(str(tsl[k]))[0] for k in ("min", "max"))
+    lo, hi = span_bounds(app.cfg.limits)
     return Calendar.from_world(wy), parse_date(load_state(app.main_world).date), lo, hi
 
 
 def check_span(app: App, span: Span) -> str | None:
     if span.is_zero:
-        return "Choose a span longer than zero."
+        return ZERO_SPAN
     cal, start, lo, hi = _scale(app)
     if not within_limits(cal, start, span, lo, hi):
-        return f"Choose a span between {span_words(lo)} and {span_words(hi)}."
+        return SPAN_TOO_LONG
     return None
 
 
@@ -144,10 +143,8 @@ def choose_span(app: App, decree_texts: list[str]) -> Span:
         return ["the span is zero; choose a span longer than zero"] \
             if not (data["years"] or data["months"] or data["days"]) else []
 
-    wy = _world_yaml(world)
-    data = chron.ask(app.env, "span", {"context": chron.context(world), "decrees": decree_texts,
-                                       "limits": wy.get("time_scale_limits")}, _SPAN_SCHEMA, check=check,
-                    roll=RollTool())
+    data = chron.ask(app.env, "span", {"context": chron.context(world), "decrees": decree_texts},
+                     _SPAN_SCHEMA, check=check, roll=RollTool())
     span = Span(data["years"], data["months"], data["days"])
     cal, start, lo, hi = _scale(app)
 

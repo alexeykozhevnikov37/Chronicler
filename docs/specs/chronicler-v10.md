@@ -114,12 +114,11 @@ Written once at Genesis and immutable. Any change to it fails the lint.
 | Field | Content |
 |---|---|
 | `name` | The world's name |
-| `tone`, `style` | The narrative voice |
+| `tone` | The narrative voice: `all-round` (the default), `epic`, `academic`, `intrigue` or `other` |
 | `magic` | `none`, `low`, `medium` or `high`. It sets how often and how visibly magic acts. With `none`, any supernatural event written as fact is a violation. |
 | `magic_notes` | Free text that refines the magic level and overrides the defaults |
 | `start_date` | The first date, in the fixed date form |
 | `calendar` | `months`: an ordered list, each with `name` and `days`. `seasons`: a list, each with `name` and the months it covers. |
-| `time_scale_limits` | Shortest and longest span of a step (default 1 day to 100 years) |
 | `prolog` | Free text written at Genesis: the world as it stands on `start_date`. It is chronicle entry 0. |
 
 There is no technology field. Technology lives in `technology/`.
@@ -602,9 +601,9 @@ A call that fails outright is handled by §10.10.
 
 While `paused` is set, the World screen offers only the Inquiry block and Explore, which then runs Recall only.
 
-**Span.** The user enters years, months and days, as whole numbers (§17.3). A span with every part zero or empty is never valid. A span left empty is chosen by the Chronicler model. Either way the span is checked against `time_scale_limits` before anything runs; a span outside them is refused with a message and nothing runs.
+**Span.** The user enters years, months and days, as whole numbers (§17.3). A span with every part zero or empty is never valid. A span left empty is chosen by the Chronicler model. The span of a step is at least 1 day and at most 1,000,000 years in every world (`Limits.span_min_days`, `Limits.span_max_years`). Either way the span is checked before anything runs; a span above the longest is refused with "The time span is too long" and nothing runs.
 
-**Span choice** is one Chronicler model call with a structured answer `{years, months, days, reason}`: short during an important war, long in quiet times, within `time_scale_limits`. A chosen span outside the limits is clamped to them by the app. It is given `world.yaml`, `world_notes.md`, `state.yaml`, `canon/general.md`, the last two chronicle entries and, for an Intervention, the decree text.
+**Span choice** is one Chronicler model call with a structured answer `{years, months, days, reason}`: short during an important war, long in quiet times. A chosen span outside the limits is clamped to them by the app. It is given `world.yaml`, `world_notes.md`, `state.yaml`, `canon/general.md`, the last two chronicle entries and, for an Intervention, the decree text.
 
 **Intake** of an Intervention is one Chronicler model call with a structured answer: whether the text is a decree, a note or both ("Karth's king dies, and from now on name towns in the old tongue"); for a decree its text, kind (instant, timed, permanent), `until` and `about`; for a note its text and the id of any note it replaces. Notes are written first, by code (§10.11). Text that is only notes is written as notes, and the step then runs as an Observe of the same span. Intake is given the same files as span choice and the note caps (§7.9).
 
@@ -727,11 +726,11 @@ Rewind undoes the last state-changing prompt. It is all code. The user starts it
 
 Genesis runs from the New world screen (§17.2). Nothing is written to disk until the user confirms the world sheet; Back abandons it.
 
-1. **Premise.** The user enters the world's name, a description and optionally one map image, which the Chronicler model receives as vision input. The name must not be empty and its world id (§5) must not be taken by an existing world in the worlds home. The premise may name a known world or describe a completely new imaginary one. Each characteristic is set by the first that applies: what the user says; for a known world, what is known of it; the default (such as the standard calendar and `time_scale_limits` of 1 day to 100 years); what the Chronicler model imagines.
+1. **Premise.** The user enters the world's name, a description and optionally one map image, which the Chronicler model receives as vision input. The name must not be empty and its world id (§5) must not be taken by an existing world in the worlds home. The premise may name a known world or describe a completely new imaginary one. Each characteristic is set by the first that applies: what the user says; for a known world, what is known of it; the default (such as the standard calendar and the tone `all-round`); what the Chronicler model imagines.
 2. **Questions.** The Chronicler model may ask the user up to three questions about the world, one at a time, each only after the previous answer. It may ask fewer, or none. The app counts them and stops at three. A legitimate example: "What are the minimal (default 1 day) and maximal (default 100 years) possible tick spans?"
 3. **World sheet.** The Chronicler model fills the sheet: name, tone, magic level, magic notes, prolog, world notes and calendar (months, days per month, seasons, starting date). Magic notes and world notes may be empty. The calendar is the standard one unless the user specified another or the known world has its own. The standard calendar has the twelve months January to December with their usual lengths (February has 28 days; there is no leap rule, §5) and four seasons: Winter (December, January, February), Spring (March, April, May), Summer (June, July, August) and Autumn (September, October, November). The user confirms or denies the sheet.
 4. **Changes.** On deny, the user writes "Things to change" (not empty). The Chronicler model may ask up to three more questions, then fills a new sheet, and step 3 repeats. There is no limit on rounds.
-5. **World files.** On confirm, the Chronicler model writes `world.yaml` from the sheet (name, tone, magic, notes, calendar and prolog exactly as confirmed, plus style, start date and limits), the canon files with the open boundaries, the technology files and the first `state.yaml`, and `world_notes.md` from the sheet's world notes. Whatever the premise, answers and sheet leave unsaid, it decides. For a known world it writes what it knows of that world at the starting date, within the same caps; what does not fit is not canon and is left for agents to establish later.
+5. **World files.** On confirm, the Chronicler model writes `world.yaml` from the sheet (name, tone, magic, notes, calendar and prolog exactly as confirmed, plus the start date), the canon files with the open boundaries, the technology files and the first `state.yaml`, and `world_notes.md` from the sheet's world notes. Whatever the premise, answers and sheet leave unsaid, it decides. For a known world it writes what it knows of that world at the starting date, within the same caps; what does not fit is not canon and is left for agents to establish later.
 6. **Entity files.** The Chronicler model writes the starting entity files of every domain folder itself. No domain agent is called during Genesis. From the first step on, each file belongs to its domain agent.
 7. **Repository.** The app creates the world repository and its agent folder (§6) and writes the files.
 8. **Checks.** The app validates and lints everything written: schema, calendar, dates, canon caps, paths, and that `world.yaml` matches the confirmed sheet. Continuity then audits the starting files once. A failure of either gets one correction by the Chronicler model. If the files still fail, Genesis stops, the new repository is deleted, and the user returns to the confirmed sheet with the error.
@@ -826,7 +825,7 @@ At Genesis the Chronicler model also writes the first version of `world.yaml`, c
 
 | Item | Budget |
 |---|---|
-| Step span | 1 day to 100 years; never zero |
+| Step span | 1 day to 1,000,000 years; never zero |
 | Tick length | The whole span of the step |
 | Entity body | About 400 words |
 | Summary | 200 characters |
@@ -980,9 +979,9 @@ d) Undo
 ```
 
 - **Observe** shows "Choose time span" and under it `__ years`, where `__` is a field.
-  - Clicking the years field puts 0 in it and shows a `__ months` field. Clicking the months field puts 0 in it and shows a `__ days` field. Typing digits in a field replaces its 0. Days have no default; empty days are ignored.
+  - Clicking the years field puts 0 in it and shows a `__ months` field. Clicking the months field puts 0 in it and shows a `__ days` field. Typing digits in a field replaces its 0. Days have no default; empty days are ignored. A 0 that the user did not type is removed again when the user leaves the span fields (by clicking or tabbing elsewhere), and the fields return to their first state; a 0 the user typed stays. Back empties the span fields too.
   - Buttons: Proceed and Back. While the years field has not been clicked, Proceed reads "Let the Chronicler decide".
-  - On Proceed the span is checked: a span of all zeros, or one outside `time_scale_limits`, shows an error under the fields and nothing runs.
+  - On Proceed the span is checked: a span of all zeros, or one above 1,000,000 years (the error is "The time span is too long"), shows an error under the fields and nothing runs.
 - **Intervene** shows "Describe the intervention" and a field (not empty), with Proceed and Back. Proceed shows Choose time span as for Observe, with its own Back to the description.
 - **Explore** shows a field (not empty) with Proceed and Back. A clarifying question (§10.6) appears in the response with an answer field (not empty) and Send.
 - **Undo** shows the dialog "This action will erase the previous step progress. Are you sure?". It is disabled when the only live prompt is Genesis.
