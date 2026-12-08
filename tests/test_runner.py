@@ -118,3 +118,13 @@ def test_stop_before_request(world):
     with pytest.raises(Stopped):
         s.start("brief")
     assert client.calls == []
+
+
+def test_request_sends_a_clean_schema(world):
+    schema = {"type": "object", "required": ["n"], "additionalProperties": False,
+              "properties": {"n": {"type": "integer", "minimum": 0}}}
+    c = FakeClient([response(text("{}"))])
+    AgentSession(c, "m", "S", box(world), Limits(), output_schema=schema).start("B")
+    sent = c.calls[0]["output_config"]["format"]["schema"]
+    assert "minimum" not in sent["properties"]["n"]
+    assert schema["properties"]["n"]["minimum"] == 0

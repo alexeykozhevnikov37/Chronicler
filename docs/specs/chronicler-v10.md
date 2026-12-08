@@ -416,7 +416,7 @@ Upstream events are selected by the app in two passes: first those of importance
 
 ### 8.3 Report of a domain agent
 
-The report is the agent's final message: one JSON object. Its JSON schema is fixed in code and sent with every request as the required output format, so the model must return an object of that shape. The app checks the object again against the same schema, then against the rules below that a schema cannot express (ids, dates, the period, who may receive a request). An invalid report gets one request to correct it.
+The report is the agent's final message: one JSON object. Its JSON schema is fixed in code and sent with every request as the required output format, so the model must return an object of that shape. The app checks the object again against the same schema, then against the rules below that a schema cannot express (ids, dates, the period, who may receive a request). An invalid report gets one request to correct it. The schema that is sent leaves out the keywords the API does not accept (`minimum`, `maximum`, `maxItems`, a `minItems` above 1, length limits); the app's own check uses the full schema, so those limits still hold and a breach gets the same one correction. The same applies to the schemas of the Chronicler model's answers.
 
 | Field | Content |
 |---|---|

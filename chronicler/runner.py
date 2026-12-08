@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import anthropic
 
 from .config import Limits
+from .schemas import api_schema
 from .tools import (RECALL_TOOL_SCHEMAS, ROLL_TOOL_SCHEMA, TOOL_SCHEMAS, RecallTools, RollTool, ToolBox,
                     ToolError, render_minimal)
 
@@ -88,7 +89,7 @@ class _Session:
         if self.effort:
             output_config["effort"] = self.effort
         if self.output_schema is not None:
-            output_config["format"] = {"type": "json_schema", "schema": self.output_schema}
+            output_config["format"] = {"type": "json_schema", "schema": api_schema(self.output_schema)}
         if output_config:
             kwargs["output_config"] = output_config
         t0 = time.monotonic()
