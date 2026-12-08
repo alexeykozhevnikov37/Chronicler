@@ -73,3 +73,20 @@ def test_record_moves_and_timing(world):
     text = render_record(rec)
     assert "## App moves" in text and "restored" in text and "## Chronicler calls" in text
     assert "started " in text and " s, model " in text
+
+
+def test_debug_entry_carries_dossier_and_failed_reads():
+    from chronicler.record import CallRecord, debug_entry
+    from chronicler.runner import Usage
+    from chronicler.tools import FailedRead
+    rec = CallRecord(name="n", role="factions", mode="tick",
+                     brief={"dossier": {"own": [{"path": "factions/a.md", "reason": "ongoing"}],
+                                        "foreign": {"summaries": [], "paths": ["population/b.md"]}}},
+                     minimal=[], reads=[], written=[], report=None, merged=[], usage=Usage(), turns=1,
+                     failed_reads=[FailedRead("x.md", "gone")])
+    e = debug_entry(rec)
+    assert e["dossier"] == [{"path": "factions/a.md", "reason": "ongoing"}]
+    assert e["foreign"] == ["population/b.md"] and e["failed_reads"] == [{"path": "x.md", "reason": "gone"}]
+    rec.brief = {"mode": "audit"}
+    e = debug_entry(rec)
+    assert e["dossier"] == [] and e["foreign"] == []

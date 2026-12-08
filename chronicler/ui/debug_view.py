@@ -1,10 +1,11 @@
 """The debug view of a message (v10 §17.6): its calls, timings, file lists and app moves."""
 from PySide6.QtWidgets import QAbstractItemView, QDialog, QTableWidget, QTableWidgetItem, QVBoxLayout
 
+from chronicler.logs import call_sections
 from chronicler.roles import DISPLAY
 
-COLUMNS = ["What", "Mode", "Started", "Seconds", "Model s", "Tokens in/out", "Read", "Extra reads",
-           "Written", "Merged", "Notes"]
+COLUMNS = ["What", "Mode", "Started", "Seconds", "Model s", "Tokens in/out", "Read", "Dossier", "Foreign",
+           "Extra reads", "Failed reads", "Written", "Merged", "Notes"]
 
 
 def _seconds(value) -> str:
@@ -18,7 +19,7 @@ def _tokens(entry: dict) -> str:
 
 def _row(what: str, entry: dict, **cells: str) -> list[str]:
     row = [what, str(entry.get("mode", "")), str(entry.get("started", "")), _seconds(entry.get("seconds")),
-           _seconds(entry.get("model_seconds")), _tokens(entry), "", "", "", "", ""]
+           _seconds(entry.get("model_seconds")), _tokens(entry)] + [""] * (len(COLUMNS) - 6)
     for column, value in cells.items():
         row[COLUMNS.index(column)] = value
     return row
@@ -26,14 +27,15 @@ def _row(what: str, entry: dict, **cells: str) -> list[str]:
 
 def _agent(e: dict) -> list[str]:
     minimal = list(e.get("minimal", []))
-    reads = [(r.get("path", ""), r.get("class", "")) for r in e.get("reads", [])]
-    extra = [f"{path} ({cls})" for path, cls in reads if path not in minimal]
+    sections = call_sections(e)
     notes = list(e.get("notes", []))
     if e.get("failed"):
         notes.append(f"failed: {e.get('failed')}")
     role = str(e.get("role", ""))
     return _row(DISPLAY.get(role, role.capitalize()), e, **{
-        "Read": "\n".join(minimal), "Extra reads": "\n".join(extra), "Written": "\n".join(e.get("written", [])),
+        "Read": "\n".join(minimal), "Dossier": "\n".join(sections["dossier"]),
+        "Foreign": "\n".join(sections["foreign"]), "Extra reads": "\n".join(sections["voluntary reads"]),
+        "Failed reads": "\n".join(sections["failed reads"]), "Written": "\n".join(e.get("written", [])),
         "Merged": "\n".join(e.get("merged", [])), "Notes": "\n".join(notes)})
 
 
