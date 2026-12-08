@@ -239,8 +239,7 @@ class GenesisView(QWidget):
         return (d.description, d.tone, d.tone_note, d.image) != (p.description, p.tone, p.tone_note, p.image)
 
     def _changes_edited(self) -> None:
-        self.deny_note_edit.setVisible(self.deny_tone_box.currentText() == "other"
-                                       and self.changes_edit.isVisible())
+        self.deny_note_edit.setVisible(self.deny_tone_box.currentText() == "other" and self._changes_open)
         self.changes_send.setEnabled(bool(self.changes_edit.toPlainText().strip())
                                      or (bool(self.deny_description_edit.toPlainText().strip())
                                          and self._premise_differs()))

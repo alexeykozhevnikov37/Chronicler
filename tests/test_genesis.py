@@ -495,3 +495,24 @@ def test_confirm_stores_imagined_in_genesis_sheet(settings, client_for):
     w = settings.worlds_home / flow.confirm()
     assert load_yaml(read_text(w / "genesis/sheet.yaml"))["imagined"] == ["The Reach has three river-kingdoms."]
     assert "imagined" not in read_text(w / "world.yaml") and "river-kingdoms" not in read_text(w / "world.yaml")
+
+
+def test_genesis_audit_packet_carries_the_imagined_details(settings, client_for):
+    sheet = {**SHEET, "imagined": ["The Reach has three river-kingdoms."]}
+    flow = flow_of(settings, client_for, full_script(**{"chronicler:genesis_turn": seq(
+        {"question": None, "sheet": sheet})}))
+    flow.confirm()
+    call = next(c for c in flow.client.calls if "ROLE=continuity" in c["system"][0]["text"])
+    first = call["messages"][0]["content"]
+    first = first if isinstance(first, str) else first[0]["text"]
+    assert "The Reach has three river-kingdoms." in first
+
+
+def test_other_tone_note_with_a_full_notes_list_is_a_correction_not_a_silent_overflow(settings, client_for):
+    full = {**SHEET, "tone": "other", "world_notes": [f"n{i}" for i in range(Limits().notes_max)]}
+    ok = {**full, "world_notes": full["world_notes"][:-1]}
+    flow = GenesisFlow(settings, client_for({"chronicler:genesis_turn": seq(
+        {"question": None, "sheet": full}, {"question": None, "sheet": ok})}), print, threading.Event())
+    step = flow.start(Premise("Valdoria", "A grain world.", None, tone="other", tone_note="Dry and grim"))
+    assert step.data["world_notes"][-1] == "Dry and grim" and len(step.data["world_notes"]) == Limits().notes_max
+    assert "tone note" in flow.client.calls[1]["messages"][-1]["content"]

@@ -196,7 +196,11 @@ class GenesisFlow:
                 elif premise.tone == "other" and premise.tone_note:
                     notes = sheet.get("world_notes")
                     if isinstance(notes, list) and premise.tone_note not in notes:
-                        notes.append(premise.tone_note)
+                        if len(notes) >= limits.notes_max:
+                            errors.append(f"world_notes: the tone note needs a slot of its own, so give at most "
+                                          f"{limits.notes_max - 1} notes of your own (tone note)")
+                        else:
+                            notes.append(premise.tone_note)
                 return [f"sheet: {m}" for m in errors + check_sheet(sheet, name, limits)]
             if not may_ask:
                 return ["question: no more questions may be asked; give the sheet"]
@@ -396,6 +400,7 @@ class GenesisFlow:
                     "region": r.region, "summary": r.summary, "links": r.links, "ongoing": r.ongoing,
                     "as_of": r.as_of} for r in sorted(index.active.values(), key=lambda r: r.id)]
         packet = {"pass": "P1", "period": None, "mandatory": [], "calls": [], "pending": [],
+                  "imagined": list(self.sheet.data.get("imagined") or []),
                   "index": {"records": records, "tombstones": []}, "findings": {}, "genesis": True}
         brief = build_continuity_brief("audit", world_notes=read_text(world / "world_notes.md"),
                                        packet=packet)

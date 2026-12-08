@@ -314,3 +314,12 @@ def test_sheet_shows_the_imagined_details_one_per_line(qtbot, window, fake_flow)
 def test_sheet_shows_none_for_empty_imagined_details(qtbot, window, fake_flow):
     g = _sheet_page(qtbot, window, fake_flow, {**SHEET, "imagined": []})
     assert g.sheet_fields["imagined"].text() == "(none)"
+
+
+def test_deny_note_field_follows_the_open_block_not_window_visibility(qtbot, window, fake_flow):
+    g = _sheet_page(qtbot, window, fake_flow)
+    g.deny_button.click()
+    g.deny_tone_box.setCurrentText("other")
+    assert g.deny_note_edit.isVisible()
+    g.deny_tone_box.setCurrentText("epic")
+    assert not g.deny_note_edit.isVisible()
