@@ -22,13 +22,13 @@ def log_path() -> Path:
 
 def _uncaught(exc_type, exc, tb) -> None:
     _logger.error("uncaught exception", exc_info=(exc_type, exc, tb))
-    _previous_hooks["sys"](exc_type, exc, tb)   # the console still shows it
+    _previous_hooks.get("sys", sys.__excepthook__)(exc_type, exc, tb)   # the console still shows it
 
 
 def _uncaught_thread(args) -> None:
     _logger.error("uncaught exception in thread %s", getattr(args.thread, "name", "?"),
                   exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
-    _previous_hooks["thread"](args)
+    _previous_hooks.get("thread", threading.__excepthook__)(args)
 
 
 def close_logging() -> None:

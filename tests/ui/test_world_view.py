@@ -112,4 +112,3 @@ def test_pending_block_is_scrolled_into_view(qtbot, window, world_view, fake_ses
         top = pending.mapTo(scroll.viewport(), pending.rect().topLeft()).y()
         return top < scroll.viewport().height() and top + pending.height() > 0
     qtbot.waitUntil(in_view)
-

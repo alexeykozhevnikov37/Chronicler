@@ -252,3 +252,12 @@ def test_leaving_without_a_zero_to_take_back_changes_nothing(qtbot):
     s._focus_changed(None, other)
     qtbot.mouseClick(other, Qt.LeftButton)
     assert seen == []
+
+
+def test_fields_collapse_when_the_typed_digits_are_deleted_and_the_user_leaves(qtbot):
+    s, other = _span_with_neighbour(qtbot)
+    qtbot.mouseClick(s.years_edit, Qt.LeftButton)
+    qtbot.keyClicks(s.years_edit, "5")
+    s.years_edit.clear()
+    s._focus_changed(s.years_edit, other)
+    assert not s.months_edit.isVisible() and not s.days_edit.isVisible() and s.span() is None

@@ -114,15 +114,17 @@ class SpanInput(QWidget):
 
     def _release(self) -> None:
         """The user left the fields: take back the zeros that were not typed."""
-        if not self._placeholders:
-            return
+        removed = bool(self._placeholders)
         for edit in self._placeholders:
             edit.clear()
         self._placeholders.clear()
-        if not any(e.text() for e in (self.years_edit, self.months_edit, self.days_edit)):
+        collapse = (not any(e.text() for e in (self.years_edit, self.months_edit, self.days_edit))
+                    and (self.months_edit.isVisibleTo(self) or self.days_edit.isVisibleTo(self)))
+        if collapse:
             self.months_edit.setVisible(False)
             self.days_edit.setVisible(False)
-        self.changed.emit()
+        if removed or collapse:
+            self.changed.emit()
 
     def span(self) -> Span | None:
         edits = (self.years_edit, self.months_edit, self.days_edit)
