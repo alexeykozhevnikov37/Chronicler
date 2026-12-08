@@ -138,4 +138,4 @@ def app(repo, prompts):
 def settings(tmp_path, prompts, git_env):
     from chronicler.config import Settings
 
-    return Settings(worlds_home=tmp_path / "home", prompts_dir=prompts)
+    return Settings(worlds_home=tmp_path / "home", prompts_dir=prompts, logs_dir=tmp_path / "logs")

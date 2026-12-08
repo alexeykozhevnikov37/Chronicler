@@ -100,12 +100,10 @@ def test_close_waits_for_worker_before_releasing(qtbot, settings, monkeypatch):
     assert ev.isAccepted() and order == ["stop", "worker done", "close"]
 
 
-def test_runner_failure_is_logged(qtbot, tmp_path, monkeypatch):
-    from chronicler.logs import LOG_ENV, close_logging, setup_logging
+def test_runner_failure_is_logged(qtbot, tmp_path):
+    from chronicler.logs import close_logging, setup_logging
     from chronicler.config import Limits
-    log = tmp_path / "run.log"
-    monkeypatch.setenv(LOG_ENV, str(log))
-    setup_logging(Limits())
+    setup_logging(tmp_path / "logs", Limits())
     try:
         r = Runner()
         errors = []
@@ -113,13 +111,27 @@ def test_runner_failure_is_logged(qtbot, tmp_path, monkeypatch):
         r.start(lambda: (_ for _ in ()).throw(ValueError("boom")))
         qtbot.waitUntil(lambda: errors == ["boom"])
         close_logging()
-        text = log.read_text(encoding="utf-8")
+        text = (tmp_path / "logs" / "chronicler.log").read_text(encoding="utf-8")
         assert "boom" in text and "Traceback" in text
     finally:
         close_logging()
 
 
-def test_start_menu_shows_log_path(qtbot, settings, monkeypatch, tmp_path):
-    monkeypatch.setenv("CHRONICLER_LOG", str(tmp_path / "x.log"))
-    w = MainWindow(settings, lambda: None); qtbot.addWidget(w)
-    assert str(tmp_path / "x.log") in w.start.log_label.text()
+def test_start_menu_shows_the_logs_folder(qtbot, settings, tmp_path):
+    from dataclasses import replace
+    w = MainWindow(replace(settings, logs_dir=tmp_path / "L"), lambda: None); qtbot.addWidget(w)
+    assert str(tmp_path / "L") in w.start.log_label.text()
+
+
+def test_loading_a_world_writes_its_log_under_its_id(qtbot, window, many_worlds, tmp_path):
+    from dataclasses import replace
+    from chronicler.logs import close_logging
+    window.settings = replace(window.settings, logs_dir=tmp_path / "L")
+    try:
+        window.show_load()
+        window.load._open(window.load.list.item(0))
+        assert (tmp_path / "L" / window.load.ids[0] / "chronicler.log").is_file()
+        window.show_start()
+        assert (tmp_path / "L" / "chronicler.log").is_file()
+    finally:
+        close_logging()

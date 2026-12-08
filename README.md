@@ -36,6 +36,8 @@ Settings are read from `~/.chronicler/chronicler.toml`. Set `CHRONICLER_CONFIG` 
 ```toml
 [app]
 worlds_home = "D:/Chronicler/worlds"   # default: ~/Chronicler/worlds
+logs_dir = "D:/Chronicler/logs"         # default: logs/ in the application folder, one folder per world;
+                                        # the environment variable CHRONICLER_LOG_DIR overrides it
 
 [models]                                # model per role; "chronicler" is the default for its calls
 # environment = "..."

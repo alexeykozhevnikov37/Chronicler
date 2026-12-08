@@ -78,6 +78,7 @@ DEFAULT_MODELS: dict[str, str] = {
 }
 
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
+LOGS_DIR = Path(__file__).resolve().parent.parent / "logs"
 
 _MODEL_KEYS = frozenset(ROLES) | {"chronicler"} | {chronicler_model_key(k) for k in CHRONICLER_KINDS}
 
@@ -108,6 +109,7 @@ class Settings:
     models: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_MODELS))
     effort: dict[str, str] = field(default_factory=dict)
     prompts_dir: Path = PROMPTS_DIR
+    logs_dir: Path = LOGS_DIR
     limits: Limits = field(default_factory=Limits)
 
 
@@ -136,6 +138,9 @@ def load_settings(path: Path | None = None) -> Settings:
             kwargs[k] = app[k]
     if "prompts_dir" in app:
         kwargs["prompts_dir"] = Path(app["prompts_dir"])
+    logs_dir = os.environ.get("CHRONICLER_LOG_DIR") or app.get("logs_dir")
+    if logs_dir:
+        kwargs["logs_dir"] = Path(logs_dir)
     return Settings(models={**DEFAULT_MODELS, **models}, effort=effort, limits=Limits(**lim), **kwargs)
 
 

@@ -2,6 +2,7 @@
 import os
 import sys
 import threading
+from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
@@ -10,7 +11,7 @@ from PySide6.QtWidgets import (QApplication, QLabel, QListWidget, QListWidgetIte
 
 from chronicler.config import Settings, load_settings
 from chronicler.genesis import GenesisFlow
-from chronicler.logs import log_path, setup_logging
+from chronicler.logs import setup_logging
 from chronicler.prompts import verify_prompts
 from chronicler.runner import make_client
 from chronicler.session import SessionError, WorldSession
@@ -35,7 +36,7 @@ class StartMenu(QWidget):
         self.load_button = QPushButton("Load world")
         self.exit_button = QPushButton("Exit")
         self.notice = QLabel("")
-        self.log_label = QLabel(f"Log: {log_path()}")
+        self.log_label = QLabel(f"Logs: {window.settings.logs_dir}")
         self.log_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.log_label.setWordWrap(True)
         layout = QVBoxLayout(self)
@@ -84,6 +85,7 @@ class LoadWorld(QWidget):
         self.error.setText("")
         wid = self.ids[self.list.row(item)]
         w = self.main_window
+        w.select_log(wid)
         try:
             session = w.session_factory(w.settings, wid, w.client_factory(), w.runner.emit_progress)
         except SessionError as e:
@@ -114,7 +116,12 @@ class MainWindow(QMainWindow):
         for w in (self.start, self.load, self.genesis_view, self.world_view):
             self.stack.addWidget(w)
 
+    def select_log(self, world: str | None) -> Path:
+        """Write the log of `world` from now on (the application's own log when `world` is None)."""
+        return setup_logging(self.settings.logs_dir, self.settings.limits, world)
+
     def show_start(self) -> None:
+        self.select_log(None)
         self.stack.setCurrentWidget(self.start)
 
     def show_load(self) -> None:
@@ -155,7 +162,7 @@ class MainWindow(QMainWindow):
 
 def main() -> int:
     settings = load_settings()
-    setup_logging(settings.limits)
+    setup_logging(settings.logs_dir, settings.limits)
     verify_prompts(settings.prompts_dir)
     app = QApplication(sys.argv)
     apply_font(app)

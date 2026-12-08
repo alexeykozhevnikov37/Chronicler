@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 
@@ -109,3 +111,21 @@ def test_unknown_chronicler_kind_in_models_is_rejected(tmp_path):
     f.write_text('[models]\nchronicler_nope = "m"\n', encoding="utf-8")
     with pytest.raises(ValueError, match="unknown role"):
         load_settings(f)
+
+
+def test_logs_dir_default_is_the_project_logs_folder(tmp_path, monkeypatch):
+    import chronicler
+    from chronicler.config import load_settings
+    monkeypatch.delenv("CHRONICLER_LOG_DIR", raising=False)
+    s = load_settings(tmp_path / "none.toml")
+    assert s.logs_dir == Path(chronicler.__file__).resolve().parent.parent / "logs"
+
+
+def test_logs_dir_from_toml_and_env(tmp_path, monkeypatch):
+    from chronicler.config import load_settings
+    monkeypatch.delenv("CHRONICLER_LOG_DIR", raising=False)
+    p = tmp_path / "c.toml"
+    p.write_text('[app]\nlogs_dir = "L"\n', encoding="utf-8")
+    assert load_settings(p).logs_dir == Path("L")
+    monkeypatch.setenv("CHRONICLER_LOG_DIR", str(tmp_path / "E"))
+    assert load_settings(p).logs_dir == tmp_path / "E"
