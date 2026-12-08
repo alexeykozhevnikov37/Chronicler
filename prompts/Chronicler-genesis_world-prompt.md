@@ -46,6 +46,7 @@ One line per fact, on one line:
 - `id` is unique across all eight files. To avoid clashes, give each file a prefix and number from 1: `gen-`, `env-`, `arc-`, `pop-`, `eco-`, `cul-`, `fac-`, `con-`.
 - `about` lists comma-separated ids of entities the line is about, or is empty: `(about: )`. Name an entity only if it exists as a file at the start date. The entity files are written from your files, so use ids of lowercase letters, digits and hyphens, and the same id for the same thing in every file, `known_by` included. Rules and boundaries usually have an empty `about`.
 - Placement test: would an agent of another domain contradict this if it did not know it? If yes, `general.md`; otherwise the file of the domain that owns the subject. No line appears twice.
+- Canon does not repeat `world.yaml`. Every agent already reads `world.yaml`, so a line that restates the sheet's `tone`, `magic`, `magic_notes`, `prolog`, the calendar or the start date, in the same or other words, is left out. A line may state a consequence or a rule that `world.yaml` does not, and then only that new part.
 - Canon is true on any date in the coming centuries. A line about this moment only is not canon.
 - `canon/general.md` has the title `# General canon` and three sections with the headings `## World`, `## Boundaries` and `## Decrees`; every line sits under one.
   - World: world-level facts and rules, at most 40.
@@ -77,6 +78,7 @@ Placement, first yes decides: supernatural → `arcana`; a material, energy sour
 - Magic stronger or weaker than the sheet says.
 - A boundary that answers itself.
 - Canon that records plot or the present moment.
+- A canon line that restates `world.yaml`.
 
 ## Output
 

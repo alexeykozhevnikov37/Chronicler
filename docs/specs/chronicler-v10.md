@@ -242,6 +242,7 @@ Line format:
 
 - **`canon/general.md`** has three parts: world-level facts, open boundaries (each with `TRIPWIRE:` text), and decrees that touch more than one domain.
 - **Placement test:** would an agent of another domain contradict this if it did not know it? If yes, the line goes in `general.md`; otherwise in the owner's domain file. No line appears twice.
+- **No copy of `world.yaml`:** canon does not restate what `world.yaml` already says (tone, magic level and notes, prolog, calendar, start date). A canon line adds a rule or consequence that `world.yaml` does not state. Continuity writes no such line, and at the Genesis audit it deletes one it finds.
 - **Reading:** a domain agent starts with `general.md` and its own file. Continuity starts with `general.md` and the files of domains that changed. The Chronicler model is given `general.md`.
 - **Decrees:** a timed decree has a line with `until`, a permanent decree a line without. An instant decree has no line.
 - **Deletion:** a line goes when its `until` date has passed, when every entity in its `about` has ended, when a later decree replaces it, or when its boundary is resolved.
