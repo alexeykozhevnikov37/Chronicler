@@ -12,8 +12,8 @@ from chronicler.logs import LOG_ENV, close_logging, log_call, setup_logging
 def log_file(tmp_path, monkeypatch):
     path = tmp_path / "logs" / "chronicler.log"
     monkeypatch.setenv(LOG_ENV, str(path))
-    monkeypatch.setattr(sys, "excepthook", sys.excepthook)
-    monkeypatch.setattr(threading, "excepthook", threading.excepthook)
+    monkeypatch.setattr(sys, "excepthook", lambda *a: None)       # what the app chains to
+    monkeypatch.setattr(threading, "excepthook", lambda args: None)
     yield path
     close_logging()
 
@@ -64,3 +64,14 @@ def test_call_outcome_is_logged_without_model_text(log_file):
               "failed": "invalid_report", "text": "SECRET MODEL TEXT"})
     text = _text(log_file)
     assert "intake" in text and "10/5" in text and "invalid_report" in text and "SECRET" not in text
+
+
+def test_the_previous_excepthook_still_runs(log_file):
+    seen = []
+    sys.excepthook = lambda *a: seen.append(a[1])
+    setup_logging(Limits())
+    try:
+        raise ValueError("startup")
+    except ValueError:
+        sys.excepthook(*sys.exc_info())
+    assert len(seen) == 1 and "startup" in _text(log_file)

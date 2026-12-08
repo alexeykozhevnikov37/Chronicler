@@ -84,6 +84,9 @@ def ask(env: ChronEnv, kind: str, payload: dict, schema: dict, *,
     except Stopped:
         failed = "stopped"
         raise
+    except Exception as e:
+        failed = type(e).__name__
+        raise
     finally:
         entry = {"kind": "chronicler", "call": kind, "started": started,
                  "seconds": round(time.monotonic() - t0, 3),

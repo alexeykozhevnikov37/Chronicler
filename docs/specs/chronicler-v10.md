@@ -149,7 +149,7 @@ worlds/<world>/
   world.yaml                    immutable
   world_notes.md                the user's standing notes; created by Genesis and empty by default
   state.yaml
-  inbox.yaml
+  inbox.yaml                    Genesis writes it empty; a missing file reads as empty
   index.yaml                    generated
   genesis/                      premise.md, the premise image if any, questions.md
   canon/                        general.md, environment.md, arcana.md, population.md,
@@ -727,7 +727,7 @@ Rewind undoes the last state-changing prompt. It is all code. The user starts it
 Genesis runs from the New world screen (§17.2). Nothing is written to disk until the user confirms the world sheet; Back abandons it.
 
 1. **Premise.** The user enters the world's name, a description and optionally one map image, which the Chronicler model receives as vision input. The name must not be empty and its world id (§5) must not be taken by an existing world in the worlds home. The premise may name a known world or describe a completely new imaginary one. Each characteristic is set by the first that applies: what the user says; for a known world, what is known of it; the default (such as the standard calendar and the tone `all-round`); what the Chronicler model imagines.
-2. **Questions.** The Chronicler model may ask the user up to three questions about the world, one at a time, each only after the previous answer. It may ask fewer, or none. The app counts them and stops at three. A legitimate example: "What are the minimal (default 1 day) and maximal (default 100 years) possible tick spans?"
+2. **Questions.** The Chronicler model may ask the user up to three questions about the world, one at a time, each only after the previous answer. It may ask fewer, or none. The app counts them and stops at three. A legitimate example: "Does magic exist in this world, and how common is it?"
 3. **World sheet.** The Chronicler model fills the sheet: name, tone, magic level, magic notes, prolog, world notes and calendar (months, days per month, seasons, starting date). Magic notes and world notes may be empty. The calendar is the standard one unless the user specified another or the known world has its own. The standard calendar has the twelve months January to December with their usual lengths (February has 28 days; there is no leap rule, §5) and four seasons: Winter (December, January, February), Spring (March, April, May), Summer (June, July, August) and Autumn (September, October, November). The user confirms or denies the sheet.
 4. **Changes.** On deny, the user writes "Things to change" (not empty). The Chronicler model may ask up to three more questions, then fills a new sheet, and step 3 repeats. There is no limit on rounds.
 5. **World files.** On confirm, the Chronicler model writes `world.yaml` from the sheet (name, tone, magic, notes, calendar and prolog exactly as confirmed, plus the start date), the canon files with the open boundaries, the technology files and the first `state.yaml`, and `world_notes.md` from the sheet's world notes. Whatever the premise, answers and sheet leave unsaid, it decides. For a known world it writes what it knows of that world at the starting date, within the same caps; what does not fit is not canon and is left for agents to establish later.
@@ -921,7 +921,7 @@ Settled since v9: the Inquiry answers (§10.9), the confirmation of a conflictin
 - A PySide6 desktop application. Every text is in Verdana, falling back to the system sans-serif.
 - One world is open at a time. Model calls and git work run on a background thread; the window stays responsive and receives progress from the work as it happens.
 - An API credential is read from the environment. Without one, the start menu says so and New world and Load world are disabled.
-- The application writes one rotating log file, `~/.chronicler/logs/chronicler.log` (the environment variable `CHRONICLER_LOG` names another file). It holds the start, every failure with its traceback (also the uncaught ones and those on the background thread), every failed git command and one line per model call (what it was, seconds, tokens, why it failed). It never holds a prompt or a model answer. Its size and the number of old files kept are `Limits.log_bytes` and `Limits.log_backups`. The start menu shows its path.
+- The application writes one rotating log file, `~/.chronicler/logs/chronicler.log` (the environment variable `CHRONICLER_LOG` names another file). It holds the start, every failure with its traceback (also the uncaught ones and those on the background thread), every failed git command and one line per model call (what it was, seconds, tokens, why it failed). It never holds a prompt or a model answer; a failure message may quote a short piece of what the model wrote. Its size and the number of old files kept are `Limits.log_bytes` and `Limits.log_backups`. The start menu shows its path.
 - Closing the window while work runs asks "The Chronicler is still working. Closing abandons the current action. Close anyway?". On yes, the work is stopped; the guard of the next prompt (§10.2) abandons what it left.
 
 ### 17.2 Start menu and Genesis

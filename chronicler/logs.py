@@ -12,6 +12,7 @@ LOG_ENV = "CHRONICLER_LOG"
 LOGGER = "chronicler"
 _FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 _logger = logging.getLogger(LOGGER)
+_previous_hooks: dict = {}
 
 
 def log_path() -> Path:
@@ -21,11 +22,13 @@ def log_path() -> Path:
 
 def _uncaught(exc_type, exc, tb) -> None:
     _logger.error("uncaught exception", exc_info=(exc_type, exc, tb))
+    _previous_hooks["sys"](exc_type, exc, tb)   # the console still shows it
 
 
 def _uncaught_thread(args) -> None:
     _logger.error("uncaught exception in thread %s", getattr(args.thread, "name", "?"),
                   exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
+    _previous_hooks["thread"](args)
 
 
 def close_logging() -> None:
@@ -45,6 +48,9 @@ def setup_logging(limits: Limits) -> Path:
     _logger.addHandler(handler)
     _logger.setLevel(logging.INFO)
     _logger.propagate = False
+    if sys.excepthook is not _uncaught:
+        _previous_hooks["sys"] = sys.excepthook
+        _previous_hooks["thread"] = threading.excepthook
     sys.excepthook = _uncaught
     threading.excepthook = _uncaught_thread
     _logger.info("start, log file %s", path)

@@ -107,12 +107,15 @@ class SpanInput(QWidget):
             self._release()
 
     def eventFilter(self, obj, event) -> bool:
-        if event.type() == QEvent.MouseButtonPress and self._placeholders and isinstance(obj, QWidget)                 and not self._inside(obj):
+        press = event.type() == QEvent.MouseButtonPress
+        if press and self._placeholders and isinstance(obj, QWidget) and not self._inside(obj):
             self._release()   # a click anywhere else, also on something that takes no focus
         return False
 
     def _release(self) -> None:
         """The user left the fields: take back the zeros that were not typed."""
+        if not self._placeholders:
+            return
         for edit in self._placeholders:
             edit.clear()
         self._placeholders.clear()

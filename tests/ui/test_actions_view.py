@@ -243,3 +243,12 @@ def test_buttons_disabled_while_paused(qtbot, actions, fake_session):
     actions.refresh()
     assert not actions.observe_button.isEnabled() and not actions.intervene_button.isEnabled()
     assert actions.explore_button.isEnabled() and not actions.undo_button.isEnabled()
+
+
+def test_leaving_without_a_zero_to_take_back_changes_nothing(qtbot):
+    s, other = _span_with_neighbour(qtbot)
+    seen = []
+    s.changed.connect(lambda: seen.append(1))
+    s._focus_changed(None, other)
+    qtbot.mouseClick(other, Qt.LeftButton)
+    assert seen == []
