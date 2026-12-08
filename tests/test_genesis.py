@@ -20,7 +20,7 @@ SEASONS = [{"name": n, "months": [f"M{i:02d}" for i in range(s, s + 3)]}
            for n, s in (("Spring", 1), ("Summer", 4), ("Autumn", 7), ("Winter", 10))]
 SHEET = {"name": "Valdoria", "tone": "all-round", "magic": "low", "magic_notes": "Rare and costly.",
          "prolog": "Karth is a grain kingdom of the lowlands, and the year is 100.",
-         "world_notes": ["Name places plainly."],
+         "world_notes": ["Name places plainly."], "imagined": [],
          "calendar": {"months": MONTHS, "seasons": SEASONS, "start_date": "100-01-01"}}
 
 CANON_NAMES = ("general", "environment", "arcana", "population", "economy", "culture", "factions", "conflicts")
@@ -467,3 +467,31 @@ def test_failed_deny_keeps_the_old_premise(settings, client_for):
         flow.deny("", Premise("Valdoria", "A river world.", None, tone="epic"))
     assert flow.premise.description == "A grain world." and flow.premise.tone == "all-round"
     assert flow.sheet is not None
+
+
+def test_check_sheet_imagined_details():
+    lim = Limits()
+    assert check_sheet({**SHEET, "imagined": []}, "Valdoria", lim) == []
+    assert check_sheet({**SHEET, "imagined": ["The Reach has three river-kingdoms."]}, "Valdoria", lim) == []
+    too_many = check_sheet({**SHEET, "imagined": ["x"] * (lim.imagined_items + 1)}, "Valdoria", lim)
+    assert any("imagined: 41 items, cap is 40" in m for m in too_many)
+    long = check_sheet({**SHEET, "imagined": ["y" * (lim.canon_line_chars + 1)]}, "Valdoria", lim)
+    assert any(f"imagined[0]: {lim.canon_line_chars + 1} characters, cap is {lim.canon_line_chars}" in m for m in long)
+    for bad in ("", "  ", "two\nlines"):
+        assert any("imagined[0]: must be one non-empty line" in m
+                   for m in check_sheet({**SHEET, "imagined": [bad]}, "Valdoria", lim))
+    assert "imagined" in SHEET_SCHEMA["required"]
+
+
+def test_world_yaml_does_not_need_imagined():
+    assert validate_world_yaml(load_yaml(_world_files()["world.yaml"]), {**SHEET, "imagined": ["x"]}) == []
+    assert "imagined" not in _world_files()["world.yaml"]
+
+
+def test_confirm_stores_imagined_in_genesis_sheet(settings, client_for):
+    sheet = {**SHEET, "imagined": ["The Reach has three river-kingdoms."]}
+    flow = flow_of(settings, client_for, full_script(**{"chronicler:genesis_turn": seq(
+        {"question": None, "sheet": sheet})}))
+    w = settings.worlds_home / flow.confirm()
+    assert load_yaml(read_text(w / "genesis/sheet.yaml"))["imagined"] == ["The Reach has three river-kingdoms."]
+    assert "imagined" not in read_text(w / "world.yaml") and "river-kingdoms" not in read_text(w / "world.yaml")

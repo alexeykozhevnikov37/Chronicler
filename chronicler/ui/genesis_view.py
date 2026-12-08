@@ -20,7 +20,8 @@ IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                ".gif": "image/gif", ".webp": "image/webp"}
 MAP_FILTER = "Pictures (*.png *.jpg *.jpeg *.gif *.webp)"
 SHEET_ROWS = (("name", "Name"), ("tone", "Tone"), ("magic", "Magic level"), ("magic_notes", "Magic notes"),
-              ("prolog", "Prolog"), ("world_notes", "World notes"), ("calendar", "Calendar"))
+              ("prolog", "Prolog"), ("world_notes", "World notes"), ("imagined", "Imagined details"),
+              ("calendar", "Calendar"))
 
 
 def calendar_text(cal: dict) -> str:
@@ -255,7 +256,9 @@ class GenesisView(QWidget):
         self._changes_edited()
 
     def _fill_sheet(self, data: dict) -> None:
-        values = dict(data, world_notes="\n".join(data["world_notes"]), calendar=calendar_text(data["calendar"]))
+        values = dict(data, world_notes="\n".join(data["world_notes"]),
+                      imagined="\n".join(data.get("imagined") or []) or "(none)",
+                      calendar=calendar_text(data["calendar"]))
         for key, label in self.sheet_fields.items():
             label.setText(str(values[key]))
         self.changes_edit.clear()

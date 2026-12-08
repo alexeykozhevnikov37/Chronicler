@@ -16,6 +16,7 @@ SHEET_SCHEMA: dict = _obj(
     magic_notes=_STR,
     prolog=_STR,
     world_notes=_STRS,
+    imagined=_STRS,
     calendar=_obj(
         months=_arr(_obj(name=_STR, days={"type": "integer"})),
         seasons=_arr(_obj(name=_STR, months=_STRS)),
@@ -76,6 +77,14 @@ def check_sheet(sheet: dict, name: str, limits: Limits) -> list[str]:
             errors.append(f"world_notes[{i}]: {len(text)} characters, cap is {limits.note_chars}")
         if not text.strip() or "\n" in text:
             errors.append(f"world_notes[{i}]: must be one non-empty line")
+    imagined = sheet.get("imagined") or []
+    if len(imagined) > limits.imagined_items:
+        errors.append(f"imagined: {len(imagined)} items, cap is {limits.imagined_items}")
+    for i, text in enumerate(imagined):
+        if len(text) > limits.canon_line_chars:
+            errors.append(f"imagined[{i}]: {len(text)} characters, cap is {limits.canon_line_chars}")
+        if not text.strip() or "\n" in text:
+            errors.append(f"imagined[{i}]: must be one non-empty line")
     if not str(sheet.get("prolog") or "").strip():
         errors.append("prolog: must not be empty")
     return errors

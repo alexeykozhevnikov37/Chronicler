@@ -304,3 +304,13 @@ def test_failed_deny_keeps_the_changes_block_when_only_a_field_changed(qtbot, wi
     g.changes_send.click()
     qtbot.waitUntil(lambda: "no good" in g.error_label.text())
     assert g.changes_edit.isVisible() and g.changes_send.isEnabled() and not g.deny_button.isVisible()
+
+
+def test_sheet_shows_the_imagined_details_one_per_line(qtbot, window, fake_flow):
+    g = _sheet_page(qtbot, window, fake_flow)
+    assert g.sheet_fields["imagined"].text() == "The Reach has three river-kingdoms.\nSalt is traded by weight."
+
+
+def test_sheet_shows_none_for_empty_imagined_details(qtbot, window, fake_flow):
+    g = _sheet_page(qtbot, window, fake_flow, {**SHEET, "imagined": []})
+    assert g.sheet_fields["imagined"].text() == "(none)"

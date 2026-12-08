@@ -7,6 +7,7 @@ SHEET = {
     "name": "Valdoria", "tone": "hopeful", "magic": "low", "magic_notes": "Rare wells of light.",
     "prolog": "Grain fills the valleys of Valdoria.",
     "world_notes": ["Keep the tone gentle.", "Few wars."],
+    "imagined": ["The Reach has three river-kingdoms.", "Salt is traded by weight."],
     "calendar": {
         "months": [{"name": "Sowing", "days": 30}, {"name": "Reaping", "days": 31}],
         "seasons": [{"name": "Spring", "months": ["Sowing"]}, {"name": "Autumn", "months": ["Reaping"]}],
