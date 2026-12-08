@@ -232,18 +232,16 @@ class NextActions(QWidget):
         self._after_span = "observe"
 
         self.title_label = QLabel("Next actions")
-        self.observe_radio = QRadioButton("a) Observe")
-        self.intervene_radio = QRadioButton("b) Intervene")
-        self.explore_radio = QRadioButton("c) Explore")
-        self.undo_radio = QRadioButton("d) Undo")
-        self.radios = QButtonGroup(self)
+        self.observe_button = QPushButton("Observe")
+        self.intervene_button = QPushButton("Intervene")
+        self.explore_button = QPushButton("Explore")
+        self.undo_button = QPushButton("Undo")
         menu = QWidget()
         ml = QVBoxLayout(menu)
         ml.setContentsMargins(0, 0, 0, 0)
         ml.addWidget(self.title_label)
-        for r in (self.observe_radio, self.intervene_radio, self.explore_radio, self.undo_radio):
-            self.radios.addButton(r)
-            ml.addWidget(r)
+        ml.addWidget(self._buttons(self.observe_button, self.intervene_button, self.explore_button,
+                                   self.undo_button))
 
         self.span_input = SpanInput(world_view.main_window.settings.limits)
         self.span_error = _error_label()
@@ -272,10 +270,10 @@ class NextActions(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.stack)
 
-        self.observe_radio.clicked.connect(lambda: self._open_span("observe"))
-        self.intervene_radio.clicked.connect(self._open_intervene)
-        self.explore_radio.clicked.connect(self._open_explore)
-        self.undo_radio.clicked.connect(self._undo)
+        self.observe_button.clicked.connect(lambda: self._open_span("observe"))
+        self.intervene_button.clicked.connect(self._open_intervene)
+        self.explore_button.clicked.connect(self._open_explore)
+        self.undo_button.clicked.connect(self._undo)
         self.span_input.changed.connect(lambda: self.proceed_button.setText(self.span_input.proceed_text()))
         self.span_input.changed.connect(lambda: _set_error(self.span_error, ""))
         self.proceed_button.clicked.connect(self._span_proceed)
@@ -312,10 +310,6 @@ class NextActions(QWidget):
     # ---- pages -----------------------------------------------------------------
     def show_menu(self) -> None:
         self.span_input.reset()
-        self.radios.setExclusive(False)
-        for r in self.radios.buttons():
-            r.setChecked(False)
-        self.radios.setExclusive(True)
         self.stack.setCurrentIndex(MENU)
 
     def _open_span(self, then: str) -> None:
@@ -391,7 +385,7 @@ class NextActions(QWidget):
 
     def refresh(self) -> None:
         status = self.session.status()
-        for r in (self.observe_radio, self.intervene_radio):
-            r.setEnabled(not status.paused)
-        self.explore_radio.setEnabled(True)
-        self.undo_radio.setEnabled(status.can_undo)
+        for b in (self.observe_button, self.intervene_button):
+            b.setEnabled(not status.paused)
+        self.explore_button.setEnabled(True)
+        self.undo_button.setEnabled(status.can_undo)

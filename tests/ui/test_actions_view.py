@@ -20,7 +20,7 @@ def test_span_input_reveal_and_defaults(qtbot):
 
 
 def test_zero_span_error(qtbot, actions, fake_session):
-    actions.observe_radio.click()
+    actions.observe_button.click()
     qtbot.mouseClick(actions.span_input.years_edit, Qt.LeftButton)
     fake_session.span_error = "Choose a span longer than zero."
     actions.proceed_button.click()
@@ -29,7 +29,7 @@ def test_zero_span_error(qtbot, actions, fake_session):
 
 def test_intervene_flow_and_rejection(qtbot, actions, fake_session):
     fake_session.intervene_result = Rejected("Which king?", "The king dies.")
-    actions.intervene_radio.click()
+    actions.intervene_button.click()
     assert actions.intervene_label.text() == "Describe the intervention" and not actions.intervene_proceed.isEnabled()
     actions.intervene_edit.setPlainText("The king dies.")
     actions.intervene_proceed.click()
@@ -61,7 +61,7 @@ def test_choice_block_read_only(qtbot):
 def test_undo_dialog(qtbot, actions, fake_session, monkeypatch):
     seen = []
     monkeypatch.setattr(QMessageBox, "question", lambda parent, title, text, *a: seen.append(text) or QMessageBox.No)
-    actions.undo_radio.click()
+    actions.undo_button.click()
     assert seen == ["This action will erase the previous step progress. Are you sure?"] and fake_session.calls == []
 
 
@@ -69,7 +69,7 @@ def test_undo_yes_shows_notice(qtbot, world_view, actions, fake_session, monkeyp
     monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
     fake_session.status_value = Status("V Year 1", [], False, True, False)
     actions.refresh()
-    actions.undo_radio.click()
+    actions.undo_button.click()
     qtbot.waitUntil(lambda: world_view.notice_label.text() == "Undone.")
     assert fake_session.calls == [("undo",)]
 
@@ -77,14 +77,14 @@ def test_undo_yes_shows_notice(qtbot, world_view, actions, fake_session, monkeyp
 def test_paused_allows_only_explore_and_undo(qtbot, actions, fake_session):
     fake_session.status_value = Status("V Year 1", [], True, True, False)
     actions.refresh()
-    assert not actions.observe_radio.isEnabled() and not actions.intervene_radio.isEnabled()
-    assert actions.explore_radio.isEnabled() and actions.undo_radio.isEnabled()
+    assert not actions.observe_button.isEnabled() and not actions.intervene_button.isEnabled()
+    assert actions.explore_button.isEnabled() and actions.undo_button.isEnabled()
 
 
 def test_explore_question_routed_to_answer(qtbot, world_view, actions, fake_session):
     fake_session.explore = lambda text, ask: (fake_session.calls.append(("explore", text, ask("Which?"))),
                                               fake_session._add("explore", text))[1]
-    actions.explore_radio.click()
+    actions.explore_button.click()
     actions.explore_edit.setPlainText("Tell me of Velm.")
     actions.explore_proceed.click()
     qtbot.waitUntil(lambda: world_view.question_widget is not None)
@@ -108,10 +108,10 @@ def test_choice_block_asked_routed(qtbot, world_view, window, fake_session):
 def test_span_default_kept_when_page_opens_in_active_window(qtbot, window, actions):
     window.activateWindow()
     qtbot.waitActive(window)
-    actions.observe_radio.click()
+    actions.observe_button.click()
     assert actions.span_input.span() is None and actions.proceed_button.text() == "Let the Chronicler decide"
     actions.show_menu()
-    actions.intervene_radio.click()
+    actions.intervene_button.click()
     actions.intervene_edit.setPlainText("x")
     actions.intervene_proceed.click()
     assert actions.span_input.span() is None and actions.proceed_button.text() == "Let the Chronicler decide"
@@ -142,7 +142,7 @@ def test_paused_block_answers_inquiry(qtbot, world_view, fake_session):
 
 
 def test_intervene_text_cleared_after_success(qtbot, world_view, actions, fake_session):
-    actions.intervene_radio.click()
+    actions.intervene_button.click()
     actions.intervene_edit.setPlainText("The king dies.")
     actions.intervene_proceed.click()
     actions.proceed_button.click()
@@ -209,19 +209,37 @@ def test_months_without_years_is_a_valid_span(qtbot):
 
 
 def test_back_clears_the_span_input(qtbot, actions):
-    actions.observe_radio.click()
+    actions.observe_button.click()
     qtbot.mouseClick(actions.span_input.years_edit, Qt.LeftButton)
     actions.back_button.click()
-    actions.observe_radio.click()
+    actions.observe_button.click()
     si = actions.span_input
     assert si.years_edit.text() == "" and not si.months_edit.isVisible() and si.span() is None
 
 
 def test_back_to_the_description_clears_the_span_input(qtbot, actions):
-    actions.intervene_radio.click()
+    actions.intervene_button.click()
     actions.intervene_edit.setPlainText("The king dies.")
     actions.intervene_proceed.click()
     qtbot.mouseClick(actions.span_input.years_edit, Qt.LeftButton)
     actions.back_button.click()
     actions.intervene_proceed.click()
     assert actions.span_input.years_edit.text() == "" and actions.span_input.span() is None
+
+
+def test_action_buttons_are_one_row_of_four(qtbot, window, actions):
+    from PySide6.QtCore import QPoint
+    names = ("observe", "intervene", "explore", "undo")
+    buttons = [getattr(actions, f"{n}_button") for n in names]
+    assert [b.text() for b in buttons] == ["Observe", "Intervene", "Explore", "Undo"]
+    ys = {b.mapTo(actions, QPoint(0, 0)).y() for b in buttons}
+    xs = [b.mapTo(actions, QPoint(0, 0)).x() for b in buttons]
+    assert len(ys) == 1 and xs == sorted(xs) and len(set(xs)) == 4
+    assert not hasattr(actions, "radios")
+
+
+def test_buttons_disabled_while_paused(qtbot, actions, fake_session):
+    fake_session.status_value = Status("X", [], True, False, False)
+    actions.refresh()
+    assert not actions.observe_button.isEnabled() and not actions.intervene_button.isEnabled()
+    assert actions.explore_button.isEnabled() and not actions.undo_button.isEnabled()

@@ -968,14 +968,13 @@ Settled since v9: the Inquiry answers (§10.9), the confirmation of a conflictin
 
 **Main area for an older message.** Its user message and response only. The waiting text, the header and the status line are not shown. While the last message's answer is in progress, its row in the list shows an animated hourglass. Older messages never show the Next actions block.
 
-**Next actions block.** Radio buttons:
+**Layout of the main area.** Only the message and its response scroll. The header, the waiting text, the status line, the notice, the Debug button (§17.6) and the Next actions block stay in view at any window size, in this order from top to bottom, with the Next actions block lowest. A question or a choice block that the work waits on is scrolled into view when it appears.
+
+**Next actions block.** A title "Next actions" over four buttons side by side in one row, with no letters before the names:
 
 ```
 Next actions
-a) Observe
-b) Intervene
-c) Explore
-d) Undo
+[Observe] [Intervene] [Explore] [Undo]
 ```
 
 - **Observe** shows "Choose time span" and under it `__ years`, where `__` is a field.
@@ -985,7 +984,7 @@ d) Undo
 - **Intervene** shows "Describe the intervention" and a field (not empty), with Proceed and Back. Proceed shows Choose time span as for Observe, with its own Back to the description.
 - **Explore** shows a field (not empty) with Proceed and Back. A clarifying question (§10.6) appears in the response with an answer field (not empty) and Send.
 - **Undo** shows the dialog "This action will erase the previous step progress. Are you sure?". It is disabled when the only live prompt is Genesis.
-- Back returns to the radio buttons. While a step is paused, only Explore and Undo can be chosen.
+- Back returns to the four action buttons. While a step is paused, only Explore and Undo can be chosen.
 
 ### 17.4 Messages and the message log
 
@@ -1007,7 +1006,7 @@ An error from the last attempt is shown above the options; the brief and options
 
 ### 17.6 Debug view
 
-A Debug button on any selected message that has a response. It opens a list of every call the message's actions made, including preflights and Chronicler calls made before a pass was opened. The list is built from the message's debug entries in the message log, which hold timings, file lists, token counts and notes, never model output text:
+A Debug button on any selected message that has a response: a small square button with a bug pictogram and the tooltip "Debug", in the bottom right corner of the main area, above the Next actions block. It opens a list of every call the message's actions made, including preflights and Chronicler calls made before a pass was opened. The list is built from the message's debug entries in the message log, which hold timings, file lists, token counts and notes, never model output text:
 
 - each sub-agent call: agent, mode, start, duration, seconds waiting on the model, input and output tokens, the files of its minimal set, its extra reads with their class, the files it wrote and whether they merged, and any lint or validation errors;
 - each Chronicler model call: kind, duration, tokens;

@@ -51,3 +51,64 @@ def test_paused_block_stays_answerable_after_explore(qtbot, world_view, fake_ses
     block.option_buttons[1].setChecked(True)
     block.proceed_button.click()
     qtbot.waitUntil(lambda: any(c[0] == "answer_inquiry" for c in fake_session.calls))
+
+
+def _rect_in(view, w):
+    from PySide6.QtCore import QPoint, QRect
+    return QRect(w.mapTo(view, QPoint(0, 0)), w.size())
+
+
+def _long_message(fake_session, world_view):
+    from chronicler.messages import Part
+    fake_session.messages.items[-1].parts.extend(Part("narrative", 3, f"Paragraph {i}.") for i in range(500))
+    world_view.refresh()
+
+
+def test_next_actions_stay_visible_with_a_long_message(qtbot, window, world_view, fake_session):
+    window.resize(600, 400)
+    _long_message(fake_session, world_view)
+    qtbot.waitUntil(lambda: world_view.message_scroll.verticalScrollBar().maximum() > 0)
+    assert world_view.actions.isVisible()
+    view = world_view.rect()
+    for w in (world_view.actions, world_view.debug_button, world_view.status):
+        assert view.contains(_rect_in(world_view, w)), w
+
+
+def test_the_page_does_not_scroll_as_a_whole(qtbot, world_view):
+    from PySide6.QtWidgets import QScrollArea
+    for w in (world_view.actions, world_view.status, world_view.debug_button):
+        parent = w.parentWidget()
+        while parent is not None and parent is not world_view:
+            assert not isinstance(parent, QScrollArea), w
+            parent = parent.parentWidget()
+
+
+def test_debug_button_is_a_small_square_in_the_bottom_right(qtbot, window, world_view):
+    window.resize(800, 600)
+    qtbot.waitUntil(lambda: world_view.debug_button.isVisible())
+    b = world_view.debug_button
+    assert b.width() == b.height() <= 40 and b.toolTip() == "Debug"
+    box, row = _rect_in(world_view, b), _rect_in(world_view, world_view.actions.observe_button)
+    assert box.bottom() < row.top()
+    assert world_view.rect().right() - box.right() < 40
+
+
+def test_debug_button_hidden_without_a_response(qtbot, world_view, fake_session):
+    fake_session.messages.items[-1].parts.clear()
+    world_view.refresh()
+    assert not world_view.debug_button.isVisible()
+
+
+def test_pending_block_is_scrolled_into_view(qtbot, window, world_view, fake_session):
+    from chronicler.blocks import ChoiceBlock
+    window.resize(700, 600)
+    _long_message(fake_session, world_view)
+    world_view._on_asked(ChoiceBlock("inquiry", "Who rules?", ["A", "B", "C"]))
+    scroll = world_view.message_scroll
+    qtbot.waitUntil(lambda: scroll.verticalScrollBar().value() > 0)
+    pending = world_view.message_view.pending
+
+    def in_view():
+        top = pending.mapTo(scroll.viewport(), pending.rect().topLeft()).y()
+        return top < scroll.viewport().height() and top + pending.height() > 0
+    qtbot.waitUntil(in_view)
