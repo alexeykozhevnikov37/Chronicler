@@ -54,6 +54,20 @@ class Period:
         return self.start < d <= self.end
 
 
+STANDARD_MONTHS = (("January", 31), ("February", 28), ("March", 31), ("April", 30), ("May", 31), ("June", 30),
+                   ("July", 31), ("August", 31), ("September", 30), ("October", 31), ("November", 30),
+                   ("December", 31))
+STANDARD_SEASONS = (("Winter", ("December", "January", "February")), ("Spring", ("March", "April", "May")),
+                    ("Summer", ("June", "July", "August")), ("Autumn", ("September", "October", "November")))
+
+
+def is_standard(cal: dict) -> bool:
+    """Whether a calendar dict (`months`, `seasons`) is the standard one of the Genesis prompt."""
+    months = tuple((m["name"], m["days"]) for m in cal["months"])
+    seasons = tuple((s["name"], tuple(s["months"])) for s in cal.get("seasons") or [])
+    return months == STANDARD_MONTHS and seasons == STANDARD_SEASONS
+
+
 class Calendar:
     def __init__(self, months: list[tuple[str, int]], seasons: list[tuple[str, list[int]]]):
         self.months = list(months)

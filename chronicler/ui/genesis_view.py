@@ -6,6 +6,7 @@ from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
                                QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
+from chronicler.calendar import is_standard
 from chronicler.genesis import Premise, Question, Sheet
 from chronicler.ui import texts
 from chronicler.ui.texts import ERROR_STYLE
@@ -20,8 +21,17 @@ SHEET_ROWS = (("name", "Name"), ("tone", "Tone"), ("magic", "Magic level"), ("ma
 
 
 def calendar_text(cal: dict) -> str:
-    lines = [f"{m['name']}: {m['days']} days" for m in cal["months"]]
-    lines += [f"{s['name']}: {', '.join(s['months'])}" for s in cal.get("seasons") or []]
+    months = cal["months"]
+    if is_standard(cal):
+        lines = ["Standard"]
+    else:
+        names = ", ".join(m["name"] for m in months)
+        days = {m["days"] for m in months}
+        if len(days) == 1:
+            lines = [f"{len(months)} months of {days.pop()} days: {names}"]
+        else:
+            lines = [f"{m['name']}: {m['days']} days" for m in months]
+        lines += [f"{s['name']}: {', '.join(s['months'])}" for s in cal.get("seasons") or []]
     lines.append(f"Start date: {cal['start_date']}")
     return "\n".join(lines)
 

@@ -3,9 +3,23 @@ import threading
 from PySide6.QtGui import QCloseEvent, QImage
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
+from chronicler.calendar import STANDARD_MONTHS, STANDARD_SEASONS
 from chronicler.genesis import GenesisFailed, Question, Sheet
 from chronicler.ui import texts
+from chronicler.ui.genesis_view import calendar_text
 from tests.ui.fake_flow import SHEET
+
+
+def test_calendar_text_is_short():
+    standard = {"months": [{"name": n, "days": d} for n, d in STANDARD_MONTHS],
+                "seasons": [{"name": n, "months": list(m)} for n, m in STANDARD_SEASONS],
+                "start_date": "431-06-12"}
+    assert calendar_text(standard) == "Standard\nStart date: 431-06-12"
+    even = {"months": [{"name": "A", "days": 36}, {"name": "B", "days": 36}],
+            "seasons": [{"name": "Cold", "months": ["A"]}], "start_date": "1-01-01"}
+    assert calendar_text(even) == "2 months of 36 days: A, B\nCold: A\nStart date: 1-01-01"
+    uneven = dict(even, months=[{"name": "A", "days": 30}, {"name": "B", "days": 31}])
+    assert calendar_text(uneven).startswith("A: 30 days\nB: 31 days\n")
 
 
 def _fill(g, name="Valdoria", text="A grain world."):
