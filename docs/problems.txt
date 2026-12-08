@@ -22,3 +22,54 @@ Nits:
 - Don't repeat ids other than the user's in a pass answer.
 
 The preflight question field: the preflight prompt says the agent receives the Inquiry's question for an answer, but the code never sends it. I recommend adding it to the preflight brief, and the plan has a step for that. Or I drop the field from the prompt. Which do you want?
+
+In-app test:
+1. IMPROVE: Calendar field is too verbose.
+2. REQ: Confirm / deny buttons should be side to side horizontally, not vertically
+3. REQ: "Things to change" in Genesis should be under description, not on the top.
+4. BUG: When user clicks "Deny", the buttons Confirm / Deny don't disappear.
+5. REQ: Remove Style from Genesis. Make tone an enum: "all-round" (default), "epic", "academic", "intrigue", "other". 
+6. BUG: Genesis confirm text fields should become scrollable if they are overflown.
+7. BUG: For gods sake, where are the logs? I cannot find them anywhere
+8. BUG: When the user confirms the genesis information, the app writes "Thinking...", and multiple windows pop up and disappear in a quick succession. This looks extremely weird. The same happens during simulation after genesis. Instead, the application should not spawn any windows, and instead of "Thinking...", the wording should be like placeholder text during simulation: "The Chronicler thinks about x".
+9. REQ: When the user is proposed to make an action, the action block is underneath, but if you resize the window, the block can go down and become insivible. Instead, it should always be visible. The Chronicle message instead should be scrollable, not the entire screen.
+10. REQ: Don't print a) b) c) d) near action options. Make them 4 buttons horizontally in one row.
+11. REQ: Debug should be a small square button with a pictogram of a bug in the bottom right corner, not a long button in the bottom row. If should be higher than the new 4 buttons row.
+12. REQ: Remove variable min/max time span duration from Genesis. Let it always be from 1d to 1000000y. Don't show it in the interface. If the user selects more in the "Select time span" input field on Observe / Intervene action, and then presses "Proceed", the error should appear: "The time span is too long".
+13. IMPROVE: After the Genesis, I see in canon/general.md that some canon entries contain duplicate information from world.yaml. The canon entries should not duplicate world.yaml.
+14. IMPROVE: During the Genesis, the app wrote only data that I explicitly gave it. It never imagined something new. This is not an approach I want. I want more creative rounds that make me feel that I actually explore a new vibrant world, and that interesting things genuinely happen there. Especially during Genesis stage - the Chronicler should come up with more details of the world, so that during simulation sub-agents use those details to move things forward.
+15. BUG: Time span picker UI is wrong. I click on "years" or "months" input fields and don't type anything, then click anywhere else, so the focus is lost. Expectation: years and months return to no text at all. Reality: "0" stays both in years and in months. Furthermore, it's not removed even when I press Back and choose Observe again.
+16. BUG: The first run of the program ended with "[Errno 2] No such file or directory: '[redacted]\\Chronicler\\worlds\\ruruk\\worlds\\ruruk\\inbox.yaml'".
+17. BUG: The path to the world contains two identical slugs for no reason: Chronicler\\worlds\\ruruk\\worlds\\ruruk. Expectation: worlds\\ruruk is met only once in the file path.
+18. BUG: During Middle-Earth simulation, an error is encountered: api: 400 output_config.format.schema: For 'integer' type, property 'minimum' is not supported (request_id: req_011Chp5rqXan4fbsAdm5zpLe, path: /v1/messages, type: invalid_request_error)
+19. BUG: When I press the Debug button after Genesis and one Explore round, I only see one row. I never see the Genesis entries.
+20. REQ: Add a menu overlay on a world screen (both genesis and sim). The menu contains points: To main menu / Settings / Exit. Settings contain one setting. "Metric system": "US" / "SI".
+21. REQ: Store logs at logs/, not at the ~/.chronicler/logs. Logs should be separated by world. Add logs to .gitignore
+22. REQ: Divide all LLM work to factual vs creative. Here's a division by respective system prompts:
+<system-prompts-categories>
+Arcana-system-prompt.md - creative
+Chronicler-chronicle-prompt.md - creative
+Chronicler-confirm_block-prompt.md - creative
+Chronicler-end_of_tick-prompt.md - factual
+Chronicler-explore_route-prompt.md - factual
+Chronicler-genesis_entities-prompt.md - creative
+Chronicler-genesis_fix-prompt.md - factual
+Chronicler-genesis_turn-prompt.md - creative
+Chronicler-genesis_world-prompt.md - creative
+Chronicler-inquiry_block-prompt.md - factual
+Chronicler-intake-prompt.md - factual
+Chronicler-recall-prompt.md - factual
+Chronicler-span-prompt.md - factual
+Conflict-system-prompt.md - creative
+Continuity-audit-prompt.md - factual
+Continuity-preflight-prompt.md - factual
+Culture-system-prompt.md - creative
+Domain-explore-prompt.md - creative
+Economy-system-prompt.md - creative
+Environment-system-prompt.md - creative
+Factions-system-prompt.md - creative
+Population-system-prompt.md - creative
+</system-prompts-categories>
+Make all anthropic API calls for creative tasks with temperature = 0.8; make all anthropic API calls for factual tasks with temperature = 0.2
+23. REQ: When an Explore action is ongoing, the usual "The Chronicler thinks about philosophy..." is wrong. Let's change placeholder strings: "The Chronicler ponders over your question..." by default, and usual domain string like "The Chronicler thinks about culture..." when a domain sub-agent is called.
+24. BUG: The agents never get a read_necessary_files tool, right? If so, remove any mention of read_necessary_files from all system prompts in prompts/ folder.
