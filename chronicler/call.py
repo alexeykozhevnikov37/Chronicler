@@ -13,6 +13,7 @@ from .gitops import Repo
 from .inbox import Inbox, save_inbox
 from .index import Index, build_index, write_index
 from .lint import lint_call, passing_files
+from .logs import log_call
 from .prompts import read_prompt, role_prompt_name
 from .record import CallRecord, debug_entry
 from .report import REPORT_SCHEMA, ReportError, parse_report, validate_report
@@ -157,6 +158,11 @@ def _failed_entry(name: str, role: str, mode: str, started: str, seconds: float,
             "minimal": [], "reads": [], "written": [], "merged": [], "notes": [], "failed": reason}
 
 
+def _log_entry(ctx: CallContext, entry: dict) -> None:
+    ctx.call_log.append(entry)
+    log_call(entry)
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -200,8 +206,8 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
     except Exception as e:
         repo.discard_call(name)
         if isinstance(e, CallFailed):
-            ctx.call_log.append(_failed_entry(name, role, mode, started, time.monotonic() - t0,
-                                              session, e.reason))
+            _log_entry(ctx, _failed_entry(name, role, mode, started, time.monotonic() - t0,
+                                          session, e.reason))
         raise
 
     for it in report.inbox_done:
@@ -222,7 +228,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
                      merged=merged, usage=session.usage, turns=session.turns, notes=notes,
                      base=base, commit=commit, started=started, seconds=time.monotonic() - t0,
                      model_seconds=session.model_seconds)
-    ctx.call_log.append(debug_entry(rec))
+    _log_entry(ctx, debug_entry(rec))
     return rec
 
 
@@ -274,8 +280,8 @@ def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_dom
     except Exception as e:
         repo.discard_call(name)
         if isinstance(e, CallFailed):
-            ctx.call_log.append(_failed_entry(name, role, mode, started, time.monotonic() - t0,
-                                              session, e.reason))
+            _log_entry(ctx, _failed_entry(name, role, mode, started, time.monotonic() - t0,
+                                          session, e.reason))
         raise
 
     if commit is not None:
@@ -286,5 +292,5 @@ def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_dom
                      report=asdict(verdict), merged=merged, usage=session.usage, turns=session.turns,
                      notes=notes, base=base, commit=commit, started=started,
                      seconds=time.monotonic() - t0, model_seconds=session.model_seconds)
-    ctx.call_log.append(debug_entry(rec))
+    _log_entry(ctx, debug_entry(rec))
     return verdict, rec

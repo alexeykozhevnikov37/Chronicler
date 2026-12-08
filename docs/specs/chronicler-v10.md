@@ -922,11 +922,12 @@ Settled since v9: the Inquiry answers (§10.9), the confirmation of a conflictin
 - A PySide6 desktop application. Every text is in Verdana, falling back to the system sans-serif.
 - One world is open at a time. Model calls and git work run on a background thread; the window stays responsive and receives progress from the work as it happens.
 - An API credential is read from the environment. Without one, the start menu says so and New world and Load world are disabled.
+- The application writes one rotating log file, `~/.chronicler/logs/chronicler.log` (the environment variable `CHRONICLER_LOG` names another file). It holds the start, every failure with its traceback (also the uncaught ones and those on the background thread), every failed git command and one line per model call (what it was, seconds, tokens, why it failed). It never holds a prompt or a model answer. Its size and the number of old files kept are `Limits.log_bytes` and `Limits.log_backups`. The start menu shows its path.
 - Closing the window while work runs asks "The Chronicler is still working. Closing abandons the current action. Close anyway?". On yes, the work is stopped; the guard of the next prompt (§10.2) abandons what it left.
 
 ### 17.2 Start menu and Genesis
 
-**Start menu:** New world / Load world / Exit.
+**Start menu:** New world / Load world / Exit, and the path of the log file (§17.1).
 
 **Load world:** the worlds in the worlds home, one row each: name, current date (from `state.yaml` at the latest live `P-` tag) and last change (that tag's commit date). Listing reads only; it takes no lock and runs no guard. A folder of the worlds home that is not a git repository with a `P-0001` tag is left out of the list. The list scrolls when it holds more than 5 rows. Picking a row opens the World screen. A world locked by another process, or whose guard fails, shows the reason and stays in the list. Back returns to the start menu.
 

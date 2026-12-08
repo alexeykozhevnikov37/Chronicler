@@ -3,12 +3,14 @@ import os
 import sys
 import threading
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (QApplication, QLabel, QListWidget, QListWidgetItem, QMainWindow,
                                QMessageBox, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
 from chronicler.config import Settings, load_settings
 from chronicler.genesis import GenesisFlow
+from chronicler.logs import log_path, setup_logging
 from chronicler.prompts import verify_prompts
 from chronicler.runner import make_client
 from chronicler.session import SessionError, WorldSession
@@ -33,8 +35,11 @@ class StartMenu(QWidget):
         self.load_button = QPushButton("Load world")
         self.exit_button = QPushButton("Exit")
         self.notice = QLabel("")
+        self.log_label = QLabel(f"Log: {log_path()}")
+        self.log_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.log_label.setWordWrap(True)
         layout = QVBoxLayout(self)
-        for w in (self.notice, self.new_button, self.load_button, self.exit_button):
+        for w in (self.notice, self.new_button, self.load_button, self.exit_button, self.log_label):
             layout.addWidget(w)
         layout.addStretch()
         has_key = bool(os.environ.get("ANTHROPIC_API_KEY"))
@@ -150,6 +155,7 @@ class MainWindow(QMainWindow):
 
 def main() -> int:
     settings = load_settings()
+    setup_logging(settings.limits)
     verify_prompts(settings.prompts_dir)
     app = QApplication(sys.argv)
     apply_font(app)

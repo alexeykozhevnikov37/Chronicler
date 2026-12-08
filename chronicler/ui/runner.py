@@ -1,4 +1,5 @@
 """Runs work on a background thread and talks back to the window (v10 §17.1)."""
+import logging
 import queue
 import threading
 from collections.abc import Callable
@@ -8,6 +9,7 @@ from PySide6.QtCore import QObject, Signal
 from chronicler.runner import Stopped
 
 _STOP = object()
+logger = logging.getLogger("chronicler.ui")
 
 
 class Runner(QObject):
@@ -33,6 +35,7 @@ class Runner(QObject):
                 self.busy = False
                 return
             except Exception as e:  # every failure goes to the window
+                logger.exception("the work failed")
                 self.busy = False
                 self.failed.emit(str(e))
                 return

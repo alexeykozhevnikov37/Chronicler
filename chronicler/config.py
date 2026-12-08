@@ -54,6 +54,8 @@ class Limits:
     map_preview_px: int = 240
     hourglass_ms: int = 500
     span_edit_max: int = 100000
+    log_bytes: int = 1000000
+    log_backups: int = 3
     close_wait_s: float = 30.0
 
 
