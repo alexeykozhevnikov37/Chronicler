@@ -22,6 +22,7 @@ from .runner import CallFailed
 from .state import load_state
 from .step import Refused, StepError, StepResult, answer_inquiry
 from .tick import App, _world_yaml
+from .worlds import read_genesis_debug
 
 
 class SessionError(Exception):
@@ -94,6 +95,7 @@ class WorldSession:
                 m.prompts = [1]
                 m.parts.append(Part("narrative", 1, narrate.chronicle_text(app.main_world, 1) or ""))
                 m.state = "done"
+                m.debug = read_genesis_debug(repo.local_dir)
                 log.save()
         except BaseException:
             stack.close()

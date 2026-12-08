@@ -1,6 +1,7 @@
 """Worlds home: one git repository per world (spec §6, §14)."""
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import stat
@@ -13,6 +14,16 @@ from chronicler.textio import load_yaml
 
 GENESIS_MARKER = "genesis-in-progress"
 AGENTS_DIR = ".agents"
+GENESIS_DEBUG = "genesis-debug.json"   # in the world's .git/chronicler/: the Genesis call log for the Debug view
+
+
+def read_genesis_debug(local_dir: Path) -> list[dict]:
+    """The call log Genesis saved, or an empty list when it is missing (an older world) or unreadable."""
+    try:
+        data = json.loads((Path(local_dir) / GENESIS_DEBUG).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [e for e in data if isinstance(e, dict)] if isinstance(data, list) else []
 
 
 def world_id(name: str) -> str:

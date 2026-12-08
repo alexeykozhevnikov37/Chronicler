@@ -224,3 +224,19 @@ def test_answer_after_explore_while_paused(session):
     session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N.")}))
     m = session.answer_inquiry(Choice(1, "The clans rule."))
     assert m is paused and m.state == "done" and not session.status().paused
+
+
+def test_genesis_message_carries_the_debug_entries(tmp_path, world, settings):
+    from chronicler.worlds import GENESIS_DEBUG
+    main = settings.worlds_home / "testia"
+    r = Repo.init(main, settings.worlds_home / ".agents" / "testia")
+    shutil.copytree(world, main, dirs_exist_ok=True)
+    r.commit_main("genesis")
+    r.tag_prompt(1)
+    (r.local_dir / GENESIS_DEBUG).write_text('[{"kind": "chronicler", "call": "genesis_world"}]', encoding="utf-8")
+    s = WorldSession.open(settings, "testia", FakeClient([]), lambda e: None)
+    try:
+        assert s.messages.items[0].kind == "genesis"
+        assert s.messages.items[0].debug == [{"kind": "chronicler", "call": "genesis_world"}]
+    finally:
+        s.close()

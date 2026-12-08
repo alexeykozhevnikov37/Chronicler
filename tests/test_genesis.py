@@ -349,3 +349,12 @@ def test_genesis_writes_the_world_at_the_repository_root(settings, client_for):
     wid = flow_of(settings, client_for, full_script()).confirm()
     root = settings.worlds_home / wid
     assert (root / "world.yaml").is_file() and not (root / "worlds").exists()
+
+
+def test_confirm_saves_the_call_log(settings, client_for):
+    from chronicler.worlds import read_genesis_debug
+    wid = flow_of(settings, client_for, full_script()).confirm()
+    entries = read_genesis_debug(Repo(settings.worlds_home / wid, settings.worlds_home / ".agents" / wid).local_dir)
+    calls = {e["call"] for e in entries if e["kind"] == "chronicler"}
+    assert {"genesis_world", "genesis_entities"} <= calls
+    assert [e["role"] for e in entries if e["kind"] == "agent"] == ["continuity"]

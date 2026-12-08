@@ -1,6 +1,7 @@
 """Genesis: from a premise to a world repository (§5, §6, §10.8, §17.2)."""
 from __future__ import annotations
 
+import json
 import threading
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -29,7 +30,7 @@ from .state import load_state
 from .technology import parse_tech, validate_tech
 from .textio import dump_yaml, load_yaml, read_text, write_text
 from .world import SHEET_SCHEMA, check_sheet, notes_lines, validate_world_yaml
-from .worlds import AGENTS_DIR, GENESIS_MARKER, remove_tree, clean_unfinished, world_id
+from .worlds import AGENTS_DIR, GENESIS_DEBUG, GENESIS_MARKER, remove_tree, clean_unfinished, world_id
 
 CANON_FILES = ("general", "environment", "arcana", "population", "economy", "culture", "factions", "conflicts")
 TECH_FILES = ("general", "arcana", "population", "economy", "culture", "factions", "conflicts")
@@ -335,6 +336,7 @@ class GenesisFlow:
                         for e in self.call_log if e.get("kind") == "chronicler"])
         write_record(world, record)
 
+        write_text(repo.local_dir / GENESIS_DEBUG, json.dumps(self.call_log, ensure_ascii=False) + "\n")
         repo.commit_main(f"[{wid}] P1 {start} | genesis")
         repo.tag_prompt(1)
         repo.push_prompt(1)

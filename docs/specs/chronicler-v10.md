@@ -141,7 +141,8 @@ Each world is its own git repository, kept as a folder `<world>/` inside the wor
 <worlds home>/
   <world>/                        one git repository per world; its root is the world folder, laid out as below
     .git/chronicler/              the application's local files for this world, never committed:
-                                  messages.jsonl (§17.4), app.log (Recall reads), the lock file
+                                  messages.jsonl (§17.4), genesis-debug.json (§17.6), app.log (Recall reads),
+                                  the lock file
   .agents/<world>/                the world's agent folder (a worktree of <world>/)
 
 <world>/
@@ -1011,6 +1012,8 @@ A Debug button on any selected message that has a response: a small square butto
 - each Chronicler model call: kind, duration, tokens;
 - the app's moves: files archived, revived and restored;
 - for Recall, the files read, from `.git/chronicler/app.log`.
+
+The Genesis message has no action of its own in the log, so Genesis saves its call log (every Chronicler call and the starting audit) in `.git/chronicler/genesis-debug.json` just before it commits, and the Genesis message takes its debug entries from that file when the world is first opened. A world made before this file existed shows an empty list.
 
 ### 17.7 Interruptions and Undo
 
