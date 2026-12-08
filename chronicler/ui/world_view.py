@@ -252,8 +252,7 @@ class WorldView(QWidget):
         is_last = self._is_last_selected()
         self.message_view.show_message(message, is_last)
         running = self._running()
-        kind = self._action_kind if self._acting else (message.kind if message else "")
-        self.header_label.setVisible(is_last and running and kind in HEADER_KINDS)
+        self.header_label.setVisible(is_last and running and self._kind() in HEADER_KINDS)
         self.waiting_label.setVisible(is_last and running)
         self.status.setVisible(is_last)
         self.actions.setVisible(is_last and not running)
@@ -262,9 +261,16 @@ class WorldView(QWidget):
         self._update_texts()
         self._update_timer(running)
 
+    def _kind(self) -> str:
+        """The kind of the action that is running (or of the last message, when it is still running)."""
+        if self._acting:
+            return self._action_kind
+        last = self._last()
+        return last.kind if last is not None else ""
+
     def _update_texts(self) -> None:
         self.header_label.setText(texts.header_text(self._span))
-        self.waiting_label.setText(texts.waiting_text(self._event, self._phase))
+        self.waiting_label.setText(texts.waiting_text(self._event, self._phase, self._kind()))
 
     def _update_timer(self, running: bool) -> None:
         if running and not self.timer.isActive():

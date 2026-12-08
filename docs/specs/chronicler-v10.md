@@ -961,6 +961,7 @@ Settled since v9: the Inquiry answers (§10.9), the confirmation of a conflictin
 | Conflict | The Chronicler thinks about war... |
 | Continuity | The Chronicler thinks about the future and the past... |
 | Weighing an Inquiry answer (preflight and the raising agent's call) | The Chronicler thinks about Fate |
+| Anything else during Explore (Chronicler model calls) | The Chronicler ponders over your question... |
 | Anything else (Chronicler model calls, git, lint) | The Chronicler thinks about philosophy... |
 
 - The status line: `<World name> Year <Y>`, then `Month <M>` when the span of the last step (the user's or the Chronicler's) had a non-zero month count, then `Day <D>` when it had a non-zero day count; a shown day always brings its month. After Genesis, before any step, only the year is shown. Under it, "Ongoing events:" and at most 7 entries from `state.yaml` `ongoing_shown`, each as `<entity name>: <what>`. Other ongoing conditions still exist in their entity files; they are only not listed here.
