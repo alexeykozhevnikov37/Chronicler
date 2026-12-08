@@ -4,6 +4,7 @@ from PySide6.QtGui import QCloseEvent, QImage
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from chronicler.genesis import GenesisFailed, Question, Sheet
+from chronicler.ui import texts
 from tests.ui.fake_flow import SHEET
 
 
@@ -48,7 +49,7 @@ def test_thinking_shown(qtbot, window, fake_flow):
     g = window.show_genesis()
     g.name_edit.setText("V"); g.description_edit.setPlainText("d"); g.send_button.click()
     qtbot.waitUntil(lambda: g.current() == "thinking")
-    assert g.thinking_label.text() == "Thinking..."
+    assert g.thinking_label.text() == texts.waiting_text(None, "normal") != "Thinking..."
     fake_flow.block.set()
     qtbot.waitUntil(lambda: g.current() == "sheet")
 
@@ -138,3 +139,92 @@ def test_open_failure_retry_does_not_confirm_again(qtbot, window, fake_flow, ope
     g.confirm_button.click()
     qtbot.waitUntil(lambda: window.stack.currentWidget() is window.world_view)
     assert fake_flow.calls.count(("confirm",)) == 1 and opened == ["valdoria"]
+
+
+def _sheet_page(qtbot, window, fake_flow, sheet=None):
+    fake_flow.steps = [Sheet(sheet or SHEET)]
+    g = window.show_genesis(); _fill(g); g.send_button.click()
+    qtbot.waitUntil(lambda: g.current() == "sheet")
+    return g
+
+
+def _y(g, w):
+    from PySide6.QtCore import QPoint
+    return w.mapTo(g, QPoint(0, 0)).y()
+
+
+def test_confirm_and_deny_share_one_row(qtbot, window, fake_flow):
+    g = _sheet_page(qtbot, window, fake_flow)
+    assert g.confirm_button.isVisible() and g.deny_button.isVisible()
+    assert _y(g, g.confirm_button) == _y(g, g.deny_button)
+    assert g.confirm_button.x() != g.deny_button.x()
+
+
+def test_changes_block_is_below_the_sheet(qtbot, window, fake_flow):
+    g = _sheet_page(qtbot, window, fake_flow)
+    g.deny_button.click()
+    assert _y(g, g.changes_edit) >= _y(g, g.sheet_scroll) + g.sheet_scroll.height()
+
+
+def test_deny_hides_confirm_and_deny(qtbot, window, fake_flow):
+    g = _sheet_page(qtbot, window, fake_flow)
+    g.deny_button.click()
+    assert not g.confirm_button.isVisible() and not g.deny_button.isVisible()
+    assert g.changes_edit.isVisible() and g.changes_label.isVisible()
+
+
+def test_new_sheet_restores_the_buttons(qtbot, window, fake_flow):
+    g = _sheet_page(qtbot, window, fake_flow)
+    fake_flow.steps = [Sheet({**SHEET, "tone": "epic"})]
+    g.deny_button.click()
+    g.changes_edit.setPlainText("Grimmer."); g.changes_send.click()
+    qtbot.waitUntil(lambda: g.sheet_fields["tone"].text() == "epic")
+    assert g.confirm_button.isVisible() and g.deny_button.isVisible()
+    assert not g.changes_edit.isVisible() and g.changes_edit.toPlainText() == ""
+
+
+def test_failed_changes_call_keeps_text_and_send(qtbot, window, fake_flow):
+    g = _sheet_page(qtbot, window, fake_flow)
+    fake_flow.steps = [ValueError("no good")]
+    g.deny_button.click()
+    g.changes_edit.setPlainText("Grimmer."); g.changes_send.click()
+    qtbot.waitUntil(lambda: "no good" in g.error_label.text())
+    assert g.current() == "sheet" and g.changes_edit.toPlainText() == "Grimmer."
+    assert g.changes_send.isEnabled() and g.changes_edit.isVisible()
+    assert not g.confirm_button.isVisible() and not g.deny_button.isVisible()
+
+
+def test_failed_confirm_shows_the_buttons(qtbot, window, fake_flow):
+    fake_flow.confirm_error = GenesisFailed("Canon too long.")
+    g = _sheet_page(qtbot, window, fake_flow)
+    g.confirm_button.click()
+    qtbot.waitUntil(lambda: "Canon too long." in g.error_label.text())
+    assert g.current() == "sheet" and g.confirm_button.isVisible() and g.deny_button.isVisible()
+    assert not g.changes_edit.isVisible()
+
+
+def test_long_prolog_scrolls_and_buttons_stay(qtbot, window, fake_flow):
+    window.resize(500, 400)
+    g = _sheet_page(qtbot, window, fake_flow, {**SHEET, "prolog": "\n".join(f"Line {i}." for i in range(200))})
+    assert g.sheet_scroll.verticalScrollBar().maximum() > 0
+    assert g.confirm_button.isVisible() and _y(g, g.deny_button) + g.deny_button.height() <= g.height()
+
+
+def test_long_question_scrolls(qtbot, window, fake_flow):
+    window.resize(500, 400)
+    fake_flow.steps = [Question("\n".join(f"Part {i}?" for i in range(200)))]
+    g = window.show_genesis(); _fill(g); g.send_button.click()
+    qtbot.waitUntil(lambda: g.current() == "question")
+    assert g.question_scroll.verticalScrollBar().maximum() > 0
+    assert g.answer_send.isVisible() and _y(g, g.answer_send) + g.answer_send.height() <= g.height()
+
+
+def test_waiting_text_follows_the_progress(qtbot, window, fake_flow):
+    fake_flow.block = threading.Event()
+    g = window.show_genesis(); _fill(g); g.send_button.click()
+    qtbot.waitUntil(lambda: g.current() == "thinking")
+    window.runner.progress.emit({"kind": "agent", "role": "continuity"})
+    assert g.thinking_label.text() == texts.WAITING["continuity"]
+    assert "Thinking" not in g.thinking_label.text()
+    fake_flow.block.set()
+    qtbot.waitUntil(lambda: g.current() == "sheet")

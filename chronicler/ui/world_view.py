@@ -15,6 +15,8 @@ PARAGRAPHS = ("note", "narrative", "text")
 RED = ("error", "failure")
 HEADER_KINDS = ("observe", "intervene")
 ONGOING_TITLE = "Ongoing events:"
+BUG = "🐞"
+DEBUG_SIDE = 32
 
 
 def _label(text: str = "", style: str = "") -> QLabel:
@@ -147,21 +149,33 @@ class WorldView(QWidget):
         self.status = StatusArea()
         self.notice_label = _label()
         self.actions = NextActions(self, session)
-        self.debug_button = QPushButton("Debug")
+        self.debug_button = QPushButton(BUG)
+        self.debug_button.setToolTip("Debug")
+        self.debug_button.setFixedSize(DEBUG_SIDE, DEBUG_SIDE)
         self.debug_button.clicked.connect(self._debug_clicked)
 
-        content = QWidget()
-        col = QVBoxLayout(content)
-        for w in (self.header_label, self.message_view, self.waiting_label, self.status,
-                  self.notice_label, self.actions, self.debug_button):
-            col.addWidget(w)
-        col.addStretch()
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(content)
+        # Only the message scrolls; the waiting text, the status and the actions stay in view.
+        messages = QWidget()
+        mcol = QVBoxLayout(messages)
+        mcol.setContentsMargins(0, 0, 0, 0)
+        mcol.addWidget(self.message_view)
+        mcol.addStretch()
+        self.message_scroll = QScrollArea()
+        self.message_scroll.setWidgetResizable(True)
+        self.message_scroll.setWidget(messages)
+        debug_row = QHBoxLayout()
+        debug_row.addStretch()
+        debug_row.addWidget(self.debug_button)
+        right = QVBoxLayout()
+        right.addWidget(self.header_label)
+        right.addWidget(self.message_scroll, 1)
+        for w in (self.waiting_label, self.status, self.notice_label):
+            right.addWidget(w)
+        right.addLayout(debug_row)
+        right.addWidget(self.actions)
         row = QHBoxLayout(self)
         row.addWidget(self.panel, 1)
-        row.addWidget(scroll, 3)
+        row.addLayout(right, 3)
 
         self.timer = QTimer(self)
         self.timer.setInterval(window.settings.limits.hourglass_ms)
@@ -220,6 +234,18 @@ class WorldView(QWidget):
 
     def _selected(self, row: int) -> None:
         self._render()
+        QTimer.singleShot(0, lambda: self.message_scroll.verticalScrollBar().setValue(0))
+
+    def _show_pending(self) -> None:
+        """Scroll to the question or block the worker waits on, once it has its place in the layout."""
+        pending = self.message_view.pending
+        if pending is None:
+            return
+
+        def scroll() -> None:
+            self.message_scroll.widget().layout().activate()   # the new widget gets its place first
+            self.message_scroll.ensureWidgetVisible(pending)
+        QTimer.singleShot(0, scroll)
 
     def _render(self) -> None:
         message = self._selected_message()
@@ -289,11 +315,13 @@ class WorldView(QWidget):
                 widget.chosen.connect(self._block_chosen)
                 self.message_view.pending = widget
                 self._render()
+            self._show_pending()
         elif isinstance(obj, str):
             widget = QuestionWidget(obj)
             widget.answered.connect(self._answer)
             self.message_view.pending = widget
             self._render()
+            self._show_pending()
 
     def _answer(self, value) -> None:
         self._awaiting = False

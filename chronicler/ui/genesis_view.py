@@ -3,14 +3,14 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import (QFileDialog, QFormLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
-                               QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
+                               QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from chronicler.genesis import Premise, Question, Sheet
+from chronicler.ui import texts
 from chronicler.ui.texts import ERROR_STYLE
 
 NAME_TIP = "World name cannot be changed"
-THINKING = "Thinking..."
 CHANGES = "Things to change"
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                ".gif": "image/gif", ".webp": "image/webp"}
@@ -58,6 +58,7 @@ class GenesisView(QWidget):
         self._build_sheet()
         self.back_button.clicked.connect(window.show_start)
         runner = window.runner
+        runner.progress.connect(self._on_progress)
         runner.finished.connect(self._on_finished)
         runner.failed.connect(self._on_failed)
         self._show("premise")
@@ -98,7 +99,8 @@ class GenesisView(QWidget):
 
     def _build_thinking(self) -> None:
         page = QWidget()
-        self.thinking_label = QLabel(THINKING)
+        self.thinking_label = QLabel(texts.waiting_text(None, "normal"))
+        self.thinking_label.setWordWrap(True)
         QVBoxLayout(page).addWidget(self.thinking_label)
         self._add("thinking", page)
 
@@ -108,8 +110,12 @@ class GenesisView(QWidget):
         self.answer_edit = QPlainTextEdit()
         self.answer_send = QPushButton("Send")
         self.answer_send.setEnabled(False)
+        self.question_scroll = QScrollArea()
+        self.question_scroll.setWidgetResizable(True)
+        self.question_scroll.setWidget(self.question_label)
         col = QVBoxLayout(page)
-        for w in (self.question_label, self.answer_edit, self.answer_send):
+        col.addWidget(self.question_scroll, 1)
+        for w in (self.answer_edit, self.answer_send):
             col.addWidget(w)
         self.answer_edit.textChanged.connect(
             lambda: self.answer_send.setEnabled(bool(self.answer_edit.toPlainText().strip())))
@@ -119,23 +125,31 @@ class GenesisView(QWidget):
     def _build_sheet(self) -> None:
         page = QWidget()
         col = QVBoxLayout(page)
+        form_box = QWidget()
+        form = QFormLayout(form_box)
+        self.sheet_fields: dict[str, QLabel] = {}
+        for key, title in SHEET_ROWS:
+            self.sheet_fields[key] = _label()
+            form.addRow(title, self.sheet_fields[key])
+        self.sheet_scroll = QScrollArea()
+        self.sheet_scroll.setWidgetResizable(True)
+        self.sheet_scroll.setWidget(form_box)
+        col.addWidget(self.sheet_scroll, 1)
         self.changes_label = QLabel(CHANGES)
         self.changes_edit = QPlainTextEdit()
         self.changes_send = QPushButton("Send")
         self.changes_send.setEnabled(False)
         self._changes_widgets = (self.changes_label, self.changes_edit, self.changes_send)
-        for w in self._changes_widgets:   # at the top of the page
+        for w in self._changes_widgets:   # under the sheet
             col.addWidget(w)
-        form = QFormLayout()
-        self.sheet_fields: dict[str, QLabel] = {}
-        for key, title in SHEET_ROWS:
-            self.sheet_fields[key] = _label()
-            form.addRow(title, self.sheet_fields[key])
-        col.addLayout(form)
         self.confirm_button = QPushButton("Confirm")
         self.deny_button = QPushButton("Deny")
-        col.addWidget(self.confirm_button)
-        col.addWidget(self.deny_button)
+        self.decision_row = QWidget()
+        row = QHBoxLayout(self.decision_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.confirm_button)
+        row.addWidget(self.deny_button)
+        col.addWidget(self.decision_row)
         self._set_changes_visible(False)
         self.changes_edit.textChanged.connect(
             lambda: self.changes_send.setEnabled(bool(self.changes_edit.toPlainText().strip())))
@@ -145,8 +159,10 @@ class GenesisView(QWidget):
         self._add("sheet", page)
 
     def _set_changes_visible(self, visible: bool) -> None:
+        """Deny shows the changes block and takes Confirm and Deny away; a new sheet brings them back."""
         for w in self._changes_widgets:
             w.setVisible(visible)
+        self.decision_row.setVisible(not visible)
 
     def _fill_sheet(self, data: dict) -> None:
         values = dict(data, world_notes="\n".join(data["world_notes"]), calendar=calendar_text(data["calendar"]))
@@ -178,6 +194,7 @@ class GenesisView(QWidget):
     def _run(self, fn, origin: str) -> None:
         self._origin = origin
         self._waiting = True
+        self.thinking_label.setText(texts.waiting_text(None, "normal"))
         self._show("thinking")
         self.main_window.runner.start(fn)
 
@@ -206,6 +223,10 @@ class GenesisView(QWidget):
         self._run(flow.confirm, "sheet")
 
     # ---- results (GUI thread, from the runner's signals) ---------------------
+    def _on_progress(self, event: dict) -> None:
+        if self._waiting:
+            self.thinking_label.setText(texts.waiting_text(event, "normal"))
+
     def _on_finished(self, result) -> None:
         if not self._waiting:
             return
@@ -239,5 +260,5 @@ class GenesisView(QWidget):
     def _fail(self, message: str, page: str) -> None:
         self._show(page)
         self.error_label.setText(message)
-        if page == "sheet" and self.changes_edit.toPlainText():
-            self._set_changes_visible(True)
+        if page == "sheet":
+            self._set_changes_visible(bool(self.changes_edit.toPlainText().strip()))

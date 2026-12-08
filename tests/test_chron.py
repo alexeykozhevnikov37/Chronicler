@@ -134,3 +134,10 @@ def test_ask_uses_the_model_of_its_kind(app, kind, model):
     app.client = FakeClient(scripted_agent({f"chronicler:{kind}": lambda kw: [chron_json({"x": 1})]}))
     ask(app.env, kind, {"q": 1}, SCHEMA)
     assert app.client.calls[0]["model"] == model
+
+
+def test_unexpected_exception_is_logged_as_failed(app):
+    app.client = FakeClient(scripted_agent({"chronicler:span": lambda kw: 1 / 0}))
+    with pytest.raises(ZeroDivisionError):
+        ask(app.env, "span", {}, SCHEMA)
+    assert app.call_log[-1]["failed"] == "ZeroDivisionError"

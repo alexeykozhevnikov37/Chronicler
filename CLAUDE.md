@@ -15,4 +15,6 @@ A Python app that simulates an imaginary world through time with language models
 - Dates are `Y-MM-DD`, for example `431-06-12`.
 - Paths inside a world are POSIX-style and relative to the world folder, on every platform.
 - Text files are UTF-8, use `\n` and end with a newline.
+- A change of behavior edits the spec section it touches in the same commit.
+- Run the tests with `python -m pytest tests -q`. UI tests run offscreen and need no display.
 - Write a new text in CLAUDE.md only if it is useful for the majority of tasks in the project.

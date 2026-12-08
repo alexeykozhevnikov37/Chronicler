@@ -23,14 +23,29 @@ def preflight_briefs(app):
             and brief_of(c).get("mode") == "preflight"]
 
 
-def test_observe_lets_chronicler_choose_and_clamps(app):
+def test_observe_lets_chronicler_choose_and_clamps(app, monkeypatch):
     events = []
     app.progress = events.append
     client(app, **{"chronicler:span": lambda kw: [chron_json(
-        {"years": 500, "months": 0, "days": 0, "reason": "quiet"})]})
+        {"years": 2000000, "months": 0, "days": 0, "reason": "quiet"})]})
+    monkeypatch.setattr("chronicler.actions.run_step", lambda app, span: span)
     o = run_observe(app, None)
-    assert {"kind": "span", "years": 100, "months": 0, "days": 0} in events
-    assert o.result.date == "200-01-01"
+    assert {"kind": "span", "years": 1000000, "months": 0, "days": 0} in events
+    assert o.result == Span(1000000, 0, 0)
+
+
+def test_check_span_huge_value_is_fast_and_refused(app):
+    import time
+    t = time.monotonic()
+    assert check_span(app, Span(years=99999999)) == "The time span is too long"
+    assert time.monotonic() - t < 1
+
+
+def test_span_prompt_payload_has_no_limits(app):
+    client(app, **{"chronicler:span": lambda kw: [chron_json({"years": 0, "months": 0, "days": 3, "reason": ""})]})
+    run_observe(app, None)
+    call = next(c for c in app.client.calls if kind_of(c) == "span")
+    assert "limits" not in payload_of(call)
 
 
 def test_span_choice_zero_is_corrected(app):
@@ -42,12 +57,13 @@ def test_span_choice_zero_is_corrected(app):
 
 def test_check_span_and_words(app):
     assert check_span(app, Span()) == "Choose a span longer than zero."
-    assert check_span(app, Span(years=101)) == "Choose a span between 1 day and 100 years."
+    assert check_span(app, Span(years=1000001)) == "The time span is too long"
+    assert check_span(app, Span(years=1000000)) is None
     assert check_span(app, Span(days=1)) is None
     assert span_words(Span(29, 2, 3)) == "29 years, 2 months and 3 days"
     assert span_words(Span(1, 0, 6)) == "1 year and 6 days" and span_words(Span(months=6)) == "6 months"
     with pytest.raises(StepError):
-        run_observe(app, Span(years=101))
+        run_observe(app, Span(years=1000001))
 
 
 def test_confirmation_then_cap_then_step(app):
@@ -221,6 +237,6 @@ def test_chronicler_failures_leave_nothing(app):
 
 def test_intervene_refuses_an_out_of_range_span_before_any_call(app):
     client(app)
-    with pytest.raises(StepError, match="between 1 day and 100 years"):
-        run_intervene(app, "Tithes end.", Span(years=101), Asker())
+    with pytest.raises(StepError, match="The time span is too long"):
+        run_intervene(app, "Tithes end.", Span(years=1000001), Asker())
     assert app.client.calls == []

@@ -136,22 +136,10 @@ def test_ceiling_and_refusals(app):
     assert [c.role for c in rec.calls] == [*DOMAIN_ROLES[:2], "continuity"]
     assert rec.notes == ["call ceiling of 3 reached; agents from population on did not run"]
     head = app.repo.head()
-    with pytest.raises(StepError):
-        run_step(app, Span(years=101))
+    with pytest.raises(StepError, match="The time span is too long"):
+        run_step(app, Span(years=1000001))
     with pytest.raises(StepError):
         run_step(app, Span())
-    assert app.repo.head() == head
-
-
-def test_missing_time_scale_limits_is_a_step_error(app):
-    wy = app.main_world / "world.yaml"
-    data = load_yaml(read_text(wy))
-    data.pop("time_scale_limits", None)
-    write_text(wy, dump_yaml(data))
-    _publish(app)
-    head = app.repo.head()
-    with pytest.raises(StepError, match="time_scale_limits.min or time_scale_limits.max"):
-        run_step(app, Span(years=1))
     assert app.repo.head() == head
 
 
@@ -167,3 +155,11 @@ def test_end_tick_ended_ids_are_sorted(app):
     end_entity(app, "karth")
     rec = end_tick(app, cal, ts, make_ctx(app, cal, ts))
     assert rec.ended == ["karth", "velm"]
+
+
+def test_world_without_inbox_runs_a_step(app):
+    (app.main_world / "inbox.yaml").unlink()
+    _publish(app)
+    app.client = FakeClient(scripted_agent(quiet_all()))
+    run_step(app, Span(years=10))
+    assert load_state(app.main_world).counters["tick"] == 2

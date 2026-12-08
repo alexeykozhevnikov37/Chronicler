@@ -55,3 +55,7 @@ def test_violation_kind():
         ib.add(2, "factions", "economy", "violation", [], "110-01-01", "x", False, "t")
     with pytest.raises(ValueError):
         ib.add(2, "continuity", "continuity", "violation", [], "110-01-01", "x", False, "t")
+
+
+def test_load_inbox_missing_file_is_empty(tmp_path):
+    assert load_inbox(tmp_path).items == []

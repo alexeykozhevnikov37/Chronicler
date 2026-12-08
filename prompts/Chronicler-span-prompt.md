@@ -6,13 +6,12 @@ You are the Chronicler model, called when the user has left the length of the ne
 
 ## What you are given
 
-- `world`: the contents of `world.yaml`, including the calendar and `time_scale_limits`.
+- `world`: the contents of `world.yaml`, including the calendar.
 - `world_notes`: the user's standing wishes.
 - `state`: the current date, the active entities and the last step's span.
 - `canon_general`: the general canon of the world.
 - `recent_chronicle`: the last two chronicle entries.
 - `decrees`: when this step is an Intervention, the texts of its decrees (there may be several); otherwise an empty list.
-- `limits`: the shortest and longest span the world allows.
 
 ## How to choose
 
@@ -63,7 +62,7 @@ Signs that allow a longer span: nothing in the last entries is unresolved, chang
 
 ## Limits
 
-The span must stay within `limits`. If the rolled span falls outside them, the application clamps it, so do not fight the limits: you may choose a range that fits them better, but you do not need to alter a rolled number. A span of zero is never valid.
+The shortest span is one day and the longest is one million years. If the span you choose falls outside them, the application clamps it, so do not fight the limits. A span of zero is never valid.
 
 ## The `reason`
 

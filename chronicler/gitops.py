@@ -1,14 +1,17 @@
 """Git layer: the only module that runs git (spec §6, §10.1, §10.2, §10.7)."""
 from __future__ import annotations
 
+import logging
 import os
 import re
 import subprocess
+import sys
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from dataclasses import dataclass
 from pathlib import Path
 
+logger = logging.getLogger("chronicler.git")
 IDENTITY_NAME = "Chronicler"
 IDENTITY_EMAIL = "chronicler@local"
 _PROMPT_TAG = re.compile(r"^P-(\d{4})$")
@@ -52,9 +55,11 @@ def _git(cwd, *args, env_overrides=None, check=True, input=None) -> str:
     cmd = ["git", "-c", f"user.name={IDENTITY_NAME}", "-c", f"user.email={IDENTITY_EMAIL}",
            "-c", "core.quotepath=false", "-c", "commit.gpgsign=false",
            "-c", "core.autocrlf=false", *map(str, args)]
+    flags = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
     p = subprocess.run(cmd, cwd=str(cwd), env=env, capture_output=True, text=True,
-                       encoding="utf-8", errors="replace", input=input)
+                       encoding="utf-8", errors="replace", input=input, **flags)
     if check and p.returncode != 0:
+        logger.error("git %s failed (%s): %s", " ".join(map(str, args)), p.returncode, p.stderr.strip())
         raise GitError(f"git {' '.join(map(str, args))} failed ({p.returncode}): {p.stderr.strip()}")
     return p.stdout
 

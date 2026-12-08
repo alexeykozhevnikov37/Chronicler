@@ -1,7 +1,7 @@
 """The Next actions block, the span input, the question and the choice block widgets (v10 §17.3, §17.5)."""
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QIntValidator
-from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
                                QPushButton, QRadioButton, QStackedWidget, QVBoxLayout, QWidget)
 
 from chronicler.blocks import Choice, ChoiceBlock, choice_error
@@ -31,7 +31,7 @@ def _set_error(label: QLabel, text: str) -> None:
 
 
 class _Revealer(QObject):
-    """Calls `on_focus` when the edit is clicked or focused."""
+    """Calls `on_focus` when the edit is clicked or focused, and lets a typed digit replace a lone "0"."""
 
     def __init__(self, edit: QLineEdit, on_focus):
         super().__init__(edit)
@@ -50,12 +50,14 @@ class _Revealer(QObject):
 
 
 class SpanInput(QWidget):
+    """Years, then months, then days. A click puts a zero in a field; the zero goes again when the user
+    leaves the fields without typing."""
     changed = Signal()
 
     def __init__(self, limits: Limits | None = None):
         super().__init__()
         self._limits = limits or Limits()
-        self._touched = False
+        self._placeholders: set[QLineEdit] = set()   # fields that hold a zero the user did not type
         self.title_label = QLabel("Choose time span")
         self.years_edit = self._edit("years")
         self.months_edit = self._edit("months")
@@ -71,36 +73,70 @@ class SpanInput(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.title_label)
         layout.addLayout(row)
+        app = QApplication.instance()
+        app.focusChanged.connect(self._focus_changed)
+        app.installEventFilter(self)
 
     def _edit(self, placeholder: str) -> QLineEdit:
         edit = QLineEdit()
         edit.setPlaceholderText(placeholder)
         edit.setValidator(QIntValidator(0, self._limits.span_edit_max))
         edit.textChanged.connect(lambda _: self.changed.emit())
+        edit.textEdited.connect(lambda _: self._placeholders.discard(edit))
         return edit
 
+    def _put_zero(self, edit: QLineEdit) -> None:
+        if not edit.text():
+            edit.setText("0")
+            self._placeholders.add(edit)
+
     def _years_clicked(self) -> None:
-        self._touched = True
-        if not self.years_edit.text():
-            self.years_edit.setText("0")
+        self._put_zero(self.years_edit)
         self.months_edit.setVisible(True)
         self.changed.emit()
 
     def _months_clicked(self) -> None:
-        if not self.months_edit.text():
-            self.months_edit.setText("0")
+        self._put_zero(self.months_edit)
         self.days_edit.setVisible(True)
 
+    def _inside(self, widget) -> bool:
+        return widget is self or (widget is not None and self.isAncestorOf(widget))
+
+    def _focus_changed(self, old, new) -> None:
+        if new is not None and not self._inside(new):
+            self._release()
+
+    def eventFilter(self, obj, event) -> bool:
+        press = event.type() == QEvent.MouseButtonPress
+        if press and self._placeholders and isinstance(obj, QWidget) and not self._inside(obj):
+            self._release()   # a click anywhere else, also on something that takes no focus
+        return False
+
+    def _release(self) -> None:
+        """The user left the fields: take back the zeros that were not typed."""
+        removed = bool(self._placeholders)
+        for edit in self._placeholders:
+            edit.clear()
+        self._placeholders.clear()
+        collapse = (not any(e.text() for e in (self.years_edit, self.months_edit, self.days_edit))
+                    and (self.months_edit.isVisibleTo(self) or self.days_edit.isVisibleTo(self)))
+        if collapse:
+            self.months_edit.setVisible(False)
+            self.days_edit.setVisible(False)
+        if removed or collapse:
+            self.changed.emit()
+
     def span(self) -> Span | None:
-        if not self._touched:
+        edits = (self.years_edit, self.months_edit, self.days_edit)
+        if not any(e.text() for e in edits):
             return None
-        return Span(*(int(e.text() or 0) for e in (self.years_edit, self.months_edit, self.days_edit)))
+        return Span(*(int(e.text() or 0) for e in edits))
 
     def proceed_text(self) -> str:
         return DECIDE_TEXT if self.span() is None else PROCEED_TEXT
 
     def reset(self) -> None:
-        self._touched = False
+        self._placeholders.clear()
         for e in (self.years_edit, self.months_edit, self.days_edit):
             e.clear()
         self.months_edit.setVisible(False)
@@ -201,18 +237,16 @@ class NextActions(QWidget):
         self._after_span = "observe"
 
         self.title_label = QLabel("Next actions")
-        self.observe_radio = QRadioButton("a) Observe")
-        self.intervene_radio = QRadioButton("b) Intervene")
-        self.explore_radio = QRadioButton("c) Explore")
-        self.undo_radio = QRadioButton("d) Undo")
-        self.radios = QButtonGroup(self)
+        self.observe_button = QPushButton("Observe")
+        self.intervene_button = QPushButton("Intervene")
+        self.explore_button = QPushButton("Explore")
+        self.undo_button = QPushButton("Undo")
         menu = QWidget()
         ml = QVBoxLayout(menu)
         ml.setContentsMargins(0, 0, 0, 0)
         ml.addWidget(self.title_label)
-        for r in (self.observe_radio, self.intervene_radio, self.explore_radio, self.undo_radio):
-            self.radios.addButton(r)
-            ml.addWidget(r)
+        ml.addWidget(self._buttons(self.observe_button, self.intervene_button, self.explore_button,
+                                   self.undo_button))
 
         self.span_input = SpanInput(world_view.main_window.settings.limits)
         self.span_error = _error_label()
@@ -241,10 +275,10 @@ class NextActions(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.stack)
 
-        self.observe_radio.clicked.connect(lambda: self._open_span("observe"))
-        self.intervene_radio.clicked.connect(self._open_intervene)
-        self.explore_radio.clicked.connect(self._open_explore)
-        self.undo_radio.clicked.connect(self._undo)
+        self.observe_button.clicked.connect(lambda: self._open_span("observe"))
+        self.intervene_button.clicked.connect(self._open_intervene)
+        self.explore_button.clicked.connect(self._open_explore)
+        self.undo_button.clicked.connect(self._undo)
         self.span_input.changed.connect(lambda: self.proceed_button.setText(self.span_input.proceed_text()))
         self.span_input.changed.connect(lambda: _set_error(self.span_error, ""))
         self.proceed_button.clicked.connect(self._span_proceed)
@@ -280,10 +314,7 @@ class NextActions(QWidget):
 
     # ---- pages -----------------------------------------------------------------
     def show_menu(self) -> None:
-        self.radios.setExclusive(False)
-        for r in self.radios.buttons():
-            r.setChecked(False)
-        self.radios.setExclusive(True)
+        self.span_input.reset()
         self.stack.setCurrentIndex(MENU)
 
     def _open_span(self, then: str) -> None:
@@ -292,6 +323,7 @@ class NextActions(QWidget):
         self.stack.setCurrentIndex(SPAN)
 
     def _span_back(self) -> None:
+        self.span_input.reset()
         if self._after_span == "intervene":
             self.stack.setCurrentIndex(INTERVENE)
         else:
@@ -358,7 +390,7 @@ class NextActions(QWidget):
 
     def refresh(self) -> None:
         status = self.session.status()
-        for r in (self.observe_radio, self.intervene_radio):
-            r.setEnabled(not status.paused)
-        self.explore_radio.setEnabled(True)
-        self.undo_radio.setEnabled(status.can_undo)
+        for b in (self.observe_button, self.intervene_button):
+            b.setEnabled(not status.paused)
+        self.explore_button.setEnabled(True)
+        self.undo_button.setEnabled(status.can_undo)

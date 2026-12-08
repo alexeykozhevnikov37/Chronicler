@@ -31,10 +31,9 @@ def world(tmp_path):
         for n, s in (("Spring", 1), ("Summer", 4), ("Autumn", 7), ("Winter", 10))
     ]
     write_text(w / "world.yaml", dump_yaml({
-        "name": "Testia", "tone": "plain", "style": "chronicle", "magic": "low",
+        "name": "Testia", "tone": "plain", "magic": "low",
         "start_date": "100-01-01",
         "calendar": {"months": months, "seasons": seasons},
-        "time_scale_limits": {"min": "1d", "max": "100y"},
         "special_rules": [],
     }))
     write_text(w / "world_notes.md", "")

@@ -20,7 +20,7 @@ def test_span_input_reveal_and_defaults(qtbot):
 
 
 def test_zero_span_error(qtbot, actions, fake_session):
-    actions.observe_radio.click()
+    actions.observe_button.click()
     qtbot.mouseClick(actions.span_input.years_edit, Qt.LeftButton)
     fake_session.span_error = "Choose a span longer than zero."
     actions.proceed_button.click()
@@ -29,7 +29,7 @@ def test_zero_span_error(qtbot, actions, fake_session):
 
 def test_intervene_flow_and_rejection(qtbot, actions, fake_session):
     fake_session.intervene_result = Rejected("Which king?", "The king dies.")
-    actions.intervene_radio.click()
+    actions.intervene_button.click()
     assert actions.intervene_label.text() == "Describe the intervention" and not actions.intervene_proceed.isEnabled()
     actions.intervene_edit.setPlainText("The king dies.")
     actions.intervene_proceed.click()
@@ -61,7 +61,7 @@ def test_choice_block_read_only(qtbot):
 def test_undo_dialog(qtbot, actions, fake_session, monkeypatch):
     seen = []
     monkeypatch.setattr(QMessageBox, "question", lambda parent, title, text, *a: seen.append(text) or QMessageBox.No)
-    actions.undo_radio.click()
+    actions.undo_button.click()
     assert seen == ["This action will erase the previous step progress. Are you sure?"] and fake_session.calls == []
 
 
@@ -69,7 +69,7 @@ def test_undo_yes_shows_notice(qtbot, world_view, actions, fake_session, monkeyp
     monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
     fake_session.status_value = Status("V Year 1", [], False, True, False)
     actions.refresh()
-    actions.undo_radio.click()
+    actions.undo_button.click()
     qtbot.waitUntil(lambda: world_view.notice_label.text() == "Undone.")
     assert fake_session.calls == [("undo",)]
 
@@ -77,14 +77,14 @@ def test_undo_yes_shows_notice(qtbot, world_view, actions, fake_session, monkeyp
 def test_paused_allows_only_explore_and_undo(qtbot, actions, fake_session):
     fake_session.status_value = Status("V Year 1", [], True, True, False)
     actions.refresh()
-    assert not actions.observe_radio.isEnabled() and not actions.intervene_radio.isEnabled()
-    assert actions.explore_radio.isEnabled() and actions.undo_radio.isEnabled()
+    assert not actions.observe_button.isEnabled() and not actions.intervene_button.isEnabled()
+    assert actions.explore_button.isEnabled() and actions.undo_button.isEnabled()
 
 
 def test_explore_question_routed_to_answer(qtbot, world_view, actions, fake_session):
     fake_session.explore = lambda text, ask: (fake_session.calls.append(("explore", text, ask("Which?"))),
                                               fake_session._add("explore", text))[1]
-    actions.explore_radio.click()
+    actions.explore_button.click()
     actions.explore_edit.setPlainText("Tell me of Velm.")
     actions.explore_proceed.click()
     qtbot.waitUntil(lambda: world_view.question_widget is not None)
@@ -108,10 +108,10 @@ def test_choice_block_asked_routed(qtbot, world_view, window, fake_session):
 def test_span_default_kept_when_page_opens_in_active_window(qtbot, window, actions):
     window.activateWindow()
     qtbot.waitActive(window)
-    actions.observe_radio.click()
+    actions.observe_button.click()
     assert actions.span_input.span() is None and actions.proceed_button.text() == "Let the Chronicler decide"
     actions.show_menu()
-    actions.intervene_radio.click()
+    actions.intervene_button.click()
     actions.intervene_edit.setPlainText("x")
     actions.intervene_proceed.click()
     assert actions.span_input.span() is None and actions.proceed_button.text() == "Let the Chronicler decide"
@@ -142,10 +142,122 @@ def test_paused_block_answers_inquiry(qtbot, world_view, fake_session):
 
 
 def test_intervene_text_cleared_after_success(qtbot, world_view, actions, fake_session):
-    actions.intervene_radio.click()
+    actions.intervene_button.click()
     actions.intervene_edit.setPlainText("The king dies.")
     actions.intervene_proceed.click()
     actions.proceed_button.click()
     qtbot.waitUntil(lambda: any(c[0] == "intervene" for c in fake_session.calls)
                     and not world_view.runner.busy and actions.isVisible())
     assert actions.intervene_edit.toPlainText() == ""
+
+
+def _span_with_neighbour(qtbot):
+    from PySide6.QtWidgets import QLineEdit, QVBoxLayout, QWidget
+    box = QWidget()
+    s, other = SpanInput(), QLineEdit()
+    s._box = box   # keeps the window alive
+    layout = QVBoxLayout(box)
+    layout.addWidget(s)
+    layout.addWidget(other)
+    qtbot.addWidget(box)
+    box.show()
+    return s, other
+
+
+def test_untouched_zero_is_removed_when_the_user_leaves(qtbot):
+    s, other = _span_with_neighbour(qtbot)
+    qtbot.mouseClick(s.years_edit, Qt.LeftButton)
+    qtbot.mouseClick(s.months_edit, Qt.LeftButton)
+    qtbot.mouseClick(other, Qt.LeftButton)
+    assert s.years_edit.text() == "" and s.months_edit.text() == ""
+    assert not s.months_edit.isVisible() and not s.days_edit.isVisible()
+    assert s.span() is None and s.proceed_text() == "Let the Chronicler decide"
+
+
+def test_leaving_by_focus_alone_also_removes_the_zero(qtbot):
+    s, other = _span_with_neighbour(qtbot)
+    qtbot.mouseClick(s.years_edit, Qt.LeftButton)
+    s._focus_changed(s.years_edit, other)
+    assert s.years_edit.text() == "" and s.span() is None
+
+
+def test_zero_stays_while_the_user_moves_between_the_fields(qtbot):
+    s, other = _span_with_neighbour(qtbot)
+    qtbot.mouseClick(s.years_edit, Qt.LeftButton)
+    s._focus_changed(s.years_edit, s.months_edit)
+    qtbot.mouseClick(s.months_edit, Qt.LeftButton)
+    qtbot.mouseClick(s.days_edit, Qt.LeftButton)
+    assert (s.years_edit.text(), s.months_edit.text(), s.days_edit.text()) == ("0", "0", "")
+    assert s.months_edit.isVisible() and s.days_edit.isVisible()
+
+
+def test_a_typed_zero_is_kept(qtbot):
+    s, other = _span_with_neighbour(qtbot)
+    qtbot.mouseClick(s.years_edit, Qt.LeftButton)
+    qtbot.keyClicks(s.years_edit, "0")
+    qtbot.mouseClick(other, Qt.LeftButton)
+    assert s.years_edit.text() == "0" and s.span() == Span(0, 0, 0)
+
+
+def test_months_without_years_is_a_valid_span(qtbot):
+    s, other = _span_with_neighbour(qtbot)
+    qtbot.mouseClick(s.years_edit, Qt.LeftButton)
+    qtbot.mouseClick(s.months_edit, Qt.LeftButton)
+    qtbot.keyClicks(s.months_edit, "3")
+    qtbot.mouseClick(other, Qt.LeftButton)
+    assert s.years_edit.text() == "" and s.months_edit.text() == "3" and s.span() == Span(0, 3, 0)
+
+
+def test_back_clears_the_span_input(qtbot, actions):
+    actions.observe_button.click()
+    qtbot.mouseClick(actions.span_input.years_edit, Qt.LeftButton)
+    actions.back_button.click()
+    actions.observe_button.click()
+    si = actions.span_input
+    assert si.years_edit.text() == "" and not si.months_edit.isVisible() and si.span() is None
+
+
+def test_back_to_the_description_clears_the_span_input(qtbot, actions):
+    actions.intervene_button.click()
+    actions.intervene_edit.setPlainText("The king dies.")
+    actions.intervene_proceed.click()
+    qtbot.mouseClick(actions.span_input.years_edit, Qt.LeftButton)
+    actions.back_button.click()
+    actions.intervene_proceed.click()
+    assert actions.span_input.years_edit.text() == "" and actions.span_input.span() is None
+
+
+def test_action_buttons_are_one_row_of_four(qtbot, window, actions):
+    from PySide6.QtCore import QPoint
+    names = ("observe", "intervene", "explore", "undo")
+    buttons = [getattr(actions, f"{n}_button") for n in names]
+    assert [b.text() for b in buttons] == ["Observe", "Intervene", "Explore", "Undo"]
+    ys = {b.mapTo(actions, QPoint(0, 0)).y() for b in buttons}
+    xs = [b.mapTo(actions, QPoint(0, 0)).x() for b in buttons]
+    assert len(ys) == 1 and xs == sorted(xs) and len(set(xs)) == 4
+    assert not hasattr(actions, "radios")
+
+
+def test_buttons_disabled_while_paused(qtbot, actions, fake_session):
+    fake_session.status_value = Status("X", [], True, False, False)
+    actions.refresh()
+    assert not actions.observe_button.isEnabled() and not actions.intervene_button.isEnabled()
+    assert actions.explore_button.isEnabled() and not actions.undo_button.isEnabled()
+
+
+def test_leaving_without_a_zero_to_take_back_changes_nothing(qtbot):
+    s, other = _span_with_neighbour(qtbot)
+    seen = []
+    s.changed.connect(lambda: seen.append(1))
+    s._focus_changed(None, other)
+    qtbot.mouseClick(other, Qt.LeftButton)
+    assert seen == []
+
+
+def test_fields_collapse_when_the_typed_digits_are_deleted_and_the_user_leaves(qtbot):
+    s, other = _span_with_neighbour(qtbot)
+    qtbot.mouseClick(s.years_edit, Qt.LeftButton)
+    qtbot.keyClicks(s.years_edit, "5")
+    s.years_edit.clear()
+    s._focus_changed(s.years_edit, other)
+    assert not s.months_edit.isVisible() and not s.days_edit.isVisible() and s.span() is None

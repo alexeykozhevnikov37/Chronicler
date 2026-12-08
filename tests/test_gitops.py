@@ -155,3 +155,27 @@ def test_commit_diff_and_restore_tree(repo):
     assert repo._m("rev-list", "--count", f"{base}..HEAD").strip() == "2"
     assert repo._m("status", "--porcelain").strip() == ""
     assert repo.restore_tree(base, "worlds/testia", "again") is None
+
+
+def _recorded_git(monkeypatch, platform):
+    import subprocess
+    import sys
+    from chronicler import gitops
+    seen = {}
+
+    def fake_run(cmd, **kwargs):
+        seen.update(kwargs)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    monkeypatch.setattr(gitops.subprocess, "run", fake_run)
+    monkeypatch.setattr(gitops.subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False)
+    monkeypatch.setattr(sys, "platform", platform)
+    gitops._git(".", "status")
+    return seen
+
+
+def test_git_runs_without_a_console_window_on_windows(monkeypatch):
+    assert _recorded_git(monkeypatch, "win32")["creationflags"] == 0x08000000
+
+
+def test_git_has_no_creationflags_elsewhere(monkeypatch):
+    assert "creationflags" not in _recorded_git(monkeypatch, "linux")

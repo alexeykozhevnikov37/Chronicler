@@ -98,3 +98,28 @@ def test_close_waits_for_worker_before_releasing(qtbot, settings, monkeypatch):
     monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
     ev = QCloseEvent(); w.closeEvent(ev)
     assert ev.isAccepted() and order == ["stop", "worker done", "close"]
+
+
+def test_runner_failure_is_logged(qtbot, tmp_path, monkeypatch):
+    from chronicler.logs import LOG_ENV, close_logging, setup_logging
+    from chronicler.config import Limits
+    log = tmp_path / "run.log"
+    monkeypatch.setenv(LOG_ENV, str(log))
+    setup_logging(Limits())
+    try:
+        r = Runner()
+        errors = []
+        r.failed.connect(errors.append)
+        r.start(lambda: (_ for _ in ()).throw(ValueError("boom")))
+        qtbot.waitUntil(lambda: errors == ["boom"])
+        close_logging()
+        text = log.read_text(encoding="utf-8")
+        assert "boom" in text and "Traceback" in text
+    finally:
+        close_logging()
+
+
+def test_start_menu_shows_log_path(qtbot, settings, monkeypatch, tmp_path):
+    monkeypatch.setenv("CHRONICLER_LOG", str(tmp_path / "x.log"))
+    w = MainWindow(settings, lambda: None); qtbot.addWidget(w)
+    assert str(tmp_path / "x.log") in w.start.log_label.text()

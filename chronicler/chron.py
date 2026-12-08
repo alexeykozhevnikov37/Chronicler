@@ -9,6 +9,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 from .config import Limits, chronicler_model_key
+from .logs import log_call
 from .prompts import CHRONICLER_KINDS, chronicler_prompt_name, read_prompt
 from .report import ReportError, parse_report
 from .runner import CallFailed, ChronSession, Stopped
@@ -83,6 +84,9 @@ def ask(env: ChronEnv, kind: str, payload: dict, schema: dict, *,
     except Stopped:
         failed = "stopped"
         raise
+    except Exception as e:
+        failed = type(e).__name__
+        raise
     finally:
         entry = {"kind": "chronicler", "call": kind, "started": started,
                  "seconds": round(time.monotonic() - t0, 3),
@@ -91,6 +95,7 @@ def ask(env: ChronEnv, kind: str, payload: dict, schema: dict, *,
         if failed:
             entry["failed"] = failed
         env.call_log.append(entry)
+        log_call(entry)
 
 
 def _text(path: Path) -> str:
