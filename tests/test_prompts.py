@@ -302,3 +302,22 @@ def test_only_agent_prompts_mention_read_necessary_files():
     for path in sorted(PROMPTS.glob("*.md")):
         mentions = "read_necessary_files" in path.read_text(encoding="utf-8")
         assert mentions == (path.name in agent_prompts), path.name
+
+
+def test_tone_guideline_reads_the_file_and_is_empty_otherwise(tmp_path):
+    from chronicler.prompts import tone_guideline
+    (tmp_path / "Tone-epic.md").write_text("Sing it.\n", encoding="utf-8")
+    (tmp_path / "Tone-realistic.md").write_text("  \n", encoding="utf-8")
+    assert tone_guideline(tmp_path, "epic") == "Sing it.\n"
+    assert tone_guideline(tmp_path, "intrigue") == ""        # no file
+    assert tone_guideline(tmp_path, "realistic") == ""       # blank file
+    assert tone_guideline(tmp_path, "other") == "" and tone_guideline(tmp_path, None) == ""
+
+
+def test_the_four_tone_files_are_required_and_exist():
+    from chronicler.prompts import required_prompt_names
+    names = required_prompt_names()
+    for tone in ("all-round", "epic", "realistic", "intrigue"):
+        assert f"Tone-{tone}.md" in names
+        assert (PROMPTS / f"Tone-{tone}.md").is_file()
+    assert "Tone-other.md" not in names

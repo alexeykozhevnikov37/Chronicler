@@ -29,7 +29,8 @@ from .runner import CallFailed, Stopped
 from .state import load_state
 from .technology import parse_tech, validate_tech
 from .textio import dump_yaml, load_yaml, read_text, write_text
-from .world import SHEET_SCHEMA, check_sheet, notes_lines, validate_world_yaml
+from .prompts import tone_guideline
+from .world import SHEET_SCHEMA, TONES, check_sheet, notes_lines, validate_world_yaml
 from .worlds import AGENTS_DIR, GENESIS_DEBUG, GENESIS_MARKER, remove_tree, clean_unfinished, world_id
 
 CANON_FILES = ("general", "environment", "arcana", "population", "economy", "culture", "factions", "conflicts")
@@ -49,6 +50,8 @@ class Premise:
     name: str
     description: str
     image: tuple[str, bytes] | None = None
+    tone: str = "all-round"
+    tone_note: str = ""
 
 
 @dataclass
@@ -92,19 +95,30 @@ class GenesisFlow:
         self.env.units = units
 
     # ---- the conversation ------------------------------------------------
-    def start(self, p: Premise) -> Question | Sheet:
+    def _checked(self, p: Premise) -> Premise:
+        """The premise with trimmed text, or ValueError naming what is wrong (all but the name's id)."""
         name, description = p.name.strip(), p.description.strip()
         if not name:
             raise ValueError("the world name must not be empty")
         if not description:
             raise ValueError("the description must not be empty")
+        if p.image is not None and p.image[0] not in IMAGE_EXT:
+            raise ValueError("the map must be a PNG, JPEG, GIF or WebP picture")
+        if p.tone not in TONES:
+            raise ValueError(f"the tone must be one of {', '.join(TONES)}")
+        note = p.tone_note.strip() if p.tone == "other" else ""
+        if note and (len(note) > self.settings.limits.note_chars or "\n" in note):
+            raise ValueError(f"the tone note must be one line of at most {self.settings.limits.note_chars} characters")
+        return Premise(name, description, p.image, p.tone, note)
+
+    def start(self, p: Premise) -> Question | Sheet:
+        premise = self._checked(p)
+        name = premise.name
         wid = world_id(name)
         clean_unfinished(self.settings)   # a crashed Genesis leaves a marked folder; disk work only
         if (Path(self.settings.worlds_home) / wid).exists():
             raise ValueError(f"a world with the id '{wid}' already exists")
-        if p.image is not None and p.image[0] not in IMAGE_EXT:
-            raise ValueError("the map must be a PNG, JPEG, GIF or WebP picture")
-        return self._advance(lambda: self._reset(Premise(name, description, p.image)))
+        return self._advance(lambda: self._reset(premise))
 
     def answer(self, text: str) -> Question | Sheet:
         if not text.strip():
@@ -118,14 +132,25 @@ class GenesisFlow:
             self._pending = None
         return self._advance(apply)
 
-    def deny(self, changes: str) -> Question | Sheet:
-        if not changes.strip():
-            raise ValueError("the things to change must not be empty")
+    def deny(self, changes: str, premise: Premise | None = None) -> Question | Sheet:
+        """Send the sheet back. `premise` may change the description, the map and the tone, never the name."""
         if self.sheet is None:
             raise ValueError("there is no world sheet to deny")
+        new = None
+        if premise is not None:
+            if premise.name.strip() != self.premise.name:
+                raise ValueError("the world name cannot be changed")
+            new = self._checked(premise)
+            if new == self.premise:
+                new = None
+        if not changes.strip() and new is None:
+            raise ValueError("the things to change must not be empty")
 
         def apply():
-            self._log.append({"change": changes.strip()})
+            if changes.strip():
+                self._log.append({"change": changes.strip()})
+            if new is not None:
+                self.premise = new
             self._asked = 0
             self.sheet = None
         return self._advance(apply)
@@ -155,21 +180,31 @@ class GenesisFlow:
     def _turn(self) -> Question | Sheet:
         limits, name = self.settings.limits, self.premise.name
         may_ask = self._asked < limits.genesis_questions
-        payload = {"name": name, "description": self.premise.description, "qa": self._qa(),
-                   "changes": self._changes(), "may_ask": may_ask}
+        premise = self.premise
+        payload = {"name": name, "description": premise.description, "tone": premise.tone,
+                   "tone_note": premise.tone_note, "qa": self._qa(), "changes": self._changes(),
+                   "may_ask": may_ask}
 
         def check(data: dict) -> list[str]:
             q, sheet = data["question"], data["sheet"]
             if (q is None) == (sheet is None):
                 return ["give exactly one of 'question' and 'sheet'"]
             if sheet is not None:
-                return [f"sheet: {m}" for m in check_sheet(sheet, name, limits)]
+                errors = []
+                if sheet.get("tone") != premise.tone:
+                    errors.append(f"tone: must be {premise.tone!r}")
+                elif premise.tone == "other" and premise.tone_note:
+                    notes = sheet.get("world_notes")
+                    if isinstance(notes, list) and premise.tone_note not in notes:
+                        notes.append(premise.tone_note)
+                return [f"sheet: {m}" for m in errors + check_sheet(sheet, name, limits)]
             if not may_ask:
                 return ["question: no more questions may be asked; give the sheet"]
             return [] if q.strip() else ["question: must not be empty"]
 
         data = chron.ask(self.env, "genesis_turn", payload, _TURN_SCHEMA, check=check,
-                         images=self._images())
+                         images=self._images(),
+                         guideline=tone_guideline(self.settings.prompts_dir, premise.tone))
         if data["sheet"] is not None:
             self._pending, self.sheet = None, Sheet(data["sheet"])
             return self.sheet

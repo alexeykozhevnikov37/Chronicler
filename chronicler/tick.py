@@ -474,7 +474,7 @@ def continue_tick(app: App, cal: Calendar, ts: TickState,
     record = end_tick(app, cal, ts, ctx)
     if step is not None:
         step.tick = ts.tick
-        step.events = [{k: e.get(k) for k in ("id", "date", "summary", "importance", "caused_by")}
+        step.events = [{k: e.get(k) for k in ("id", "date", "summary", "importance", "caused_by", "affects")}
                        for e in ts.events]
     return record
 

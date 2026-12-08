@@ -7,7 +7,7 @@ from .notes import Note, render_notes
 from .report import _STR, _STRS, _arr, _obj
 
 MAGIC_LEVELS = ("none", "low", "medium", "high")
-TONES = ("all-round", "epic", "academic", "intrigue", "other")
+TONES = ("all-round", "epic", "realistic", "intrigue", "other")
 
 SHEET_SCHEMA: dict = _obj(
     name=_STR,

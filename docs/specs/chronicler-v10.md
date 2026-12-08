@@ -114,7 +114,7 @@ Written once at Genesis and immutable. Any change to it fails the lint.
 | Field | Content |
 |---|---|
 | `name` | The world's name |
-| `tone` | The narrative voice: `all-round` (the default), `epic`, `academic`, `intrigue` or `other` |
+| `tone` | The narrative voice: `all-round` (the default of the New world screen), `epic`, `realistic`, `intrigue` or `other`. The user chooses it on the New world screen; the Chronicler model copies it into the sheet and never infers it. A world whose `world.yaml` still says another value keeps running without a tone guideline; nothing checks the tone when a world loads. |
 | `magic` | `none`, `low`, `medium` or `high`. It sets how often and how visibly magic acts. With `none`, any supernatural event written as fact is a violation. |
 | `magic_notes` | Free text that refines the magic level and overrides the defaults |
 | `start_date` | The first date, in the fixed date form |
@@ -200,6 +200,7 @@ Frontmatter:
 | `status` | `active` or `ended` |
 | `region` | Where it is. For a state: the lands it holds now. |
 | `summary` | At most 200 characters, stating the present condition. Population puts the headcount here. |
+| `traits` | What sets this entity apart from its like, at most `Limits.traits_max` (3) items, each with `what` (at most `summary_chars`), `because` (the cause that exists in the files: a river, a war, a faith) and `since` (a date). A new entity gets one. More come only when something happens to the entity. When the cause ends, the owner ends the trait and leaves a past-tense line in the body ("once known for…"); a fourth trait forces it to retire the one least true now. The lint checks the cap and that each item has its three fields; keeping `because` true is the owner's job, and the app reviews no old traits. |
 | `links` | Live relationships, each with `to`, `rel` and `since`. They block archiving. Alliances, rivalries, vassalage, treaties and an official faith are links. |
 | `refs` | Past relationships. They may point at tombstones. |
 | `ongoing` | Temporary conditions still running, each with `what` and `since` |
@@ -727,10 +728,10 @@ Rewind undoes the last state-changing prompt. It is all code. The user starts it
 
 Genesis runs from the New world screen (§17.2). Nothing is written to disk until the user confirms the world sheet; Back abandons it.
 
-1. **Premise.** The user enters the world's name, a description and optionally one map image, which the Chronicler model receives as vision input. The name must not be empty and its world id (§5) must not be taken by an existing world in the worlds home. The premise may name a known world or describe a completely new imaginary one. Each characteristic is set by the first that applies: what the user says; for a known world, what is known of it; the default (such as the standard calendar and the tone `all-round`); what the Chronicler model imagines.
+1. **Premise.** The user enters the world's name, a description and optionally one map image, which the Chronicler model receives as vision input. The name must not be empty and its world id (§5) must not be taken by an existing world in the worlds home. The premise may name a known world or describe a completely new imaginary one. Each characteristic is set by the first that applies: what the user says; for a known world, what is known of it; the default (such as the standard calendar); what the Chronicler model imagines. The tone is not part of this order: the user picks it with a selector (`all-round`, the default, `epic`, `realistic`, `intrigue` or `other`; `other` takes a one-line note that goes into the world notes), and the model receives it as input. A tone guideline file `prompts/Tone-<tone>.md` (none for `other`) is loaded into the conversation of the chronicle calls and of the Genesis call that writes the prolog when it has text.
 2. **Questions.** The Chronicler model may ask the user up to three questions about the world, one at a time, each only after the previous answer. It may ask fewer, or none. The app counts them and stops at three. A legitimate example: "Does magic exist in this world, and how common is it?"
 3. **World sheet.** The Chronicler model fills the sheet: name, tone, magic level, magic notes, prolog, world notes and calendar (months, days per month, seasons, starting date). Magic notes and world notes may be empty. The calendar is the standard one unless the user specified another or the known world has its own. The standard calendar has the twelve months January to December with their usual lengths (February has 28 days; there is no leap rule, §5) and four seasons: Winter (December, January, February), Spring (March, April, May), Summer (June, July, August) and Autumn (September, October, November). The user confirms or denies the sheet.
-4. **Changes.** On deny, the user writes "Things to change" (not empty). The Chronicler model may ask up to three more questions, then fills a new sheet, and step 3 repeats. There is no limit on rounds.
+4. **Changes.** On deny, the user writes "Things to change" and may also change the description, the map and the tone with its note (never the name); the text may be empty when one of those changed. The Chronicler model may ask up to three more questions, then fills a new sheet, and step 3 repeats. There is no limit on rounds.
 5. **World files.** On confirm, the Chronicler model writes `world.yaml` from the sheet (name, tone, magic, notes, calendar and prolog exactly as confirmed, plus the start date), the canon files with the open boundaries, the technology files and the first `state.yaml`, and `world_notes.md` from the sheet's world notes. Whatever the premise, answers and sheet leave unsaid, it decides. For a known world it writes what it knows of that world at the starting date, within the same caps; what does not fit is not canon and is left for agents to establish later.
 6. **Entity files.** The Chronicler model writes the starting entity files of every domain folder itself. No domain agent is called during Genesis. From the first step on, each file belongs to its domain agent.
 7. **Repository.** The app creates the world repository and its agent folder (§6) and writes the files.
@@ -787,6 +788,7 @@ The Chronicler model writes one chronicle entry per step, and the app shows it a
 - **Margins:** minor events and flavour as background, about a quarter of the text, adjustable in `narration`.
 - **Hindsight** is allowed only along a real `caused_by` link.
 - **Narrator rule:** wording and order are free. Names, numbers and causes come only from reports and files.
+- **Traits:** the app adds the `traits` (`what`, `because`) of the active entities named in the events' `affects` to the chronicle input; a claim built on one cites the entity id in `facts_used`. A tombstoned or ended entity brings none.
 - The narrative never suggests the user's next action.
 - World effects do not depend on narration. Agents record consequences whether or not they are told.
 
@@ -939,11 +941,11 @@ Settled since v9: the Inquiry answers (§10.9), the confirmation of a conflictin
 
 **New world (Genesis, §10.8):**
 
-1. Fields: World name, with the tooltip "World name cannot be changed"; Description, several lines; Map, a picture chosen from disk and shown as a preview (PNG, JPEG, GIF or WebP). Buttons: Send and Back. Name and Description cannot be empty.
+1. Fields: World name, with the tooltip "World name cannot be changed"; Description, several lines; Tone, a selector with `all-round` (selected at first), `epic`, `realistic`, `intrigue` and `other`, where `other` shows a one-line field; Map, a picture chosen from disk and shown as a preview (PNG, JPEG, GIF or WebP). Buttons: Send and Back. Name and Description cannot be empty.
 2. While the Chronicler model works, the screen shows the waiting text of §17.3 ("The Chronicler thinks about ..."), which follows the work as it moves. No other window opens.
 3. A question from the Chronicler model is shown with an answer field (not empty) and Send. At most three, one at a time.
 4. The world sheet shows, read-only: name, tone, magic level, magic notes, prolog, world notes, calendar. The calendar is shown short: "Standard" for the standard calendar (January to December, February 28 days, the four seasons of the Genesis prompt); otherwise, when all months have the same length, their count, that length and their names, else one line per month; then the seasons; then the start date. The fields scroll when they do not fit, and the buttons stay in view. Buttons: Confirm and Deny, side by side in one row.
-5. Deny shows one field under the sheet, "Things to change", with Send, and takes Confirm and Deny away. Questions (at most three) and a new sheet follow; a new sheet brings the two buttons back. If the call fails, the text stays.
+5. Deny shows under the sheet the field "Things to change", the description, the tone selector with its note field and a Map button, all prefilled from the current premise (the name stays fixed), with Send, and takes Confirm and Deny away. Send is enabled when "Things to change" has text or any other field differs. Questions (at most three) and a new sheet follow; a new sheet brings the two buttons back. If the call fails, the text stays.
 6. Confirm shows the waiting text while the files are written and checked, then opens the World screen. If it fails, the sheet comes back with its two buttons and the reason.
 7. Back is offered on every Genesis screen before Confirm and returns to the start menu; nothing is kept.
 

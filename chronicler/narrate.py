@@ -7,7 +7,9 @@ from pathlib import Path
 from . import chron
 from .call import CallContext
 from .decree import canon_ids
+from .entity import EntityError, load_entity
 from .index import build_index
+from .prompts import tone_guideline
 from .record import read_recent
 from .state import load_state
 from .step import StepState
@@ -88,6 +90,26 @@ def _entry_path(world: Path, prompt: int, date: str | None = None) -> Path | Non
     return next(iter(sorted((world / "chronicle").glob(f"P-{prompt:04d}-*.md"))), None)
 
 
+def chronicle_traits(world, events: list[dict]) -> dict[str, list[dict]]:
+    """The traits of the active entities that the events affect, for the chronicle input (§11)."""
+    index = build_index(world)
+    out: dict[str, list[dict]] = {}
+    for event in events:
+        for i in event.get("affects") or []:
+            rec = index.active.get(i)
+            if i in out or rec is None or rec.status != "active":
+                continue
+            try:
+                entity = load_entity(Path(world) / rec.path, rec.path)
+            except (EntityError, OSError, UnicodeDecodeError):
+                continue
+            traits = [{"what": t.get("what", ""), "because": t.get("because", "")}
+                      for t in entity.traits if isinstance(t, dict)]
+            if traits:
+                out[i] = traits
+    return out
+
+
 def end_of_step(app: App, step: StepState) -> None:
     world = app.main_world
     state = load_state(world)
@@ -102,9 +124,10 @@ def end_of_step(app: App, step: StepState) -> None:
     payload = {"context": chron.context(world), "span": step.span,
                "tick": {"tick": step.tick, "period": rec.get("period"),
                         "digest": state.last_tick_digest},
-               "events": step.events, "texture_pool": state.texture_pool,
-               "narration": state.narration}
-    data = chron.ask(app.env, "chronicle", payload, _CHRONICLE_SCHEMA, check=check)
+               "events": step.events, "traits": chronicle_traits(world, step.events),
+               "texture_pool": state.texture_pool, "narration": state.narration}
+    guideline = tone_guideline(app.env.prompts_dir, payload["context"]["world"].get("tone"))
+    data = chron.ask(app.env, "chronicle", payload, _CHRONICLE_SCHEMA, check=check, guideline=guideline)
     front = {"prompts": step.prompts, "tick": step.tick, "title": data["title"],
              "facts_used": data["facts_used"]}
     narrative = data["narrative"].rstrip("\n") + "\n"

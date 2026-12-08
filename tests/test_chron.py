@@ -141,3 +141,11 @@ def test_unexpected_exception_is_logged_as_failed(app):
     with pytest.raises(ZeroDivisionError):
         ask(app.env, "span", {}, SCHEMA)
     assert app.call_log[-1]["failed"] == "ZeroDivisionError"
+
+
+def test_guideline_goes_into_the_first_message_not_the_system_prompt(app):
+    app.client = FakeClient(scripted_agent({"chronicler:span": lambda kw: [chron_json({"x": 1})]}))
+    ask(app.env, "span", {"q": 1}, SCHEMA, guideline="Sing it.\n")
+    call = app.client.calls[0]
+    assert call["messages"][0]["content"].startswith("Tone guideline:\n\nSing it.\n\nYour input:")
+    assert "Sing it" not in call["system"][0]["text"]

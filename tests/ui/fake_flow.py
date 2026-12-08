@@ -43,8 +43,8 @@ class FakeFlow:
         self.units = units
         self.calls.append(("set_units", units))
 
-    def deny(self, changes):
-        self.calls.append(("deny", changes))
+    def deny(self, changes, premise=None):
+        self.calls.append(("deny", changes, premise))
         return self._next()
 
     def confirm(self):
