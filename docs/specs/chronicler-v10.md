@@ -114,7 +114,7 @@ Written once at Genesis and immutable. Any change to it fails the lint.
 | Field | Content |
 |---|---|
 | `name` | The world's name |
-| `tone` | The narrative voice: `all-round` (the default), `epic`, `academic`, `intrigue` or `other` |
+| `tone` | The narrative voice: `all-round` (the default of the New world screen), `epic`, `realistic`, `intrigue` or `other`. The user chooses it on the New world screen; the Chronicler model copies it into the sheet and never infers it. A world whose `world.yaml` still says another value keeps running without a tone guideline; nothing checks the tone when a world loads. |
 | `magic` | `none`, `low`, `medium` or `high`. It sets how often and how visibly magic acts. With `none`, any supernatural event written as fact is a violation. |
 | `magic_notes` | Free text that refines the magic level and overrides the defaults |
 | `start_date` | The first date, in the fixed date form |
@@ -200,6 +200,7 @@ Frontmatter:
 | `status` | `active` or `ended` |
 | `region` | Where it is. For a state: the lands it holds now. |
 | `summary` | At most 200 characters, stating the present condition. Population puts the headcount here. |
+| `traits` | What sets this entity apart from its like, at most `Limits.traits_max` (3) items, each with `what` (at most `summary_chars`), `because` (the cause that exists in the files: a river, a war, a faith) and `since` (a date). A new entity gets one. More come only when something happens to the entity. When the cause ends, the owner ends the trait and leaves a past-tense line in the body ("once known for…"); a fourth trait forces it to retire the one least true now. The lint checks the cap and that each item has its three fields; keeping `because` true is the owner's job, and the app reviews no old traits. |
 | `links` | Live relationships, each with `to`, `rel` and `since`. They block archiving. Alliances, rivalries, vassalage, treaties and an official faith are links. |
 | `refs` | Past relationships. They may point at tombstones. |
 | `ongoing` | Temporary conditions still running, each with `what` and `since` |
@@ -237,13 +238,14 @@ Canon holds settled facts and rules. The present state of things belongs in enti
 Line format:
 
 ```
-- [id] (about: entity-ids) text (source: event, decree or Inquiry id) [until: date]
+- [id] (about: entity-ids) text (source: genesis, imagined, or an event, decree or Inquiry id) [until: date]
 ```
 
 - **`canon/general.md`** has three parts: world-level facts, open boundaries (each with `TRIPWIRE:` text), and decrees that touch more than one domain.
 - **Placement test:** would an agent of another domain contradict this if it did not know it? If yes, the line goes in `general.md`; otherwise in the owner's domain file. No line appears twice.
 - **No copy of `world.yaml`:** canon does not restate what `world.yaml` already says (tone, magic level and notes, prolog, calendar, start date). A canon line adds a rule or consequence that `world.yaml` does not state. Continuity writes no such line, and at the Genesis audit it deletes one it finds.
 - **Reading:** a domain agent starts with `general.md` and its own file. Continuity starts with `general.md` and the files of domains that changed. The Chronicler model is given `general.md`.
+- **Sources `genesis` and `imagined`:** at Genesis, a line that restates the user's own words or a Genesis default carries `(source: genesis)`; a line that comes from the sheet's Imagined details (§10.8) carries `(source: imagined)`. An `imagined` line is weaker than a decree: a decree that contradicts only `imagined` lines passes preflight (§9.2) with no confirmation block, and Continuity replaces the line in the audit by the rule that a later decree replaces a line. No agent overrides an `imagined` line; only the user can. No code reads the source tag; Continuity reads it from the line.
 - **Decrees:** a timed decree has a line with `until`, a permanent decree a line without. An instant decree has no line.
 - **Deletion:** a line goes when its `until` date has passed, when every entity in its `about` has ended, when a later decree replaces it, or when its boundary is resolved.
 - **Pinned lines:** when a violation carried over from the last tick is still open, Continuity writes the version that stands into the losing agent's domain file. Pins are reviewed in every audit and deleted once the file agrees.
@@ -256,7 +258,7 @@ Caps, enforced by the lint on Continuity's branch:
 | Open boundaries | 15 | Merge two related boundaries |
 | Standing decrees | 20 | Preflight asks the user which decree to replace |
 | Each domain file | 40 | Merge or retire in the same call |
-| Any line | 200 characters | Shorten it |
+| Any line | 400 characters | Shorten it |
 
 Retirement order: satisfied pins, then lines an entity file already states, then merges of lines with the same `about`.
 
@@ -305,7 +307,7 @@ Rules:
 - **Loss.** When every holder in `known_by` has ended, the status becomes `lost`. Lost entries stay.
 - **Budget.** About 20 entries per file. When full, the owner merges entries of one kind that share `status` and `known_by` and lists the old ids in `absorbs`. References to an absorbed id resolve to the new entry.
 
-Read matrix. These are the technology files in each role's minimal set, and the only technology files its `read_file` allows:
+Read matrix. These are the technology files in each role's minimal set, and the only technology files its `read_files` allows:
 
 | Reader | general | population | economy | culture | factions | conflicts | arcana |
 |---|---|---|---|---|---|---|---|
@@ -400,7 +402,7 @@ Notes that pin aspects the user has told the Chronicler: how new things are to b
 | `open_threads`, `last_tick_digest` | From `state.yaml` |
 | `world_notes` | The whole of `world_notes.md` |
 | `upstream_events` | Events from earlier agents this tick, at most 12 lines |
-| `dossier.own` | Paths of own entity files, at most 12, each with a reason |
+| `dossier.own` | Paths of own entity files, at most 25, each with a reason |
 | `dossier.foreign` | Index summaries of foreign entities, and at most 4 paths |
 | `recently_ended` | Relevant tombstones from the last 5 ticks |
 | `revision` | Filled in a narrow call: errors to fix or items to apply |
@@ -435,13 +437,13 @@ There is no `needs` field. What an agent lacked is known from its read log.
 
 ### 8.4 Tools and file access
 
-A sub-agent reaches files only through three tools. All paths resolve inside the world folder in the agent folder, so an agent sees its own writes. A path outside the role's policy is refused with an error result the agent can react to. The tool schemas are strict, so every tool input matches its schema.
+A sub-agent reaches files only through three tools; the last two work on batches. All paths resolve inside the world folder in the agent folder, so an agent sees its own writes. A path outside the role's policy is refused with an error result the agent can react to. The tool schemas are strict, so every tool input matches its schema.
 
 | Tool | Behaviour |
 |---|---|
 | `read_necessary_files` | Returns the role's minimal set in one result. The app inserts this call and its result into the conversation at the start of every call; the agent does not choose whether to call it. |
-| `read_file(path)` | Returns one file the role may read. There is no limit on the number of reads. |
-| `write_file(path, content)` | Writes one whole file inside the role's write area. |
+| `read_files(paths)` | Returns `{files: {path: text}, errors: {path: reason}}` for the paths given. Each path passes the role's policy and the world-folder check on its own: a path that fails appears in `errors` only and the others are returned. At most `Limits.tool_batch_files` paths per call; there is no limit on the number of calls. |
+| `write_files(files)` | Writes a batch of whole files, each `{path, content}`, inside the role's write area. The batch is all or nothing: the app checks every entry first (path, write area, content is a string, no path twice, the distinct-file cap of a revision or Explore call counted over the whole batch, no writes in a preflight call) and writes nothing if any entry fails; the error names every bad entry. At most `Limits.tool_batch_files` files per call. |
 
 Minimal set:
 
@@ -458,19 +460,19 @@ Policy:
 
 Read log:
 
-- Every `read_file` call is recorded in the pass record under its call, with the path and its class: own, foreign, canon, technology or archive.
+- Every path read through `read_files` outside the minimal set is recorded in the pass record under its call, with the path and its class: own, foreign, canon, technology or archive. A path that failed to read is not a read: it is kept as a failed read and goes to the log (§17.1) and the Debug view (§17.6).
 - The log of each call is part of Continuity's packet.
 - Entity files an agent read beyond its minimal set become seeds for its next dossier (§10.4).
 
 Limits enforced by the tools:
 
 - A `revision` call may write at most 3 files; an `explore` call at most 5.
-- A call is stopped after 50 model turns without a report. This is a guard against a looping call, not a limit on reading: one turn may hold many reads.
+- A call is stopped after 50 model turns without a report. This is a guard against a looping call, not a limit on reading: one turn may hold many reads, and a whole `write_files` batch is one turn. A rejected batch costs a turn like any other request, so the error text names every bad entry to keep retries short.
 
 ### 8.5 Rules for every domain agent
 
 - Start from the minimal set. Read further only when the task needs it; every read is recorded.
-- Write only through `write_file`. The app makes the commit.
+- Write only through `write_files`. The app makes the commit.
 - Follow the world notes in the brief wherever they apply, such as when naming something new.
 - Treat mandatory items and upstream events as fixed. If an event contradicts the agent's files, follow the event and log `[contradiction]`.
 - State only facts of its own domain. Take foreign facts from their owner's summary or file.
@@ -495,7 +497,7 @@ When two sources disagree, precedence is: `world.yaml`, then canon and decrees, 
 
 | Conflict | Caught by | Outcome |
 |---|---|---|
-| Two agents write one file | Cannot occur: `write_file` refuses paths outside the role's write area | — |
+| Two agents write one file | Cannot occur: `write_files` refuses paths outside the role's write area | — |
 | Two agents create the same thing | Duplicate guard in the lint | The second agent links to the existing entity |
 | Two files state one fact differently | Continuity | The owner's version stands; the other agent revises |
 | A later agent disputes an earlier event | Its `[contradiction]` log line | The event stands for the tick; Continuity rules |
@@ -552,7 +554,7 @@ After the verdict, the app gives each violation one revision by the named agent,
 
 ### 9.2 Preflight
 
-Run before any agent sees a decree or an Inquiry answer. It writes nothing.
+Run before any agent sees a decree or an Inquiry answer. It writes nothing. A conflict only with canon lines whose source is `imagined` is no conflict: the status is `accepted`, and the audit replaces those lines (§7.3).
 
 | Status | When | What follows |
 |---|---|---|
@@ -637,7 +639,7 @@ Call limits, enforced by the app:
 
 ### 10.4 Dossier rule
 
-Candidates for an agent's own files, in order, up to 30:
+Candidates for an agent's own files, in order, up to 40:
 
 1. Seeds: entities named in mandatory items, in the agent's pending inbox items, and own entity files it read beyond its minimal set in its last call.
 2. Own entities with a non-empty `ongoing` list.
@@ -647,11 +649,11 @@ Candidates for an agent's own files, in order, up to 30:
 6. Entities named in upstream events.
 7. Own entities with the oldest `as_of`, to fill the remaining slots.
 
-The first 12 candidates are delivered as `dossier.own`; 2 of those slots are reserved for rule 7. When more qualify than fit, the files left unattended longest go first. Each file comes with its reason; for rule 7 the reason states how long ago the file was current, and the agent applies change for that whole gap.
+The first 25 candidates are delivered as `dossier.own`; 4 of those slots are reserved for rule 7. When more qualify than fit, the files left unattended longest go first. Each file comes with its reason; for rule 7 the reason states how long ago the file was current, and the agent applies change for that whole gap.
 
 Foreign entity files an agent read in its last call are the first choice for the 4 paths of `dossier.foreign`.
 
-With E active files in a domain, every file is revisited within E/2 ticks at worst.
+With E active files in a domain, every file is revisited within E/4 ticks at worst.
 
 ### 10.5 Intervention
 
@@ -668,7 +670,7 @@ An Intervention is a Step with one addition: the decree is preflighted, then giv
    - `accepted`: continue.
    - `declined`: the decree is refused; the message says why, and nothing is tagged.
    - `unclear`: the Intervene input returns with the user's text and Continuity's `notes` as the error; nothing is tagged.
-   - `needs_confirmation`: the **confirmation block**. The Chronicler model writes a brief of at most 3 sentences on the conflict, ending with a specific question about what the user means, and three answers of at most 200 characters, worded in world terms: options 2 and 3 are versions of the decree that settle the conflict in two different ways; option 4 means "the decree is withdrawn and time simply passes". Option 1 is the user's own text, which cannot be empty. Options 1–3 replace the decree's text and go through preflight again, once; a second `needs_confirmation` or an `unclear` returns to the same block with the error. Option 4 drops the decree and runs the step as an Observe of the same span.
+   - `needs_confirmation`: the **confirmation block**. The Chronicler model writes a brief of at most 3 sentences on the conflict, ending with a specific question about what the user means, and three answers of at most 200 characters, worded in world terms: options 2 and 3 are versions of the decree that settle the conflict in two different kinds of reconciliation (both are true, a narrowed scope, a shift in time, or a replaced fact) and carry the world's flavor, and may add a name or detail since the user reviews and chooses among them (the brief stays neutral and free of new facts, as does option 4); option 4 means "the decree is withdrawn and time simply passes". Option 1 is the user's own text, which cannot be empty. Options 1–3 replace the decree's text and go through preflight again, once; a second `needs_confirmation` or an `unclear` returns to the same block with the error. Option 4 drops the decree and runs the step as an Observe of the same span.
 3. **Decree cap.** For a timed or permanent decree, when `canon/general.md` already holds the cap of standing decrees, a choice block asks which one this decree replaces. It is built by code, with no model call: the brief names the cap, options 2–4 are the three standing decrees sharing the most `about` ids with this one (ties to the earlier line), each shown by its text, and option 1 is the user's own text naming a decree. The user's text is matched to a decree id by code (an id such as `d-4`, or a unique substring of one decree's text); no match returns to the block with an error.
 4. Run Step with the decree as a mandatory item of its tick.
 
@@ -697,7 +699,7 @@ Otherwise the Chronicler model takes the first path that fits.
 | The question asks what will happen | Say that only the passing of time will tell |
 | The question asks what something is like now, and the record is silent | Detail |
 
-**Recall** gives the Chronicler model a read-only tool loop over the main folder: `find(name)`, a code lookup of names and aliases in the index including tombstones, and `read_file` over entity files, canon, technology and the chronicle, and over pass records when the user asks. It writes nothing to the repository, takes no prompt number and makes no tag; its reads go to a local application log. It answers in the world's voice, names any part that is not recorded, and says when a file was last current if its `as_of` is behind the present date.
+**Recall** gives the Chronicler model a read-only tool loop over the main folder: `find(name)`, a code lookup of names and aliases in the index including tombstones, and `read_file` (one path at a time; not the batch tool of the agents) over entity files, canon, technology and the chronicle, and over pass records when the user asks. It writes nothing to the repository, takes no prompt number and makes no tag; its reads go to a local application log. It answers in the world's voice, names any part that is not recorded, and says when a file was last current if its `as_of` is behind the present date.
 
 **Detail:**
 
@@ -727,15 +729,15 @@ Rewind undoes the last state-changing prompt. It is all code. The user starts it
 
 Genesis runs from the New world screen (§17.2). Nothing is written to disk until the user confirms the world sheet; Back abandons it.
 
-1. **Premise.** The user enters the world's name, a description and optionally one map image, which the Chronicler model receives as vision input. The name must not be empty and its world id (§5) must not be taken by an existing world in the worlds home. The premise may name a known world or describe a completely new imaginary one. Each characteristic is set by the first that applies: what the user says; for a known world, what is known of it; the default (such as the standard calendar and the tone `all-round`); what the Chronicler model imagines.
+1. **Premise.** The user enters the world's name, a description and optionally one map image, which the Chronicler model receives as vision input. The name must not be empty and its world id (§5) must not be taken by an existing world in the worlds home. The premise may name a known world or describe a completely new imaginary one. Each characteristic is set by the first that applies: what the user says; for a known world, what is known of it; the default (such as the standard calendar); what the Chronicler model imagines. The tone is not part of this order: the user picks it with a selector (`all-round`, the default, `epic`, `realistic`, `intrigue` or `other`; `other` takes a one-line note that goes into the world notes), and the model receives it as input. A tone guideline file `prompts/Tone-<tone>.md` (none for `other`) is loaded into the conversation of the chronicle calls and of the Genesis call that writes the prolog when it has text.
 2. **Questions.** The Chronicler model may ask the user up to three questions about the world, one at a time, each only after the previous answer. It may ask fewer, or none. The app counts them and stops at three. A legitimate example: "Does magic exist in this world, and how common is it?"
-3. **World sheet.** The Chronicler model fills the sheet: name, tone, magic level, magic notes, prolog, world notes and calendar (months, days per month, seasons, starting date). Magic notes and world notes may be empty. The calendar is the standard one unless the user specified another or the known world has its own. The standard calendar has the twelve months January to December with their usual lengths (February has 28 days; there is no leap rule, §5) and four seasons: Winter (December, January, February), Spring (March, April, May), Summer (June, July, August) and Autumn (September, October, November). The user confirms or denies the sheet.
-4. **Changes.** On deny, the user writes "Things to change" (not empty). The Chronicler model may ask up to three more questions, then fills a new sheet, and step 3 repeats. There is no limit on rounds.
+3. **World sheet.** The Chronicler model fills the sheet: name, tone (as given), magic level, magic notes, prolog, world notes, Imagined details and calendar (months, days per month, seasons, starting date). Imagined details are for custom worlds only (a known world gets none): short statements of what Genesis invents beyond the user's words (regions, peoples, features, institutions, customs), each one line of at most `canon_line_chars`, at most `Limits.imagined_items`. They never contradict the user's words and never answer or hint at an open boundary; the Genesis audit checks that. The sheet screen shows them so the user can reject any of them with Deny and "Things to change", which is binding. Magic notes and world notes may be empty. The calendar is the standard one unless the user specified another or the known world has its own. The standard calendar has the twelve months January to December with their usual lengths (February has 28 days; there is no leap rule, §5) and four seasons: Winter (December, January, February), Spring (March, April, May), Summer (June, July, August) and Autumn (September, October, November). The user confirms or denies the sheet.
+4. **Changes.** On deny, the user writes "Things to change" and may also change the description, the map and the tone with its note (never the name); the text may be empty when one of those changed. The Chronicler model may ask up to three more questions, then fills a new sheet, and step 3 repeats. There is no limit on rounds.
 5. **World files.** On confirm, the Chronicler model writes `world.yaml` from the sheet (name, tone, magic, notes, calendar and prolog exactly as confirmed, plus the start date), the canon files with the open boundaries, the technology files and the first `state.yaml`, and `world_notes.md` from the sheet's world notes. Whatever the premise, answers and sheet leave unsaid, it decides. For a known world it writes what it knows of that world at the starting date, within the same caps; what does not fit is not canon and is left for agents to establish later.
 6. **Entity files.** The Chronicler model writes the starting entity files of every domain folder itself. No domain agent is called during Genesis. From the first step on, each file belongs to its domain agent.
 7. **Repository.** The app creates the world repository and its agent folder (§6) and writes the files.
-8. **Checks.** The app validates and lints everything written: schema, calendar, dates, canon caps, paths, and that `world.yaml` matches the confirmed sheet. Continuity then audits the starting files once. A failure of either gets one correction by the Chronicler model. If the files still fail, Genesis stops, the new repository is deleted, and the user returns to the confirmed sheet with the error.
-9. **Record.** The premise, the image, the questions with their answers, every "Things to change" and the confirmed sheet are stored under `genesis/`. Sheets that were denied are not stored. The pass record is `ticks/P-0001-genesis.md`.
+8. **Checks.** The app validates and lints everything written: schema, calendar, dates, canon caps, paths, and that `world.yaml` matches the confirmed sheet (Imagined details excluded: they are not a `world.yaml` field). Continuity then audits the starting files once. A failure of either gets one correction by the Chronicler model. If the files still fail, Genesis stops, the new repository is deleted, and the user returns to the confirmed sheet with the error.
+9. **Record.** The premise, the image, the questions with their answers, every "Things to change" and the confirmed sheet, Imagined details included, are stored under `genesis/`; the Imagined details become canon lines with `(source: imagined)` and entity files. Sheets that were denied are not stored. The pass record is `ticks/P-0001-genesis.md`.
 10. The app builds the index, writes chronicle entry 0 from the prolog, tags `P-0001` and, with a remote, pushes. The World screen opens; the first message in the Chronicle panel is the Genesis message, whose response is the prolog.
 
 ### 10.9 Inquiry
@@ -787,6 +789,10 @@ The Chronicler model writes one chronicle entry per step, and the app shows it a
 - **Margins:** minor events and flavour as background, about a quarter of the text, adjustable in `narration`.
 - **Hindsight** is allowed only along a real `caused_by` link.
 - **Narrator rule:** wording and order are free. Names, numbers and causes come only from reports and files.
+- **Coloring:** light, sound, weather in season, gesture and the mood of a crowd need no source if they assert no name, number, cause or motive and nothing a later step could contradict. Coloring is never evidence and never goes into `facts_used`.
+- **Scenes:** every event that deserves it is rendered concretely, as many as the step needs; margins and long spans are summarised. A quiet step says what stayed the same and carries the texture pool and the traits.
+- **Tone:** when `world.yaml` has a tone with a guideline file (`prompts/Tone-<tone>.md`, §5), the app puts its text before the chronicle input; the prolog follows the same guideline.
+- **Traits:** the app adds the `traits` (`what`, `because`) of the active entities named in the events' `affects` to the chronicle input; a claim built on one cites the entity id in `facts_used`. A tombstoned or ended entity brings none.
 - The narrative never suggests the user's next action.
 - World effects do not depend on narration. Agents record consequences whether or not they are told.
 
@@ -794,7 +800,7 @@ The Chronicler model writes one chronicle entry per step, and the app shows it a
 
 ## 12. Document access
 
-W = writes, R = always given or in the minimal set, r = may read through `read_file` (logged), — = never.
+W = writes, R = always given or in the minimal set, r = may read through `read_files` (logged), — = never.
 "App" is the code; "Chronicler model" is what the app passes into Chronicler model calls.
 
 | Document | Written by | App | Chronicler model | Domain agents | Continuity |
@@ -816,7 +822,7 @@ W = writes, R = always given or in the minimal set, r = may read through `read_f
 | `ticks/` | App | W | r (Recall, on request) | — | — (extract in the packet) |
 | `chronicle/` | App, text by the Chronicler model | W | R (last 2) | — | — |
 | `master`, tags | App | W | — | — | — |
-| Call branches | App | Creates, commits, merges, deletes | — | Files only, through `write_file` | Files only, through `write_file` |
+| Call branches | App | Creates, commits, merges, deletes | — | Files only, through `write_files` | Files only, through `write_files` |
 
 At Genesis the Chronicler model also writes the first version of `world.yaml`, canon, technology, `state.yaml` and the entity files (§10.8).
 
@@ -830,9 +836,12 @@ At Genesis the Chronicler model also writes the first version of `world.yaml`, c
 | Tick length | The whole span of the step |
 | Entity body | About 400 words |
 | Summary | 200 characters |
-| Dossier | 30 candidates, 12 own files delivered, 2 of them reserved for the oldest files, 4 foreign paths |
+| Dossier | 40 candidates, 25 own files delivered, 4 of them reserved for the oldest files, 4 foreign paths |
 | Reads beyond the minimal set | Unlimited, all logged |
-| Model turns per call | 50, then the call is stopped |
+| Model turns per call | 50, then the call is stopped (a whole batch of reads or writes is one turn) |
+| Files per `read_files` / `write_files` call | 40 |
+| Traits per entity | 3 |
+| Imagined details on a sheet | 40 items, at most 400 characters each |
 | `upstream_events` | 12 lines |
 | Tick digest / open threads | About 150 / 80 words |
 | Canon | See §7.3 |
@@ -924,7 +933,7 @@ Settled since v9: the Inquiry answers (§10.9), the confirmation of a conflictin
 - A PySide6 desktop application. Every text is in Verdana, falling back to the system sans-serif.
 - One world is open at a time. Model calls and git work run on a background thread; the window stays responsive and receives progress from the work as it happens.
 - An API credential is read from the environment. Without one, the start menu says so and New world and Load world are disabled.
-- The application writes one rotating log file per world, `logs/<world>/chronicler.log` in the application's folder, and its own log, `logs/chronicler.log`, while no world is open (Load world, Genesis before the name is known, the start menu). The folder is `[app] logs_dir` in the configuration file, or the environment variable `CHRONICLER_LOG_DIR`; `logs/` is ignored by git. The log switches when a world is opened, when Genesis gets a name and when the user returns to the start menu. A folder that cannot be written costs the log, not the program: one line goes to the console. A log holds the start, every failure with its traceback (also the uncaught ones and those on the background thread), every failed git command and one line per model call (what it was, seconds, tokens, why it failed). It never holds a prompt or a model answer; a failure message may quote a short piece of what the model wrote. Its size and the number of old files kept are `Limits.log_bytes` and `Limits.log_backups`. The start menu shows the logs folder.
+- The application writes one rotating log file per world, `logs/<world>/chronicler.log` in the application's folder, and its own log, `logs/chronicler.log`, while no world is open (Load world, Genesis before the name is known, the start menu). The folder is `[app] logs_dir` in the configuration file, or the environment variable `CHRONICLER_LOG_DIR`; `logs/` is ignored by git. The log switches when a world is opened, when Genesis gets a name and when the user returns to the start menu. A folder that cannot be written costs the log, not the program: one line goes to the console. A log holds the start, every failure with its traceback (also the uncaught ones and those on the background thread), every failed git command, and for each model call a line (what it was, seconds, tokens, why it failed) followed by indented lines for the files of a sub-agent call: the files of `dossier.own`, each with its reason, the foreign paths, the voluntary reads (reads beyond the minimal set, with their class) and, as one warning per path naming the agent and the reason, every failed read. It never holds a prompt or a model answer; a failure message may quote a short piece of what the model wrote. Its size and the number of old files kept are `Limits.log_bytes` and `Limits.log_backups`. The start menu shows the logs folder.
 - The user's measuring system, `SI` (default) or `US`, is set in the menu (§17.8) and kept in `~/.chronicler/preferences.json` (the environment variable `CHRONICLER_PREFS` names another file). The first part of every system prompt, for a sub-agent and for the Chronicler model alike, is the text of `prompts/Units-SI.md` or `prompts/Units-US.md`: real-world measures written from then on use that system. Figures already in the files stay as they are.
 - Closing the window while work runs asks "The Chronicler is still working. Closing abandons the current action. Close anyway?". On yes, the work is stopped; the guard of the next prompt (§10.2) abandons what it left.
 
@@ -936,11 +945,11 @@ Settled since v9: the Inquiry answers (§10.9), the confirmation of a conflictin
 
 **New world (Genesis, §10.8):**
 
-1. Fields: World name, with the tooltip "World name cannot be changed"; Description, several lines; Map, a picture chosen from disk and shown as a preview (PNG, JPEG, GIF or WebP). Buttons: Send and Back. Name and Description cannot be empty.
+1. Fields: World name, with the tooltip "World name cannot be changed"; Description, several lines; Tone, a selector with `all-round` (selected at first), `epic`, `realistic`, `intrigue` and `other`, where `other` shows a one-line field; Map, a picture chosen from disk and shown as a preview (PNG, JPEG, GIF or WebP). Buttons: Send and Back. Name and Description cannot be empty.
 2. While the Chronicler model works, the screen shows the waiting text of §17.3 ("The Chronicler thinks about ..."), which follows the work as it moves. No other window opens.
 3. A question from the Chronicler model is shown with an answer field (not empty) and Send. At most three, one at a time.
-4. The world sheet shows, read-only: name, tone, magic level, magic notes, prolog, world notes, calendar. The calendar is shown short: "Standard" for the standard calendar (January to December, February 28 days, the four seasons of the Genesis prompt); otherwise, when all months have the same length, their count, that length and their names, else one line per month; then the seasons; then the start date. The fields scroll when they do not fit, and the buttons stay in view. Buttons: Confirm and Deny, side by side in one row.
-5. Deny shows one field under the sheet, "Things to change", with Send, and takes Confirm and Deny away. Questions (at most three) and a new sheet follow; a new sheet brings the two buttons back. If the call fails, the text stays.
+4. The world sheet shows, read-only: name, tone, magic level, magic notes, prolog, world notes, Imagined details (one per line, "(none)" when empty), calendar. The calendar is shown short: "Standard" for the standard calendar (January to December, February 28 days, the four seasons of the Genesis prompt); otherwise, when all months have the same length, their count, that length and their names, else one line per month; then the seasons; then the start date. The fields scroll when they do not fit, and the buttons stay in view. Buttons: Confirm and Deny, side by side in one row.
+5. Deny shows under the sheet the field "Things to change", the description, the tone selector with its note field and a Map button, all prefilled from the current premise (the name stays fixed), with Send, and takes Confirm and Deny away. Send is enabled when "Things to change" has text or any other field differs. Questions (at most three) and a new sheet follow; a new sheet brings the two buttons back. If the call fails, the text stays.
 6. Confirm shows the waiting text while the files are written and checked, then opens the World screen. If it fails, the sheet comes back with its two buttons and the reason.
 7. Back is offered on every Genesis screen before Confirm and returns to the start menu; nothing is kept.
 
@@ -1013,7 +1022,7 @@ An error from the last attempt is shown above the options; the brief and options
 
 A Debug button on any selected message that has a response: a small square button with a bug pictogram and the tooltip "Debug", in the bottom right corner of the main area, above the Next actions block. It opens a list of every call the message's actions made, including preflights and Chronicler calls made before a pass was opened. The list is built from the message's debug entries in the message log, which hold timings, file lists, token counts and notes, never model output text:
 
-- each sub-agent call: agent, mode, start, duration, seconds waiting on the model, input and output tokens, the files of its minimal set, its extra reads with their class, the files it wrote and whether they merged, and any lint or validation errors;
+- each sub-agent call: agent, mode, start, duration, seconds waiting on the model, input and output tokens, the files of its minimal set, the files of its `dossier.own` with their reasons, its foreign paths, its extra reads with their class, its failed reads with the reason, the files it wrote and whether they merged, and any lint or validation errors. The log (§17.1) and the Debug view draw these lists from one shared formatter, so they show the same text. A debug entry written before the dossier, foreign and failed-read lists existed shows those cells empty;
 - each Chronicler model call: kind, duration, tokens;
 - the app's moves: files archived, revived and restored;
 - for Recall, the files read, from `.git/chronicler/app.log`.

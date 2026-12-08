@@ -103,3 +103,37 @@ def test_unwritable_logs_dir_does_not_raise(log_file, tmp_path, capsys):
 def test_gitignore_lists_logs():
     root = __import__("pathlib").Path(__file__).resolve().parent.parent
     assert "logs/" in (root / ".gitignore").read_text(encoding="utf-8").split()
+
+
+def test_call_sections_old_entry():
+    from chronicler.logs import call_sections
+    out = call_sections({"kind": "agent", "reads": [{"path": "a.md", "class": "foreign"}], "minimal": []})
+    assert list(out) == ["dossier", "foreign", "voluntary reads", "failed reads"]
+    assert out["dossier"] == [] and out["foreign"] == [] and out["failed reads"] == []
+    assert out["voluntary reads"] == ["a.md (foreign)"]
+    assert all(v == [] for v in call_sections({}).values())
+
+
+def test_call_sections_voluntary_reads_skip_minimal_and_tolerate_recall():
+    from chronicler.logs import call_sections
+    e = {"minimal": ["x.md"], "reads": [{"path": "x.md", "class": "own"}, {"path": "y.md", "class": "own"}]}
+    assert call_sections(e)["voluntary reads"] == ["y.md (own)"]
+    assert call_sections({"kind": "recall", "reads": ["a.md", "b.md"]})["voluntary reads"] == ["a.md", "b.md"]
+
+
+def test_log_call_writes_file_lists_on_indented_lines(log_file):
+    setup_logging(log_file.parent, Limits())
+    log_call({"kind": "agent", "name": "T1-1-factions", "role": "factions", "seconds": 1.0,
+              "usage": {"input": 1, "output": 2}, "minimal": [],
+              "dossier": [{"path": "factions/a.md", "reason": "ongoing"}],
+              "foreign": ["population/b.md"],
+              "reads": [{"path": "factions/c.md", "class": "own"}],
+              "failed_reads": [{"path": "factions/nope.md", "reason": "file 'factions/nope.md' does not exist"}]})
+    text = _text(log_file)
+    lines = text.splitlines()
+    i = next(n for n, l in enumerate(lines) if "call agent T1-1-factions" in l)
+    assert "  dossier: factions/a.md (ongoing)" in lines[i + 1]
+    assert "  foreign: population/b.md" in lines[i + 2]
+    assert "  voluntary reads: factions/c.md (own)" in lines[i + 3]
+    warn = next(l for l in lines if "read failed" in l)
+    assert "WARNING" in warn and "factions/nope.md" in warn and "role=factions" in warn

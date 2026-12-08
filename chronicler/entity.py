@@ -9,7 +9,7 @@ from .config import Limits
 from .textio import dump_yaml, load_yaml, read_text
 
 REQUIRED = ("id", "name", "type", "status", "region", "summary", "as_of")
-_KEY_ORDER = ("id", "name", "aliases", "type", "status", "region", "summary",
+_KEY_ORDER = ("id", "name", "aliases", "type", "status", "region", "summary", "traits",
               "links", "refs", "ongoing", "as_of", "fate")
 
 
@@ -29,6 +29,7 @@ class Entity:
     status: str = "active"
     region: str = ""
     summary: str = ""
+    traits: list = field(default_factory=list)
     links: list = field(default_factory=list)
     refs: list = field(default_factory=list)
     ongoing: list = field(default_factory=list)
@@ -62,7 +63,7 @@ def parse_entity(text: str, path: str) -> Entity:
     if not isinstance(data, dict):
         raise EntityError(path, "frontmatter is not a mapping")
     known = {k: data.pop(k) for k in _KEY_ORDER if k in data}
-    for k in ("aliases", "links", "refs", "ongoing"):
+    for k in ("aliases", "traits", "links", "refs", "ongoing"):
         if known.get(k) is None:
             known[k] = []
         elif not isinstance(known[k], list):
@@ -116,6 +117,19 @@ def validate_entity(e: Entity, path: str, limits: Limits) -> list[str]:
 
     if e.as_of:
         check_date("as_of", e.as_of)
+    if len(e.traits) > limits.traits_max:
+        msgs.append(f"{path}: traits has {len(e.traits)} items, over {limits.traits_max}")
+    for i, trait in enumerate(e.traits):
+        if not isinstance(trait, dict):
+            msgs.append(f"{path}: trait {i} is not a mapping")
+            continue
+        for k in ("what", "because", "since"):
+            if not isinstance(trait.get(k), str) or not trait[k].strip():
+                msgs.append(f"{path}: trait {i} is missing '{k}'")
+        if isinstance(trait.get("what"), str) and len(trait["what"]) > limits.summary_chars:
+            msgs.append(f"{path}: trait {i} what is {len(trait['what'])} characters, over {limits.summary_chars}")
+        if isinstance(trait.get("since"), str) and trait["since"].strip():
+            check_date(f"trait {i} since", trait["since"])
     for i, link in enumerate(e.links):
         if not isinstance(link, dict):
             msgs.append(f"{path}: link {i} is not a mapping")

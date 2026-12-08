@@ -77,7 +77,7 @@ def adds_detail(world):
     def script(files, kwargs):
         path = "population/karth-city.md"
         text = read_text(world / path) + "\nThe people eat barley bread.\n"
-        return [response(tool("write_file", {"path": path, "content": text}, "w1"), stop="tool_use"),
+        return [response(tool("write_files", {"files": [{"path": path, "content": text}]}, "w1"), stop="tool_use"),
                 response(text_block(report_text(log="Barley bread.")))]
     return script
 

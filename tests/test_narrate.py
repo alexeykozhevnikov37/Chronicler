@@ -95,3 +95,61 @@ def test_end_of_tick_many_ongoing_uses_the_models_list(app, monkeypatch):
                              _answer(ongoing_shown=pick)])
     end_of_tick(app, ts, ctx)
     assert len(app.client.calls) == 2 and ctx.state.ongoing_shown == pick
+
+
+def _with_traits(world, path, traits):
+    from chronicler.entity import dump_entity, load_entity
+    from chronicler.textio import write_text
+    e = load_entity(world / path, path)
+    e.traits = traits
+    write_text(world / path, dump_entity(e))
+
+
+def test_chronicle_traits_only_for_active_affected_entities(world):
+    from chronicler.narrate import chronicle_traits
+    from chronicler.entity import dump_entity, load_entity
+    from chronicler.textio import write_text
+    t = [{"what": "Grey-sailed barges.", "because": "the tar monopoly", "since": "90-01-01"}]
+    _with_traits(world, "factions/karth.md", t)
+    _with_traits(world, "factions/velm.md", t)
+    e = load_entity(world / "factions/velm.md", "factions/velm.md")
+    e.status, e.fate, e.ongoing = "ended", "faded from the record", []
+    write_text(world / "factions/velm.md", dump_entity(e))
+    out = chronicle_traits(world, [{"affects": ["karth", "velm", "karth-city", "ghost"]}, {"affects": ["karth"]}])
+    assert out == {"karth": [{"what": "Grey-sailed barges.", "because": "the tar monopoly"}]}
+
+
+def test_chronicle_payload_has_traits(app):
+    wire(app)
+    _with_traits(app.main_world, "factions/karth.md",
+                 [{"what": "Grey-sailed barges.", "because": "the tar monopoly", "since": "90-01-01"}])
+    app.repo.commit_main("traits"); app.repo.tag_prompt(2); app.repo.push_prompt(2)
+    app.client = FakeClient(scripted_agent({**quiet_all(), **chron_defaults(),
+        "economy": quiet_with(events=[EVT_ECO])}))
+    run_step(app, Span(years=10))
+    call = next(c for c in app.client.calls if "chronicler" in c["system"][0]["text"].lower()
+                and "traits" in payload_of(c))
+    assert payload_of(call)["traits"] == {"karth": [{"what": "Grey-sailed barges.", "because": "the tar monopoly"}]}
+
+
+def _chronicle_first_message(app, tone, guideline):
+    from chronicler.textio import read_text, write_text
+    wy = app.main_world / "world.yaml"
+    write_text(wy, read_text(wy).replace("tone: plain", f"tone: {tone}"))
+    app.repo.commit_main("tone"); app.repo.tag_prompt(2); app.repo.push_prompt(2)
+    (app.cfg.prompts_dir / f"Tone-{tone}.md").write_text(guideline, encoding="utf-8")
+    wire(app)
+    app.client = FakeClient(scripted_agent({**quiet_all(), **chron_defaults(),
+        "economy": quiet_with(events=[EVT_ECO])}))
+    run_step(app, Span(years=10))
+    call = next(c for c in app.client.calls if "KIND=chronicle" in c["system"][0]["text"])
+    content = call["messages"][0]["content"]
+    return content if isinstance(content, str) else content[0]["text"]
+
+
+def test_chronicle_gets_the_tone_guideline_when_the_file_has_text(app):
+    assert _chronicle_first_message(app, "epic", "Sing it.\n").startswith("Tone guideline:\n\nSing it.")
+
+
+def test_chronicle_gets_no_guideline_from_a_blank_file(app):
+    assert not _chronicle_first_message(app, "epic", "\n").startswith("Tone guideline")

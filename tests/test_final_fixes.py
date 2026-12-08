@@ -26,12 +26,12 @@ def test_write_text_encoding_error_creates_nothing(tmp_path):
     assert p.read_bytes() == b"old"
 
 
-def test_write_file_rejects_bad_content(world):
+def test_write_files_rejects_bad_content(world):
     b = ToolBox("factions", world, [], "tick", Limits())
     with pytest.raises(ToolError):
-        b.write_file("factions/new.md", None)
+        b.write_files([{"path": "factions/new.md", "content": None}])
     with pytest.raises(ToolError):
-        b.write_file("factions/new.md", "x\ud800")
+        b.write_files([{"path": "factions/new.md", "content": "x\ud800"}])
     assert b.written == [] and not (world / "factions" / "new.md").exists()
 
 

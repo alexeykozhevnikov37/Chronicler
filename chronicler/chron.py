@@ -52,9 +52,11 @@ def _errors(raw: str, validator: Draft202012Validator, check) -> tuple[dict | No
 def ask(env: ChronEnv, kind: str, payload: dict, schema: dict, *,
         check: Callable[[dict], list[str]] | None = None,
         images: list[tuple[str, bytes]] = (), tools: RecallTools | None = None,
-        roll: RollTool | None = None) -> dict:
+        roll: RollTool | None = None, guideline: str = "") -> dict:
     env.progress({"kind": "chronicler", "call": kind})
     text = f"Your input:\n\n```yaml\n{dump_yaml(payload)}```\n"
+    if guideline:
+        text = "Tone guideline:\n\n" + guideline.rstrip("\n") + "\n\n" + text
     content: str | list[dict] = text
     if images:
         content = [{"type": "text", "text": text}] + [

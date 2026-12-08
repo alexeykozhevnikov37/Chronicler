@@ -50,8 +50,8 @@ def test_inline_minimal(world):
 
 
 def test_parallel_tools_one_result_message_and_errors(world):
-    c = FakeClient([response(tool("read_file", {"path": "factions/velm.md"}, "a"),
-                             tool("write_file", {"path": "canon/general.md", "content": "x"}, "b"),
+    c = FakeClient([response(tool("read_files", {"paths": ["factions/velm.md"]}, "a"),
+                             tool("write_files", {"files": [{"path": "canon/general.md", "content": "x"}]}, "b"),
                              stop="tool_use"),
                     response(text("log: ok"))])
     s = AgentSession(c, "m", "S", box(world), Limits()); s.start("B")
@@ -61,10 +61,10 @@ def test_parallel_tools_one_result_message_and_errors(world):
 
 
 def test_write_result_unknown_tool_and_bad_input(world):
-    c = FakeClient([response(tool("write_file", {"path": "factions/new.md", "content": "x"}, "a"),
+    c = FakeClient([response(tool("write_files", {"files": [{"path": "factions/new.md", "content": "x"}]}, "a"),
                              tool("nope", {}, "b"),
-                             tool("read_file", {"path": 5}, "c"),
-                             tool("read_file", "str", "d"),
+                             tool("read_files", {"paths": 5}, "c"),
+                             tool("read_files", "str", "d"),
                              stop="tool_use"),
                     response(text("log: ok"))])
     b = box(world); AgentSession(c, "m", "S", b, Limits()).start("B")
@@ -74,10 +74,19 @@ def test_write_result_unknown_tool_and_bad_input(world):
 
 
 def test_cut_off_tool_call_runs_nothing(world):
-    c = FakeClient([response(tool("write_file", {"path": "factions/new.md"}, "a"), stop="max_tokens"),
+    c = FakeClient([response(tool("write_files", {"files": [{"path": "factions/new.md"}]}, "a"), stop="max_tokens"),
                     response(text("log: ok"))])
     b = box(world); AgentSession(c, "m", "S", b, Limits()).start("B")
     assert b.written == [] and "cut off" in c.calls[1]["messages"][-1]["content"][0]["content"]
+
+
+def test_one_batch_is_one_turn(world):
+    files = [{"path": f"factions/b{i}.md", "content": "x\n"} for i in range(25)]
+    c = FakeClient([response(tool("write_files", {"files": files}, "a"), stop="tool_use"),
+                    response(text("log: ok"))])
+    sess = AgentSession(c, "m", "S", box(world), Limits())
+    sess.start("B")
+    assert sess.turns == 2 and len(sess.box.written) == 25
 
 
 def test_cut_off_report_asks_again(world):
@@ -87,7 +96,7 @@ def test_cut_off_report_asks_again(world):
 
 
 def test_turn_limit_refusal_api(world):
-    loop = lambda kw: response(tool("read_file", {"path": "factions/velm.md"}, "x"), stop="tool_use")
+    loop = lambda kw: response(tool("read_files", {"paths": ["factions/velm.md"]}, "x"), stop="tool_use")
     with pytest.raises(CallFailed) as e:
         AgentSession(FakeClient(loop), "m", "S", box(world), Limits(max_turns=3)).start("B")
     assert e.value.reason == "turn_limit"

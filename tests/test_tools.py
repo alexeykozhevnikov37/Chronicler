@@ -6,6 +6,9 @@ from chronicler.config import Limits
 def box(world, role="factions", mode="tick", own=("factions/karth.md",)):
     return ToolBox(role, world, minimal_set(role, list(own), []), mode, Limits())
 
+def files(*paths, content="x\n"):
+    return [{"path": p, "content": content} for p in paths]
+
 def test_minimal_set(world):
     m = minimal_set("factions", ["factions/karth.md"], ["population/karth-city.md"])
     assert m[:3] == ["world.yaml", "canon/general.md", "canon/factions.md"]
@@ -15,41 +18,100 @@ def test_minimal_set(world):
 
 def test_reads_are_logged_once_beyond_minimal(world):
     b = box(world)
-    files = b.read_necessary_files()
-    assert "Karth" in files["factions/karth.md"] and files["technology/culture.yaml"] == ""
-    b.read_file("factions/karth.md")
+    out = b.read_necessary_files()
+    assert "Karth" in out["factions/karth.md"] and out["technology/culture.yaml"] == ""
+    b.read_files(["factions/karth.md"])
     assert b.read_log == []
-    b.read_file("factions/velm.md"); b.read_file("population/karth-city.md"); b.read_file("factions\\velm.md")
+    b.read_files(["factions/velm.md", "population/karth-city.md"]); b.read_files(["factions\\velm.md"])
     assert b.read_log == [ReadEntry("factions/velm.md", "own"), ReadEntry("population/karth-city.md", "foreign")]
 
-def test_refusals(world):
+def test_read_files_returns_dictionary_and_errors(world):
+    b = box(world)
+    out = b.read_files(["factions/karth.md", "factions/missing.md", "../../outside.txt", "state.yaml"])
+    assert list(out["files"]) == ["factions/karth.md"] and "Karth" in out["files"]["factions/karth.md"]
+    assert set(out["errors"]) == {"factions/missing.md", "../../outside.txt", "state.yaml"}
+    assert [f.path for f in b.failed_reads] == ["factions/missing.md", "../../outside.txt", "state.yaml"]
+    assert all(isinstance(f, FailedRead) and f.reason for f in b.failed_reads)
+
+def test_read_files_logs_voluntary_reads_once(world):
+    b = box(world)
+    b.read_files(["factions/velm.md"]); b.read_files(["factions/velm.md"])
+    assert len(b.read_log) == 1
+
+def test_read_files_batch_limit(world):
+    b = box(world)
+    with pytest.raises(ToolError):
+        b.read_files(["factions/karth.md"] * (Limits().tool_batch_files + 1))
+    with pytest.raises(ToolError):
+        b.read_files("factions/karth.md")
+
+def test_read_and_write_refusals(world):
     b = box(world)
     for bad in ("../../outside.txt", "C:\\Windows\\win.ini", "/etc/passwd", "state.yaml", "factions/missing.md"):
-        with pytest.raises(ToolError):
-            b.read_file(bad)
+        assert bad in b.read_files([bad])["errors"]
     for bad in ("population/karth-city.md", "world.yaml", "../x.md", "canon/factions.md"):
         with pytest.raises(ToolError):
-            b.write_file(bad, "x")
+            b.write_files(files(bad))
     assert b.written == [] and b.read_log == []
 
-def test_agent_sees_its_own_writes(world):
+def test_write_files_is_all_or_nothing(world):
     b = box(world)
-    b.write_file("factions/new-state.md", "hello")
-    assert b.read_file("factions/new-state.md") == "hello" and b.written == ["factions/new-state.md"]
+    with pytest.raises(ToolError, match="population/karth-city.md"):
+        b.write_files(files("factions/good.md", "population/karth-city.md"))
+    assert b.written == [] and not (world / "factions" / "good.md").exists()
 
-def test_write_limits(world):
-    b = box(world, mode="revision")
-    for n in ("a", "b", "c"):
-        b.write_file(f"factions/{n}.md", "x")
-    b.write_file("factions/a.md", "again")
-    with pytest.raises(ToolError, match="3"):
-        b.write_file("factions/d.md", "x")
+def test_write_files_names_every_bad_entry(world):
+    b = box(world)
+    with pytest.raises(ToolError) as e:
+        b.write_files(files("world.yaml", "factions/ok.md", "canon/factions.md"))
+    assert "world.yaml" in str(e.value) and "canon/factions.md" in str(e.value) and "ok.md" not in str(e.value)
+
+def test_write_files_rejects_duplicate_path_and_non_string_content(world):
+    b = box(world)
+    with pytest.raises(ToolError, match="twice"):
+        b.write_files(files("factions/a.md", "factions/a.md"))
+    with pytest.raises(ToolError, match="string"):
+        b.write_files([{"path": "factions/a.md", "content": 5}])
     with pytest.raises(ToolError):
-        box(world, role="continuity", mode="preflight").write_file("canon/general.md", "x")
+        b.write_files([{"path": "factions/a.md"}])
+    with pytest.raises(ToolError):
+        b.write_files(["factions/a.md"])
+    with pytest.raises(ToolError):
+        b.write_files({"path": "factions/a.md", "content": "x"})
+    assert b.written == []
+
+def test_write_files_revision_cap_counts_whole_batch(world):
+    b = box(world, mode="revision")
+    with pytest.raises(ToolError, match="3"):
+        b.write_files(files(*[f"factions/n{i}.md" for i in range(4)]))
+    assert b.written == []
+    assert b.write_files(files(*[f"factions/n{i}.md" for i in range(3)])) == \
+        ["factions/n0.md", "factions/n1.md", "factions/n2.md"]
+    b.write_files(files("factions/n0.md", content="again\n"))
+    with pytest.raises(ToolError):
+        b.write_files(files("factions/n9.md"))
+
+def test_write_files_refused_in_preflight(world):
+    with pytest.raises(ToolError):
+        box(world, role="continuity", mode="preflight").write_files(files("canon/general.md"))
+
+def test_tick_mode_batch_is_bounded_only_by_tool_batch_files(world):
+    n = Limits().tool_batch_files
+    b = box(world)
+    assert len(b.write_files(files(*[f"factions/t{i}.md" for i in range(n)]))) == n
+    with pytest.raises(ToolError):
+        b.write_files(files(*[f"factions/u{i}.md" for i in range(n + 1)]))
+
+def test_agent_sees_its_own_batch_writes(world):
+    b = box(world)
+    b.write_files(files("factions/new-state.md", content="hello"))
+    assert b.read_files(["factions/new-state.md"])["files"] == {"factions/new-state.md": "hello"}
+    assert b.written == ["factions/new-state.md"]
 
 def test_schemas():
-    assert [t["name"] for t in TOOL_SCHEMAS] == ["read_necessary_files", "read_file", "write_file"]
-    assert TOOL_SCHEMAS[2]["input_schema"]["required"] == ["path", "content"]
+    assert [t["name"] for t in TOOL_SCHEMAS] == ["read_necessary_files", "read_files", "write_files"]
+    assert TOOL_SCHEMAS[2]["input_schema"]["required"] == ["files"]
+    assert TOOL_SCHEMAS[2]["input_schema"]["properties"]["files"]["items"]["required"] == ["path", "content"]
     assert all(t["strict"] is True and t["input_schema"]["additionalProperties"] is False
                for t in TOOL_SCHEMAS)
 
@@ -58,16 +120,15 @@ def test_windows_names_and_nothing_written(world):
     b = box(world, mode="revision")
     for bad in ("factions/CON.md", "factions/NUL.md", "factions/aux.md", "factions/k*.md"):
         with pytest.raises(ToolError):
-            b.write_file(bad, "x")
-        with pytest.raises(ToolError):
-            b.read_file(bad)
+            b.write_files(files(bad))
+        assert bad in b.read_files([bad])["errors"]
     assert b.written == [] and "CON.md" not in os.listdir(world / "factions")
     before = (world / "population" / "karth-city.md").read_bytes()
     with pytest.raises(ToolError):
-        b.write_file("population/karth-city.md", "x")
+        b.write_files(files("population/karth-city.md"))
     assert b.written == [] and (world / "population" / "karth-city.md").read_bytes() == before
     with pytest.raises(ToolError):
-        b.write_file("population/brand-new.md", "x")
+        b.write_files(files("population/brand-new.md"))
     assert not (world / "population" / "brand-new.md").exists()
 
 
@@ -75,29 +136,26 @@ def test_os_errors_wrapped(world):
     b = box(world, mode="revision")
     (world / "factions" / "dir.md").mkdir()
     (world / "factions" / "bad.md").write_bytes(b"\xff\xfe\x00\xff")
-    for path in ("factions/dir.md", "factions/bad.md"):
-        with pytest.raises(ToolError):
-            b.read_file(path)
+    out = b.read_files(["factions/dir.md", "factions/bad.md"])
+    assert out["files"] == {} and set(out["errors"]) == {"factions/dir.md", "factions/bad.md"}
     with pytest.raises(ToolError):
-        b.write_file("factions/dir.md", "x")
+        b.write_files(files("factions/dir.md"))
     assert b.written == []
 
 
 def test_read_necessary_skips_bad_minimal_paths(world):
     b = ToolBox("factions", world, ["../x", "factions/CON.md", "factions/karth.md"], "tick", Limits())
-    files = b.read_necessary_files()
-    assert files["../x"] == "" and files["factions/CON.md"] == "" and "Karth" in files["factions/karth.md"]
+    out = b.read_necessary_files()
+    assert out["../x"] == "" and out["factions/CON.md"] == "" and "Karth" in out["factions/karth.md"]
 
 
 def test_begin_revision_resets_cap_only(world):
     b = ToolBox("factions", world, [], "tick", Limits())
-    for n in range(4):
-        b.write_file(f"factions/x{n}.md", "x\n")
+    b.write_files(files(*[f"factions/x{n}.md" for n in range(4)]))
     b.begin_revision()
-    for n in range(3):
-        b.write_file(f"factions/y{n}.md", "y\n")
+    b.write_files(files(*[f"factions/y{n}.md" for n in range(3)]))
     with pytest.raises(ToolError):
-        b.write_file("factions/y3.md", "y\n")
+        b.write_files(files("factions/y3.md"))
     assert len(b.written) == 7
 
 

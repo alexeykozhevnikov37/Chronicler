@@ -76,7 +76,7 @@ def _write(files, path, summary):
     e = parse_entity(files[path], path)
     e.as_of = "110-01-01"
     e.summary = summary
-    return tool("write_file", {"path": path, "content": dump_entity(e)}, "w" + path)
+    return tool("write_files", {"files": [{"path": path, "content": dump_entity(e)}]}, "w" + path)
 
 
 def test_lint_revision_fixes(ctx):
@@ -197,3 +197,26 @@ def test_agent_system_prompt_starts_with_the_units_text(ctx, units):
     ctx.client = FakeClient(scripted_agent({"factions": quiet_with()}))
     run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
     assert ctx.client.calls[0]["system"][0]["text"].startswith(f"UNITS={units}\n\nROLE=factions")
+
+
+def test_call_entry_has_dossier_and_failed_reads(ctx):
+    brief = {"mode": "tick", "dossier": {"own": [{"path": "factions/karth.md", "reason": "ongoing"}],
+                                         "foreign": {"summaries": [], "paths": ["population/karth-city.md"]}}}
+    ctx.client = FakeClient(scripted_agent({"factions": lambda f, kw: [
+        response(tool("read_files", {"paths": ["factions/missing.md"]}, "r"), stop="tool_use"),
+        response(*bump_as_of(f, ["factions/karth.md"], "110-01-01"), stop="tool_use"),
+        response(text(report_text()))]}))
+    run_agent_call(ctx, "factions", brief, ["factions/karth.md"], ["population/karth-city.md"])
+    e = ctx.call_log[-1]
+    assert e["failed_reads"][0]["path"] == "factions/missing.md"
+    assert e["dossier"] == brief["dossier"]["own"] and e["foreign"] == ["population/karth-city.md"]
+
+
+def test_failed_call_entry_keeps_failed_reads(ctx):
+    ctx.client = FakeClient(scripted_agent({"factions": lambda f, kw: [
+        response(tool("read_files", {"paths": ["factions/missing.md"]}, "r"), stop="tool_use"),
+        response(text("bad")), response(text("still bad"))]}))
+    with pytest.raises(CallFailed):
+        run_agent_call(ctx, "factions", {"mode": "tick"}, [], [])
+    e = ctx.call_log[-1]
+    assert e["failed"] == "invalid_report" and e["failed_reads"][0]["path"] == "factions/missing.md"

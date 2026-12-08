@@ -11,9 +11,9 @@ from chronicler.roles import DOMAIN_ROLES, ROLES
 
 @dataclass(frozen=True)
 class Limits:
-    dossier_candidates: int = 30
-    dossier_own: int = 12
-    dossier_reserved_oldest: int = 2
+    dossier_candidates: int = 40
+    dossier_own: int = 25
+    dossier_reserved_oldest: int = 4
     dossier_foreign_paths: int = 4
     upstream_events: int = 12
     summary_chars: int = 200
@@ -22,7 +22,7 @@ class Limits:
     canon_boundaries: int = 15
     canon_decrees: int = 20
     canon_domain: int = 40
-    canon_line_chars: int = 200
+    canon_line_chars: int = 400
     tech_entries: int = 20
     notes_max: int = 30
     note_chars: int = 200
@@ -34,6 +34,9 @@ class Limits:
     explore_files: int = 5
     explore_agents: int = 2
     max_turns: int = 50
+    tool_batch_files: int = 40
+    traits_max: int = 3
+    imagined_items: int = 40
     recent_change_ticks: int = 3
     max_tokens: int = 16000
     calls_per_tick: int = 16
@@ -57,7 +60,7 @@ class Limits:
     span_min_days: int = 1
     span_max_years: int = 1000000
     span_edit_max: int = 99999999
-    log_bytes: int = 1000000
+    log_bytes: int = 5000000
     log_backups: int = 3
     close_wait_s: float = 30.0
 

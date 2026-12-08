@@ -25,7 +25,7 @@ def test_expiry_orphans_caps():
     assert orphaned(f, {"velm"}) == ["c-1"]
     many = "## World\n" + "".join(f"- [c-{i}] (about: ) x (source: s)\n" for i in range(41))
     assert any("40" in m for m in check_caps(parse_canon(many, True), True, Limits()))
-    long = "- [c-1] (about: ) " + "x" * 200 + " (source: s)\n"
+    long = "- [c-1] (about: ) " + "x" * Limits().canon_line_chars + " (source: s)\n"
     assert check_caps(parse_canon(long, False), False, Limits())
 
 def test_extras():

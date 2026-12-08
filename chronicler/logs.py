@@ -62,8 +62,31 @@ def setup_logging(logs_dir: Path, limits: Limits, world: str | None = None) -> P
     return path
 
 
+def call_sections(entry: dict) -> dict[str, list[str]]:
+    """The file lists of a call entry as display strings. The log and the Debug view both draw from this.
+
+    An entry written before these lists existed has no `dossier`, `foreign` or `failed_reads` keys; they read as empty."""
+    minimal = set(entry.get("minimal") or [])
+    reads = entry.get("reads") or []
+    voluntary = []
+    for r in reads:
+        if isinstance(r, dict):
+            path = r.get("path", "")
+            if path not in minimal:
+                voluntary.append(f"{path} ({r.get('class', '')})")
+        else:
+            voluntary.append(str(r))
+    return {
+        "dossier": [f"{d.get('path', '')} ({d.get('reason', '')})" for d in entry.get("dossier") or []],
+        "foreign": [str(p) for p in entry.get("foreign") or []],
+        "voluntary reads": voluntary,
+        "failed reads": [f"{f.get('path', '')}: {f.get('reason', '')}" for f in entry.get("failed_reads") or []],
+    }
+
+
 def log_call(entry: dict) -> None:
-    """One line for a finished model call: what it was, how long it took, its tokens and why it failed."""
+    """The line of a finished model call (what it was, seconds, tokens, why it failed), then its file lists
+    on indented lines and one warning per failed read."""
     usage = entry.get("usage") or {}
     what = entry.get("call") or entry.get("name") or entry.get("kind")
     line = (f"call {entry.get('kind')} {what} role={entry.get('role', '')} "
@@ -72,3 +95,10 @@ def log_call(entry: dict) -> None:
         _logger.warning("%s failed=%s", line, entry["failed"])
     else:
         _logger.info(line)
+    sections = call_sections(entry)
+    for title in ("dossier", "foreign", "voluntary reads"):
+        if sections[title]:
+            _logger.info("  %s: %s", title, "; ".join(sections[title]))
+    for f in entry.get("failed_reads") or []:
+        _logger.warning("read failed role=%s path=%s reason=%s", entry.get("role", ""), f.get("path", ""),
+                        f.get("reason", ""))

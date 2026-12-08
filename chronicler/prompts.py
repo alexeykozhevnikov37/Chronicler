@@ -27,11 +27,27 @@ def compose_system(prompts_dir: Path, name: str, units: str) -> str:
     return read_prompt(prompts_dir, f"Units-{units}.md") + "\n" + read_prompt(prompts_dir, name)
 
 
+TONE_FILES = ("all-round", "epic", "realistic", "intrigue")     # `other` has no guideline file
+
+
+def tone_guideline(prompts_dir: Path, tone: str | None) -> str:
+    """The text of `Tone-<tone>.md`; empty when the tone has no file, the file is missing or it is blank."""
+    if tone not in TONE_FILES:
+        return ""
+    path = Path(prompts_dir) / f"Tone-{tone}.md"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    return text if text.strip() else ""
+
+
 def required_prompt_names() -> list[str]:
     names = [role_prompt_name(r) for r in ROLES]
     names += [EXPLORE_PROMPT, PREFLIGHT_PROMPT]
     names += [chronicler_prompt_name(k) for k in CHRONICLER_KINDS]
     names += ["Units-SI.md", "Units-US.md"]
+    names += [f"Tone-{t}.md" for t in TONE_FILES]
     return names
 
 

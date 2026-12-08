@@ -152,12 +152,17 @@ def _lint_revise_merge(ctx: CallContext, name: str, role: str, mode: str, box: T
 
 
 def _failed_entry(name: str, role: str, mode: str, started: str, seconds: float,
-                  session: AgentSession | None, reason: str) -> dict:
+                  session: AgentSession | None, reason: str, box: ToolBox | None = None,
+                  brief: dict | None = None) -> dict:
     u = session.usage if session is not None else None
+    dossier = (brief or {}).get("dossier") or {}
     return {"kind": "agent", "name": name, "role": role, "mode": mode, "started": started,
             "seconds": seconds, "model_seconds": session.model_seconds if session else 0.0,
             "usage": {"input": u.input if u else 0, "output": u.output if u else 0},
-            "minimal": [], "reads": [], "written": [], "merged": [], "notes": [], "failed": reason}
+            "minimal": [], "reads": [], "written": [], "merged": [], "notes": [], "failed": reason,
+            "dossier": [{"path": d.get("path", ""), "reason": d.get("reason", "")} for d in dossier.get("own") or []],
+            "foreign": list((dossier.get("foreign") or {}).get("paths") or []),
+            "failed_reads": [{"path": f.path, "reason": f.reason} for f in (box.failed_reads if box else [])]}
 
 
 def _log_entry(ctx: CallContext, entry: dict) -> None:
@@ -181,6 +186,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
     ctx.progress({"kind": "agent", "role": role, "mode": mode})
     started, t0 = _now(), time.monotonic()
     session = None
+    box = None
     repo.commit_main(f"[{cfg.world}] {ctx.pass_id} {end} | app")
     base = repo.start_call(name)
     try:
@@ -209,7 +215,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
         repo.discard_call(name)
         if isinstance(e, CallFailed):
             _log_entry(ctx, _failed_entry(name, role, mode, started, time.monotonic() - t0,
-                                          session, e.reason))
+                                          session, e.reason, box=box, brief=brief))
         raise
 
     for it in report.inbox_done:
@@ -229,7 +235,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
                      reads=list(box.read_log), written=list(box.written), report=asdict(report),
                      merged=merged, usage=session.usage, turns=session.turns, notes=notes,
                      base=base, commit=commit, started=started, seconds=time.monotonic() - t0,
-                     model_seconds=session.model_seconds)
+                     model_seconds=session.model_seconds, failed_reads=list(box.failed_reads))
     _log_entry(ctx, debug_entry(rec))
     return rec
 
@@ -249,6 +255,7 @@ def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_dom
     ctx.progress({"kind": "agent", "role": role, "mode": mode})
     started, t0 = _now(), time.monotonic()
     session = None
+    box = None
     repo.commit_main(f"[{cfg.world}] {ctx.pass_id} {end} | app")
     base = repo.start_call(name)
     try:
@@ -283,7 +290,7 @@ def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_dom
         repo.discard_call(name)
         if isinstance(e, CallFailed):
             _log_entry(ctx, _failed_entry(name, role, mode, started, time.monotonic() - t0,
-                                          session, e.reason))
+                                          session, e.reason, box=box, brief=brief))
         raise
 
     if commit is not None:
@@ -293,6 +300,7 @@ def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_dom
                      reads=list(box.read_log), written=list(box.written) if mode == "audit" else [],
                      report=asdict(verdict), merged=merged, usage=session.usage, turns=session.turns,
                      notes=notes, base=base, commit=commit, started=started,
-                     seconds=time.monotonic() - t0, model_seconds=session.model_seconds)
+                     seconds=time.monotonic() - t0, model_seconds=session.model_seconds,
+                     failed_reads=list(box.failed_reads))
     _log_entry(ctx, debug_entry(rec))
     return verdict, rec

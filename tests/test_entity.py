@@ -72,3 +72,42 @@ def test_missing_fields_status_links_and_body_words():
 def test_non_list_collection_field_is_an_error(field):
     with pytest.raises(EntityError, match=field):
         parse_entity(f"---\nid: a\nname: A\n{field}: 5\n---\n", "factions/a.md")
+
+
+TRAITS = [{"what": "Its barges are grey-sailed.", "because": "the tar monopoly", "since": "90-01-01"},
+          {"what": "It tithes in grain.", "because": "the lowland soil", "since": "91-01-01"}]
+
+
+def _with(**kw):
+    e = parse_entity(GOOD, "factions/karth.md")
+    for k, v in kw.items():
+        setattr(e, k, v)
+    return e
+
+
+def test_traits_roundtrip_in_order_between_summary_and_links():
+    e = _with(traits=[dict(t) for t in TRAITS])
+    text = dump_entity(e)
+    assert text.index("summary:") < text.index("traits:") < text.index("links:")
+    back = parse_entity(text, "factions/karth.md")
+    assert back.traits == TRAITS and validate_entity(back, "factions/karth.md", Limits()) == []
+
+
+def test_file_without_traits_parses_to_empty_list_and_is_valid():
+    e = parse_entity(GOOD, "factions/karth.md")
+    assert e.traits == [] and validate_entity(e, "factions/karth.md", Limits()) == []
+    with pytest.raises(EntityError):
+        parse_entity(GOOD.replace("refs: []", "traits: nope\nrefs: []"), "factions/karth.md")
+
+
+def test_trait_validation_messages():
+    p, L = "factions/karth.md", Limits()
+    four = [dict(TRAITS[0])] * (L.traits_max + 1)
+    assert f"{p}: traits has {L.traits_max + 1} items, over {L.traits_max}" in validate_entity(_with(traits=four), p, L)
+    m = validate_entity(_with(traits=[{"what": "x", "since": "90-01-01"}]), p, L)
+    assert f"{p}: trait 0 is missing 'because'" in m
+    m = validate_entity(_with(traits=[{"what": "x", "because": "y", "since": "soon"}]), p, L)
+    assert any("trait 0 since 'soon' is not a Y-MM-DD date" in x for x in m)
+    assert f"{p}: trait 0 is not a mapping" in validate_entity(_with(traits=["plain string"]), p, L)
+    long = [{"what": "x" * (L.summary_chars + 1), "because": "y", "since": "90-01-01"}]
+    assert any("trait 0 what is" in x for x in validate_entity(_with(traits=long), p, L))

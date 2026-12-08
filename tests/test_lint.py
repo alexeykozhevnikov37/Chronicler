@@ -143,3 +143,11 @@ def test_lint_world_every_file_and_the_layout(world, tmp_path):
 def test_lint_world_ignores_the_git_folder_of_a_root_world(world):
     write_text(world / ".git" / "config", "[core]\n")
     assert lint_world(world, Limits()) == []
+
+
+def test_trait_errors_are_lint_errors(world, tmp_path):
+    after = setup(world, tmp_path)
+    edit(after, "factions/karth.md", as_of="110-01-01",
+         traits=[{"what": "A custom.", "since": "90-01-01"}])
+    errs = run(world, after, ["factions/karth.md"], own=["factions/karth.md"])
+    assert any("trait 0 is missing 'because'" in e.message for e in errs)

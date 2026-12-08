@@ -77,12 +77,12 @@ def scripted_agent(script):
 
 
 def bump_as_of(files, paths, end):
-    blocks = []
-    for i, p in enumerate(paths):
+    entries = []
+    for p in paths:
         e = parse_entity(files[p], p)
         e.as_of = end
-        blocks.append(tool("write_file", {"path": p, "content": dump_entity(e)}, f"w{i}"))
-    return blocks
+        entries.append({"path": p, "content": dump_entity(e)})
+    return [tool("write_files", {"files": entries}, "w0")]
 
 
 def report_text(**fields) -> str:
@@ -150,8 +150,8 @@ def continuity_with(audit=None, preflight=None, writes=None):
                                     **(audit or {})}))
         if not writes:
             return [response(done)]
-        return [response(*[tool("write_file", {"path": p, "content": c}, f"w{i}")
-                           for i, (p, c) in enumerate(writes)], stop="tool_use"), response(done)]
+        return [response(tool("write_files", {"files": [{"path": p, "content": c} for p, c in writes]}, "w0"),
+                         stop="tool_use"), response(done)]
     return script
 
 

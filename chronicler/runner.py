@@ -1,4 +1,5 @@
 """The tool loop that drives one domain-agent conversation (§8.4, §10.1)."""
+import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -160,17 +161,16 @@ class AgentSession(_Session):
             raise ToolError(f"Input of {name} must be an object.")
         if name == "read_necessary_files":
             return render_minimal(self.box.read_necessary_files())
-        if name == "read_file":
-            path = args.get("path")
-            if not isinstance(path, str):
-                raise ToolError("read_file needs a string 'path'.")
-            return self.box.read_file(path)
-        if name == "write_file":
-            path, content = args.get("path"), args.get("content")
-            if not isinstance(path, str) or not isinstance(content, str):
-                raise ToolError("write_file needs string 'path' and 'content'.")
-            self.box.write_file(path, content)
-            return f"written {path}"
+        if name == "read_files":
+            paths = args.get("paths")
+            if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
+                raise ToolError("read_files needs a list of string 'paths'.")
+            return json.dumps(self.box.read_files(paths), ensure_ascii=False)
+        if name == "write_files":
+            files = args.get("files")
+            if not isinstance(files, list) or not all(isinstance(f, dict) for f in files):
+                raise ToolError("write_files needs a list 'files' of objects with 'path' and 'content'.")
+            return "written " + ", ".join(self.box.write_files(files))
         raise ToolError(f"Unknown tool: {name}")
 
 

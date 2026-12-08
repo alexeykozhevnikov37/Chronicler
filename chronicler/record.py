@@ -7,7 +7,7 @@ import yaml
 from .calendar import Period
 from .runner import Usage
 from .textio import dump_yaml, load_yaml, read_text, write_text
-from .tools import ReadEntry
+from .tools import FailedRead, ReadEntry
 
 
 @dataclass
@@ -29,6 +29,7 @@ class CallRecord:
     started: str = ""
     seconds: float = 0.0
     model_seconds: float = 0.0
+    failed_reads: list[FailedRead] = field(default_factory=list)
 
 
 @dataclass
@@ -50,10 +51,14 @@ class PassRecord:
 
 
 def debug_entry(rec: CallRecord) -> dict:
+    dossier = (rec.brief or {}).get("dossier") or {}
     return {"kind": "agent", "name": rec.name, "role": rec.role, "mode": rec.mode,
             "started": rec.started, "seconds": rec.seconds, "model_seconds": rec.model_seconds,
             "usage": {"input": rec.usage.input, "output": rec.usage.output},
             "minimal": list(rec.minimal),
+            "dossier": [{"path": d.get("path", ""), "reason": d.get("reason", "")} for d in dossier.get("own") or []],
+            "foreign": list((dossier.get("foreign") or {}).get("paths") or []),
+            "failed_reads": [{"path": f.path, "reason": f.reason} for f in rec.failed_reads],
             "reads": [{"path": r.path, "class": r.cls} for r in rec.reads],
             "written": list(rec.written), "merged": list(rec.merged), "notes": list(rec.notes)}
 
