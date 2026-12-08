@@ -122,6 +122,8 @@ def prompts(tmp_path):
     (d / "Continuity-preflight-prompt.md").write_text("ROLE=continuity PREFLIGHT\n", encoding="utf-8")
     for k in KINDS:
         prompt_path(d, k).write_text(f"ROLE=chronicler KIND={k}\n", encoding="utf-8")
+    for u in ("SI", "US"):
+        (d / f"Units-{u}.md").write_text(f"UNITS={u}\n", encoding="utf-8")
     return d
 
 

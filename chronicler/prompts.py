@@ -22,10 +22,16 @@ def chronicler_prompt_name(kind: str) -> str:
     return f"Chronicler-{kind}-prompt.md"
 
 
+def compose_system(prompts_dir: Path, name: str, units: str) -> str:
+    """A system prompt: the text about the measuring system, then the prompt itself."""
+    return read_prompt(prompts_dir, f"Units-{units}.md") + "\n" + read_prompt(prompts_dir, name)
+
+
 def required_prompt_names() -> list[str]:
     names = [role_prompt_name(r) for r in ROLES]
     names += [EXPLORE_PROMPT, PREFLIGHT_PROMPT]
     names += [chronicler_prompt_name(k) for k in CHRONICLER_KINDS]
+    names += ["Units-SI.md", "Units-US.md"]
     return names
 
 

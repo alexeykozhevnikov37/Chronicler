@@ -4,6 +4,7 @@ import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
+from chronicler.prefs import load_units, prefs_path
 from chronicler.prompts import CHRONICLER_KINDS
 from chronicler.roles import DOMAIN_ROLES, ROLES
 
@@ -94,6 +95,7 @@ class AppConfig:
     effort: dict[str, str] = field(default_factory=dict)
     prompts_dir: Path = Path("prompts")
     limits: Limits = field(default_factory=Limits)
+    units: str = "SI"
 
     @property
     def world_rel(self) -> str:
@@ -111,6 +113,7 @@ class Settings:
     prompts_dir: Path = PROMPTS_DIR
     logs_dir: Path = LOGS_DIR
     limits: Limits = field(default_factory=Limits)
+    units: str = "SI"
 
 
 def load_settings(path: Path | None = None) -> Settings:
@@ -141,10 +144,11 @@ def load_settings(path: Path | None = None) -> Settings:
     logs_dir = os.environ.get("CHRONICLER_LOG_DIR") or app.get("logs_dir")
     if logs_dir:
         kwargs["logs_dir"] = Path(logs_dir)
-    return Settings(models={**DEFAULT_MODELS, **models}, effort=effort, limits=Limits(**lim), **kwargs)
+    return Settings(models={**DEFAULT_MODELS, **models}, effort=effort, limits=Limits(**lim),
+                    units=load_units(prefs_path()), **kwargs)
 
 
 def world_config(s: Settings, world_id: str) -> AppConfig:
     return AppConfig(repo=s.worlds_home / world_id, agent=s.worlds_home / ".agents" / world_id,
                      world=world_id, branch=s.branch, remote=s.remote, models=dict(s.models),
-                     effort=dict(s.effort), prompts_dir=s.prompts_dir, limits=s.limits)
+                     effort=dict(s.effort), prompts_dir=s.prompts_dir, limits=s.limits, units=s.units)

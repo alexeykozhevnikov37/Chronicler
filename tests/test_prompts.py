@@ -275,3 +275,20 @@ def test_continuity_audit_call_uses_the_audit_prompt():
     assert role_prompt_name("continuity", "preflight") == "Continuity-preflight-prompt.md"
     assert role_prompt_name("economy", "explore") == "Domain-explore-prompt.md"
     assert role_prompt_name("economy", "tick") == "Economy-system-prompt.md"
+
+
+def test_compose_system_starts_with_the_units_text(tmp_path):
+    from chronicler.prompts import compose_system
+    (tmp_path / "Units-SI.md").write_text("UNITS=SI\n", encoding="utf-8")
+    (tmp_path / "Units-US.md").write_text("UNITS=US\n", encoding="utf-8")
+    (tmp_path / "X-prompt.md").write_text("BODY\n", encoding="utf-8")
+    assert compose_system(tmp_path, "X-prompt.md", "SI") == "UNITS=SI\n\nBODY\n"
+    assert compose_system(tmp_path, "X-prompt.md", "US") == "UNITS=US\n\nBODY\n"
+
+
+def test_the_real_units_files_exist_and_differ():
+    from chronicler.prompts import required_prompt_names
+    si, us = read("Units-SI.md"), read("Units-US.md")
+    assert si != us and si.endswith("\n") and us.endswith("\n")
+    assert "Celsius" in si and "Fahrenheit" in us
+    assert {"Units-SI.md", "Units-US.md"} <= set(required_prompt_names())

@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import threading
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import yaml
@@ -79,12 +79,17 @@ class GenesisFlow:
         self.stop = stop
         self.call_log: list[dict] = []
         self.env = ChronEnv(client, settings.models, settings.effort, settings.prompts_dir,
-                            settings.limits, progress, stop.is_set, self.call_log)
+                            settings.limits, progress, stop.is_set, self.call_log, settings.units)
         self.premise: Premise | None = None
         self.sheet: Sheet | None = None
         self._log: list[dict] = []      # {"question", "answer"} and {"change"} entries, in order
         self._asked = 0                 # questions answered in the current round
         self._pending: str | None = None
+
+    def set_units(self, units: str) -> None:
+        """The measuring system for the calls from now on."""
+        self.settings = replace(self.settings, units=units)
+        self.env.units = units
 
     # ---- the conversation ------------------------------------------------
     def start(self, p: Premise) -> Question | Sheet:

@@ -890,6 +890,8 @@ Done by code: checking spans; writing `world_notes.md` from Intake's notes, with
 
 The user's replies to the system's own questions are choices in a choice block (§17.5) or text. Text that states a fact (an Inquiry answer, a confirmation answer) is judged only by preflight, which may find it `unclear`; text that names a decree to replace is matched by code; text that answers a Genesis or Explore question is read by the Chronicler model that asked it.
 
+**Units.** Every model call starts its system prompt with the text for the user's measuring system (§17.1); this is the only text the application adds to a role's prompt.
+
 **Generated options stay out of the record.** The brief and the three generated options of a choice block are stored only in the message log (`.git/chronicler/messages.jsonl`, §17.4), which no model reads. An option reaches an agent, a pass record, canon or a chronicle entry only when the user chooses it, and then only as the chosen text. Options not chosen, and Genesis sheets that were denied, never reach any model call or any file in the repository.
 
 ---
@@ -922,6 +924,7 @@ Settled since v9: the Inquiry answers (§10.9), the confirmation of a conflictin
 - One world is open at a time. Model calls and git work run on a background thread; the window stays responsive and receives progress from the work as it happens.
 - An API credential is read from the environment. Without one, the start menu says so and New world and Load world are disabled.
 - The application writes one rotating log file per world, `logs/<world>/chronicler.log` in the application's folder, and its own log, `logs/chronicler.log`, while no world is open (Load world, Genesis before the name is known, the start menu). The folder is `[app] logs_dir` in the configuration file, or the environment variable `CHRONICLER_LOG_DIR`; `logs/` is ignored by git. The log switches when a world is opened, when Genesis gets a name and when the user returns to the start menu. A folder that cannot be written costs the log, not the program: one line goes to the console. A log holds the start, every failure with its traceback (also the uncaught ones and those on the background thread), every failed git command and one line per model call (what it was, seconds, tokens, why it failed). It never holds a prompt or a model answer; a failure message may quote a short piece of what the model wrote. Its size and the number of old files kept are `Limits.log_bytes` and `Limits.log_backups`. The start menu shows the logs folder.
+- The user's measuring system, `SI` (default) or `US`, is set in the menu (§17.8) and kept in `~/.chronicler/preferences.json` (the environment variable `CHRONICLER_PREFS` names another file). The first part of every system prompt, for a sub-agent and for the Chronicler model alike, is the text of `prompts/Units-SI.md` or `prompts/Units-US.md`: real-world measures written from then on use that system. Figures already in the files stay as they are.
 - Closing the window while work runs asks "The Chronicler is still working. Closing abandons the current action. Close anyway?". On yes, the work is stopped; the guard of the next prompt (§10.2) abandons what it left.
 
 ### 17.2 Start menu and Genesis

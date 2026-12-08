@@ -240,3 +240,9 @@ def test_genesis_message_carries_the_debug_entries(tmp_path, world, settings):
         assert s.messages.items[0].debug == [{"kind": "chronicler", "call": "genesis_world"}]
     finally:
         s.close()
+
+
+def test_set_units_changes_what_the_next_call_gets(session):
+    assert session.app.cfg.units == "SI"
+    session.set_units("US")
+    assert session.app.cfg.units == "US" and session.app.env.units == "US"

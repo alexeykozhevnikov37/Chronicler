@@ -26,6 +26,8 @@ def ctx(repo, tmp_path):
         (prompts / role_prompt_name(r)).write_text(f"ROLE={r}\n", encoding="utf-8")
     (prompts / "Domain-explore-prompt.md").write_text("ROLE=domain EXPLORE\n", encoding="utf-8")
     (prompts / "Continuity-preflight-prompt.md").write_text("ROLE=continuity PREFLIGHT\n", encoding="utf-8")
+    for u in ("SI", "US"):
+        (prompts / f"Units-{u}.md").write_text(f"UNITS={u}\n", encoding="utf-8")
     cfg = AppConfig(repo=repo.main, agent=repo.agent, world="testia", prompts_dir=prompts,
                     models=dict(DEFAULT_MODELS))
     cal = Calendar([(f"M{i:02d}", 30) for i in range(1, 13)], [])
@@ -186,3 +188,12 @@ def test_other_modes_use_the_role_prompt_alone(tmp_path):
     for role, mode in (("economy", "tick"), ("economy", "revision"), ("continuity", "audit"),
                        ("continuity", "preflight_x"), ("economy", "preflight"), ("continuity", "explore")):
         assert load_system_prompt(p, role, mode) == f"ROLE={role}\n"
+
+
+@pytest.mark.parametrize("units", ["SI", "US"])
+def test_agent_system_prompt_starts_with_the_units_text(ctx, units):
+    from dataclasses import replace
+    ctx.cfg = replace(ctx.cfg, units=units)
+    ctx.client = FakeClient(scripted_agent({"factions": quiet_with()}))
+    run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
+    assert ctx.client.calls[0]["system"][0]["text"].startswith(f"UNITS={units}\n\nROLE=factions")

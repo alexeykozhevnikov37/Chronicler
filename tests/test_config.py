@@ -129,3 +129,13 @@ def test_logs_dir_from_toml_and_env(tmp_path, monkeypatch):
     assert load_settings(p).logs_dir == Path("L")
     monkeypatch.setenv("CHRONICLER_LOG_DIR", str(tmp_path / "E"))
     assert load_settings(p).logs_dir == tmp_path / "E"
+
+
+def test_settings_read_units_from_prefs(tmp_path, monkeypatch):
+    from chronicler.config import load_settings
+    prefs = tmp_path / "prefs.json"
+    prefs.write_text('{"units": "US"}', encoding="utf-8")
+    monkeypatch.setenv("CHRONICLER_PREFS", str(prefs))
+    assert load_settings(tmp_path / "none.toml").units == "US"
+    monkeypatch.setenv("CHRONICLER_PREFS", str(tmp_path / "missing.json"))
+    assert load_settings(tmp_path / "none.toml").units == "SI"

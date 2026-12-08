@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from . import narrate
 from .actions import Declined, InputRejected, check_span, run_intervene, run_observe, span_words
@@ -104,6 +104,10 @@ class WorldSession:
 
     def close(self) -> None:
         self._stack.close()
+
+    def set_units(self, units: str) -> None:
+        """The measuring system for the calls from now on."""
+        self.app.cfg = replace(self.app.cfg, units=units)
 
     def stop(self) -> None:
         self.app.stop.set()

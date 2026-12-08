@@ -358,3 +358,13 @@ def test_confirm_saves_the_call_log(settings, client_for):
     calls = {e["call"] for e in entries if e["kind"] == "chronicler"}
     assert {"genesis_world", "genesis_entities"} <= calls
     assert [e["role"] for e in entries if e["kind"] == "agent"] == ["continuity"]
+
+
+def test_set_units_reaches_the_next_call(settings, client_for):
+    script = {"chronicler:genesis_turn": seq({"question": None, "sheet": SHEET}, {"question": None, "sheet": SHEET})}
+    flow = GenesisFlow(settings, client_for(script), print, threading.Event())
+    flow.start(Premise("Valdoria", "A grain world.", None))
+    assert flow.client.calls[0]["system"][0]["text"].startswith("UNITS=SI")
+    flow.set_units("US")
+    flow.deny("Change the tone.")
+    assert flow.client.calls[1]["system"][0]["text"].startswith("UNITS=US")
