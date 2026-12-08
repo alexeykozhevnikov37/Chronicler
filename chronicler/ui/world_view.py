@@ -8,6 +8,7 @@ from chronicler.session import Rejected, UndoNotice
 from chronicler.ui import texts
 from chronicler.ui.texts import ERROR_STYLE
 from chronicler.ui.debug_view import DebugDialog
+from chronicler.ui.menu import menu_button, top_row
 from chronicler.ui.actions_view import ChoiceBlockWidget, NextActions, QuestionWidget
 
 HOURGLASS = ("⏳", "⌛")
@@ -153,6 +154,7 @@ class WorldView(QWidget):
         self.debug_button.setToolTip("Debug")
         self.debug_button.setFixedSize(DEBUG_SIDE, DEBUG_SIDE)
         self.debug_button.clicked.connect(self._debug_clicked)
+        self.menu_button = menu_button(window)
 
         # Only the message scrolls; the waiting text, the status and the actions stay in view.
         messages = QWidget()
@@ -167,6 +169,7 @@ class WorldView(QWidget):
         debug_row.addStretch()
         debug_row.addWidget(self.debug_button)
         right = QVBoxLayout()
+        right.addLayout(top_row(self.menu_button))
         right.addWidget(self.header_label)
         right.addWidget(self.message_scroll, 1)
         for w in (self.waiting_label, self.status, self.notice_label):

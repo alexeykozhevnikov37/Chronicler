@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QFileDialog, QFormLayout, QHBoxLayout, QLabel, QL
 
 from chronicler.genesis import Premise, Question, Sheet
 from chronicler.ui import texts
+from chronicler.ui.menu import menu_button, top_row
 from chronicler.ui.texts import ERROR_STYLE
 from chronicler.worlds import world_id
 
@@ -49,7 +50,9 @@ class GenesisView(QWidget):
         self.error_label.setWordWrap(True)
         self.error_label.setStyleSheet(ERROR_STYLE)
         self.back_button = QPushButton("Back")
+        self.menu_button = menu_button(window)
         layout = QVBoxLayout(self)
+        layout.addLayout(top_row(self.menu_button))
         layout.addWidget(self.pages)
         layout.addWidget(self.error_label)
         layout.addWidget(self.back_button)

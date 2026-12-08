@@ -21,6 +21,7 @@ class FakeFlow:
         self.calls: list[tuple] = []
         self.block: threading.Event | None = None
         self.confirm_error: Exception | None = None
+        self.units = "SI"
 
     def _next(self):
         if self.block is not None:
@@ -37,6 +38,10 @@ class FakeFlow:
     def answer(self, text):
         self.calls.append(("answer", text))
         return self._next()
+
+    def set_units(self, units):
+        self.units = units
+        self.calls.append(("set_units", units))
 
     def deny(self, changes):
         self.calls.append(("deny", changes))

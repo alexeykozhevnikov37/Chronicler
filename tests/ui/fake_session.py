@@ -18,6 +18,7 @@ class FakeSession:
         self.name = name
         self.calls: list[tuple] = []
         self.closed = False
+        self.units = "SI"
         self.span_error: str | None = None
         self.intervene_result = None   # a Rejected, to be returned instead of a message
         self.progress = lambda event: None   # the tests wire it to the runner
@@ -69,6 +70,10 @@ class FakeSession:
     def undo(self) -> UndoNotice:
         self.calls.append(("undo",))
         return UndoNotice("Undone.")
+
+    def set_units(self, units: str) -> None:
+        self.units = units
+        self.calls.append(("set_units", units))
 
     def stop(self) -> None:
         self.calls.append(("stop",))
