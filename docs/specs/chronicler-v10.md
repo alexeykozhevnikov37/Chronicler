@@ -305,7 +305,7 @@ Rules:
 - **Loss.** When every holder in `known_by` has ended, the status becomes `lost`. Lost entries stay.
 - **Budget.** About 20 entries per file. When full, the owner merges entries of one kind that share `status` and `known_by` and lists the old ids in `absorbs`. References to an absorbed id resolve to the new entry.
 
-Read matrix. These are the technology files in each role's minimal set, and the only technology files its `read_file` allows:
+Read matrix. These are the technology files in each role's minimal set, and the only technology files its `read_files` allows:
 
 | Reader | general | population | economy | culture | factions | conflicts | arcana |
 |---|---|---|---|---|---|---|---|
@@ -435,13 +435,13 @@ There is no `needs` field. What an agent lacked is known from its read log.
 
 ### 8.4 Tools and file access
 
-A sub-agent reaches files only through three tools. All paths resolve inside the world folder in the agent folder, so an agent sees its own writes. A path outside the role's policy is refused with an error result the agent can react to. The tool schemas are strict, so every tool input matches its schema.
+A sub-agent reaches files only through three tools; the last two work on batches. All paths resolve inside the world folder in the agent folder, so an agent sees its own writes. A path outside the role's policy is refused with an error result the agent can react to. The tool schemas are strict, so every tool input matches its schema.
 
 | Tool | Behaviour |
 |---|---|
 | `read_necessary_files` | Returns the role's minimal set in one result. The app inserts this call and its result into the conversation at the start of every call; the agent does not choose whether to call it. |
-| `read_file(path)` | Returns one file the role may read. There is no limit on the number of reads. |
-| `write_file(path, content)` | Writes one whole file inside the role's write area. |
+| `read_files(paths)` | Returns `{files: {path: text}, errors: {path: reason}}` for the paths given. Each path passes the role's policy and the world-folder check on its own: a path that fails appears in `errors` only and the others are returned. At most `Limits.tool_batch_files` paths per call; there is no limit on the number of calls. |
+| `write_files(files)` | Writes a batch of whole files, each `{path, content}`, inside the role's write area. The batch is all or nothing: the app checks every entry first (path, write area, content is a string, no path twice, the distinct-file cap of a revision or Explore call counted over the whole batch, no writes in a preflight call) and writes nothing if any entry fails; the error names every bad entry. At most `Limits.tool_batch_files` files per call. |
 
 Minimal set:
 
@@ -458,19 +458,19 @@ Policy:
 
 Read log:
 
-- Every `read_file` call is recorded in the pass record under its call, with the path and its class: own, foreign, canon, technology or archive.
+- Every path read through `read_files` outside the minimal set is recorded in the pass record under its call, with the path and its class: own, foreign, canon, technology or archive. A path that failed to read is not a read: it is kept as a failed read and goes to the log (§17.1) and the Debug view (§17.6).
 - The log of each call is part of Continuity's packet.
 - Entity files an agent read beyond its minimal set become seeds for its next dossier (§10.4).
 
 Limits enforced by the tools:
 
 - A `revision` call may write at most 3 files; an `explore` call at most 5.
-- A call is stopped after 50 model turns without a report. This is a guard against a looping call, not a limit on reading: one turn may hold many reads.
+- A call is stopped after 50 model turns without a report. This is a guard against a looping call, not a limit on reading: one turn may hold many reads, and a whole `write_files` batch is one turn. A rejected batch costs a turn like any other request, so the error text names every bad entry to keep retries short.
 
 ### 8.5 Rules for every domain agent
 
 - Start from the minimal set. Read further only when the task needs it; every read is recorded.
-- Write only through `write_file`. The app makes the commit.
+- Write only through `write_files`. The app makes the commit.
 - Follow the world notes in the brief wherever they apply, such as when naming something new.
 - Treat mandatory items and upstream events as fixed. If an event contradicts the agent's files, follow the event and log `[contradiction]`.
 - State only facts of its own domain. Take foreign facts from their owner's summary or file.
@@ -495,7 +495,7 @@ When two sources disagree, precedence is: `world.yaml`, then canon and decrees, 
 
 | Conflict | Caught by | Outcome |
 |---|---|---|
-| Two agents write one file | Cannot occur: `write_file` refuses paths outside the role's write area | — |
+| Two agents write one file | Cannot occur: `write_files` refuses paths outside the role's write area | — |
 | Two agents create the same thing | Duplicate guard in the lint | The second agent links to the existing entity |
 | Two files state one fact differently | Continuity | The owner's version stands; the other agent revises |
 | A later agent disputes an earlier event | Its `[contradiction]` log line | The event stands for the tick; Continuity rules |
@@ -697,7 +697,7 @@ Otherwise the Chronicler model takes the first path that fits.
 | The question asks what will happen | Say that only the passing of time will tell |
 | The question asks what something is like now, and the record is silent | Detail |
 
-**Recall** gives the Chronicler model a read-only tool loop over the main folder: `find(name)`, a code lookup of names and aliases in the index including tombstones, and `read_file` over entity files, canon, technology and the chronicle, and over pass records when the user asks. It writes nothing to the repository, takes no prompt number and makes no tag; its reads go to a local application log. It answers in the world's voice, names any part that is not recorded, and says when a file was last current if its `as_of` is behind the present date.
+**Recall** gives the Chronicler model a read-only tool loop over the main folder: `find(name)`, a code lookup of names and aliases in the index including tombstones, and `read_file` (one path at a time; not the batch tool of the agents) over entity files, canon, technology and the chronicle, and over pass records when the user asks. It writes nothing to the repository, takes no prompt number and makes no tag; its reads go to a local application log. It answers in the world's voice, names any part that is not recorded, and says when a file was last current if its `as_of` is behind the present date.
 
 **Detail:**
 
@@ -794,7 +794,7 @@ The Chronicler model writes one chronicle entry per step, and the app shows it a
 
 ## 12. Document access
 
-W = writes, R = always given or in the minimal set, r = may read through `read_file` (logged), — = never.
+W = writes, R = always given or in the minimal set, r = may read through `read_files` (logged), — = never.
 "App" is the code; "Chronicler model" is what the app passes into Chronicler model calls.
 
 | Document | Written by | App | Chronicler model | Domain agents | Continuity |
@@ -816,7 +816,7 @@ W = writes, R = always given or in the minimal set, r = may read through `read_f
 | `ticks/` | App | W | r (Recall, on request) | — | — (extract in the packet) |
 | `chronicle/` | App, text by the Chronicler model | W | R (last 2) | — | — |
 | `master`, tags | App | W | — | — | — |
-| Call branches | App | Creates, commits, merges, deletes | — | Files only, through `write_file` | Files only, through `write_file` |
+| Call branches | App | Creates, commits, merges, deletes | — | Files only, through `write_files` | Files only, through `write_files` |
 
 At Genesis the Chronicler model also writes the first version of `world.yaml`, canon, technology, `state.yaml` and the entity files (§10.8).
 
@@ -832,7 +832,10 @@ At Genesis the Chronicler model also writes the first version of `world.yaml`, c
 | Summary | 200 characters |
 | Dossier | 40 candidates, 25 own files delivered, 4 of them reserved for the oldest files, 4 foreign paths |
 | Reads beyond the minimal set | Unlimited, all logged |
-| Model turns per call | 50, then the call is stopped |
+| Model turns per call | 50, then the call is stopped (a whole batch of reads or writes is one turn) |
+| Files per `read_files` / `write_files` call | 40 |
+| Traits per entity | 3 |
+| Imagined details on a sheet | 40 items, at most 400 characters each |
 | `upstream_events` | 12 lines |
 | Tick digest / open threads | About 150 / 80 words |
 | Canon | See §7.3 |

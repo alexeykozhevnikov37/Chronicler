@@ -1,4 +1,4 @@
-"""The three file tools an agent may call, with a read log."""
+"""The file tools an agent may call (batch read and write), with a read log."""
 import random
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,6 +18,12 @@ class ToolError(Exception):
 class ReadEntry:
     path: str
     cls: str
+
+
+@dataclass(frozen=True)
+class FailedRead:
+    path: str
+    reason: str
 
 
 def minimal_set(role: str, dossier_own: list[str], dossier_foreign: list[str],
@@ -47,6 +53,7 @@ class ToolBox:
         self.limits = limits
         self.read_log: list[ReadEntry] = []
         self.written: list[str] = []
+        self.failed_reads: list[FailedRead] = []
         self._capped: list[str] = []
 
     def _resolve(self, path: str, check=None) -> tuple[str, Path]:
@@ -76,7 +83,7 @@ class ToolBox:
                 out[p] = ""
         return out
 
-    def read_file(self, path: str) -> str:
+    def _read_one(self, path: str) -> tuple[str, str]:
         p, full = self._resolve(path, can_read)
         if not full.is_file():
             raise ToolError(f"file {p!r} does not exist")
@@ -86,25 +93,75 @@ class ToolBox:
             raise ToolError(f"cannot read {p!r}: {e}") from e
         if p not in self.minimal and all(e.path != p for e in self.read_log):
             self.read_log.append(ReadEntry(p, classify(self.role, p)))
-        return text
+        return p, text
 
-    def write_file(self, path: str, content: str) -> None:
+    def read_files(self, paths: list[str]) -> dict:
+        """Read several files; a path that fails is reported in `errors` and in `failed_reads`."""
+        if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
+            raise ToolError("read_files needs a list of string paths.")
+        if len(paths) > self.limits.tool_batch_files:
+            raise ToolError(f"read_files takes at most {self.limits.tool_batch_files} paths per call.")
+        files: dict[str, str] = {}
+        errors: dict[str, str] = {}
+        for path in paths:
+            try:
+                _, text = self._read_one(path)
+                files[path] = text
+            except ToolError as e:
+                errors[path] = str(e)
+                self.failed_reads.append(FailedRead(path, str(e)))
+        return {"files": files, "errors": errors}
+
+    def write_files(self, files: list[dict]) -> list[str]:
+        """Write a batch of files, all or none. The error names every bad entry."""
         if self.mode == "preflight":
             raise ToolError(f"writes are not allowed in {self.mode} mode")
-        p, full = self._resolve(path, can_write)
+        if not isinstance(files, list):
+            raise ToolError("write_files needs a list of {path, content} entries.")
+        if len(files) > self.limits.tool_batch_files:
+            raise ToolError(f"write_files takes at most {self.limits.tool_batch_files} files per call.")
+        problems: list[str] = []
+        planned: list[tuple[str, Path, str]] = []
+        seen: set[str] = set()
+        new_paths: list[str] = []
+        for i, entry in enumerate(files):
+            if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
+                problems.append(f"entry {i}: needs a string 'path' and a string 'content'")
+                continue
+            try:
+                p, full = self._resolve(entry["path"], can_write)
+            except ToolError as e:
+                problems.append(f"{entry['path']!r}: {e}")
+                continue
+            if not isinstance(entry.get("content"), str):
+                problems.append(f"{p!r}: content must be a string")
+                continue
+            if p in seen:
+                problems.append(f"{p!r}: listed twice in one batch")
+                continue
+            seen.add(p)
+            if p not in self._capped:
+                new_paths.append(p)
+            planned.append((p, full, entry["content"]))
         cap = {"revision": self.limits.revision_files, "explore": self.limits.explore_files}.get(self.mode)
-        if cap is not None and p not in self._capped and len(self._capped) >= cap:
-            raise ToolError(f"cannot write {p!r}: at most {cap} distinct files may be written in {self.mode} mode")
-        if not isinstance(content, str):
-            raise ToolError(f"cannot write {p!r}: content must be a string")
-        try:
-            write_text(full, content)
-        except (OSError, ValueError) as e:
-            raise ToolError(f"cannot write {p!r}: {e}") from e
-        if p not in self._capped:
-            self._capped.append(p)
-        if p not in self.written:
-            self.written.append(p)
+        if cap is not None and len(self._capped) + len(new_paths) > cap:
+            problems.append(f"at most {cap} distinct files may be written in {self.mode} mode "
+                            f"({len(self._capped)} already written, {len(new_paths)} new in this batch)")
+        if problems:
+            raise ToolError("Nothing was written. " + "\n".join(problems))
+        done: list[str] = []
+        for p, full, content in planned:
+            try:
+                write_text(full, content)
+            except (OSError, ValueError) as e:
+                raise ToolError(f"cannot write {p!r}: {e}; already written in this batch: "
+                                f"{', '.join(done) or 'none'}") from e
+            done.append(p)
+            if p not in self._capped:
+                self._capped.append(p)
+            if p not in self.written:
+                self.written.append(p)
+        return done
 
 
 class RecallTools:
@@ -187,29 +244,37 @@ TOOL_SCHEMAS: list[dict] = [
         "input_schema": {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
     },
     {
-        "name": "read_file",
-        "description": "Read one file you are allowed to see, by its path relative to the world folder, "
-                       "for example factions/karth.md.",
+        "name": "read_files",
+        "description": "Read several files you are allowed to see, by their paths relative to the world "
+                       "folder, for example factions/karth.md. Returns the text of every file that could be "
+                       "read under `files`, and the reason each failing path failed under `errors`.",
         "strict": True,
         "input_schema": {
             "type": "object",
-            "properties": {"path": {"type": "string", "description": "Path relative to the world folder."}},
-            "required": ["path"],
+            "properties": {"paths": {"type": "array", "items": {"type": "string"},
+                                     "description": "Paths relative to the world folder."}},
+            "required": ["paths"],
             "additionalProperties": False,
         },
     },
     {
-        "name": "write_file",
-        "description": "Create or replace one file you own, by its path relative to the world folder. "
-                       "Give the complete new content of the file.",
+        "name": "write_files",
+        "description": "Create or replace files you own, by their paths relative to the world folder. "
+                       "Give the complete new content of every file. The batch is all or nothing: if any "
+                       "entry is not allowed, nothing is written and the error names every bad entry.",
         "strict": True,
         "input_schema": {
             "type": "object",
-            "properties": {
-                "path": {"type": "string", "description": "Path relative to the world folder."},
-                "content": {"type": "string", "description": "Complete new text of the file."},
-            },
-            "required": ["path", "content"],
+            "properties": {"files": {"type": "array", "items": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "Path relative to the world folder."},
+                    "content": {"type": "string", "description": "Complete new text of the file."},
+                },
+                "required": ["path", "content"],
+                "additionalProperties": False,
+            }}},
+            "required": ["files"],
             "additionalProperties": False,
         },
     },

@@ -76,7 +76,7 @@ def _write(files, path, summary):
     e = parse_entity(files[path], path)
     e.as_of = "110-01-01"
     e.summary = summary
-    return tool("write_file", {"path": path, "content": dump_entity(e)}, "w" + path)
+    return tool("write_files", {"files": [{"path": path, "content": dump_entity(e)}]}, "w" + path)
 
 
 def test_lint_revision_fixes(ctx):

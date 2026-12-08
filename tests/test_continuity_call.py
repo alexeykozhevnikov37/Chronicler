@@ -21,7 +21,7 @@ def test_audit_merges_canon_and_returns_verdict(ctx):
 def test_preflight_writes_nothing(ctx):
     head = ctx.repo.head()
     ctx.client = FakeClient(scripted_agent({"continuity": lambda f, kw: [
-        response(tool("write_file", {"path": "canon/general.md", "content": "x\n"}, "w"), stop="tool_use"),
+        response(tool("write_files", {"files": [{"path": "canon/general.md", "content": "x\n"}]}, "w"), stop="tool_use"),
         response(text(verdict_text(mode="preflight", preflight={"status": "accepted", "conflicts": []})))]}))
     v, rec = run_continuity_call(ctx, {"mode": "preflight"}, "preflight", changed_domains=[],
                                  roles_in_pass=[], mandatory_ids=set())
@@ -62,11 +62,11 @@ def test_ordinary_files_requests_not_urgent(ctx):
 
 def test_revision_mode_caps_own_files(ctx):
     ctx.client = FakeClient(scripted_agent({"factions": lambda f, kw: [
-        response(*[tool("write_file", {"path": f"factions/f{i}.md", "content": "x\n"}, f"w{i}")
-                   for i in range(4)], stop="tool_use"),
+        response(tool("write_files", {"files": [{"path": f"factions/f{i}.md", "content": "x\n"}
+                                                for i in range(4)]}, "w"), stop="tool_use"),
         response(text("{}")), response(text("{}"))]}))
     with pytest.raises(CallFailed):
         run_agent_call(ctx, "factions", {"mode": "revision"}, [], [], "revision")
     results = ctx.client.calls[1]["messages"][-1]["content"]
-    assert [bool(r.get("is_error")) for r in results] == [False, False, False, True]
-    assert "at most 3 distinct files" in results[3]["content"]
+    assert [bool(r.get("is_error")) for r in results] == [True]
+    assert "at most 3 distinct files" in results[0]["content"] and "Nothing was written" in results[0]["content"]

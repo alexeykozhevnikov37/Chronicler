@@ -19,10 +19,10 @@ def test_one_call_from_branch_to_master(repo):
     repo.start_call("T1-6-factions")
     box = ToolBox("factions", agent_w, minimal_set("factions", own, d.foreign_paths), "tick", L)
     files = box.read_necessary_files()
-    box.read_file("population/karth-city.md")                       # an extra read
+    box.read_files(["population/karth-city.md"])                     # an extra read
     for path in own:                                                # the "agent" brings each file current
         e = parse_entity(files[path], path); e.as_of = str(period.end)
-        box.write_file(path, dump_entity(e))
+        box.write_files([{"path": path, "content": dump_entity(e)}])
     repo.commit_call("factions call")
 
     changed = [p.removeprefix(W) for p in repo.changed_files("T1-6-factions")]
