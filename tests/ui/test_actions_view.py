@@ -149,3 +149,79 @@ def test_intervene_text_cleared_after_success(qtbot, world_view, actions, fake_s
     qtbot.waitUntil(lambda: any(c[0] == "intervene" for c in fake_session.calls)
                     and not world_view.runner.busy and actions.isVisible())
     assert actions.intervene_edit.toPlainText() == ""
+
+
+def _span_with_neighbour(qtbot):
+    from PySide6.QtWidgets import QLineEdit, QVBoxLayout, QWidget
+    box = QWidget()
+    s, other = SpanInput(), QLineEdit()
+    s._box = box   # keeps the window alive
+    layout = QVBoxLayout(box)
+    layout.addWidget(s)
+    layout.addWidget(other)
+    qtbot.addWidget(box)
+    box.show()
+    return s, other
+
+
+def test_untouched_zero_is_removed_when_the_user_leaves(qtbot):
+    s, other = _span_with_neighbour(qtbot)
+    qtbot.mouseClick(s.years_edit, Qt.LeftButton)
+    qtbot.mouseClick(s.months_edit, Qt.LeftButton)
+    qtbot.mouseClick(other, Qt.LeftButton)
+    assert s.years_edit.text() == "" and s.months_edit.text() == ""
+    assert not s.months_edit.isVisible() and not s.days_edit.isVisible()
+    assert s.span() is None and s.proceed_text() == "Let the Chronicler decide"
+
+
+def test_leaving_by_focus_alone_also_removes_the_zero(qtbot):
+    s, other = _span_with_neighbour(qtbot)
+    qtbot.mouseClick(s.years_edit, Qt.LeftButton)
+    s._focus_changed(s.years_edit, other)
+    assert s.years_edit.text() == "" and s.span() is None
+
+
+def test_zero_stays_while_the_user_moves_between_the_fields(qtbot):
+    s, other = _span_with_neighbour(qtbot)
+    qtbot.mouseClick(s.years_edit, Qt.LeftButton)
+    s._focus_changed(s.years_edit, s.months_edit)
+    qtbot.mouseClick(s.months_edit, Qt.LeftButton)
+    qtbot.mouseClick(s.days_edit, Qt.LeftButton)
+    assert (s.years_edit.text(), s.months_edit.text(), s.days_edit.text()) == ("0", "0", "")
+    assert s.months_edit.isVisible() and s.days_edit.isVisible()
+
+
+def test_a_typed_zero_is_kept(qtbot):
+    s, other = _span_with_neighbour(qtbot)
+    qtbot.mouseClick(s.years_edit, Qt.LeftButton)
+    qtbot.keyClicks(s.years_edit, "0")
+    qtbot.mouseClick(other, Qt.LeftButton)
+    assert s.years_edit.text() == "0" and s.span() == Span(0, 0, 0)
+
+
+def test_months_without_years_is_a_valid_span(qtbot):
+    s, other = _span_with_neighbour(qtbot)
+    qtbot.mouseClick(s.years_edit, Qt.LeftButton)
+    qtbot.mouseClick(s.months_edit, Qt.LeftButton)
+    qtbot.keyClicks(s.months_edit, "3")
+    qtbot.mouseClick(other, Qt.LeftButton)
+    assert s.years_edit.text() == "" and s.months_edit.text() == "3" and s.span() == Span(0, 3, 0)
+
+
+def test_back_clears_the_span_input(qtbot, actions):
+    actions.observe_radio.click()
+    qtbot.mouseClick(actions.span_input.years_edit, Qt.LeftButton)
+    actions.back_button.click()
+    actions.observe_radio.click()
+    si = actions.span_input
+    assert si.years_edit.text() == "" and not si.months_edit.isVisible() and si.span() is None
+
+
+def test_back_to_the_description_clears_the_span_input(qtbot, actions):
+    actions.intervene_radio.click()
+    actions.intervene_edit.setPlainText("The king dies.")
+    actions.intervene_proceed.click()
+    qtbot.mouseClick(actions.span_input.years_edit, Qt.LeftButton)
+    actions.back_button.click()
+    actions.intervene_proceed.click()
+    assert actions.span_input.years_edit.text() == "" and actions.span_input.span() is None

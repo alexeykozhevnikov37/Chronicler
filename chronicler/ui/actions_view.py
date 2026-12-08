@@ -1,7 +1,7 @@
 """The Next actions block, the span input, the question and the choice block widgets (v10 §17.3, §17.5)."""
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QIntValidator
-from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
                                QPushButton, QRadioButton, QStackedWidget, QVBoxLayout, QWidget)
 
 from chronicler.blocks import Choice, ChoiceBlock, choice_error
@@ -31,7 +31,7 @@ def _set_error(label: QLabel, text: str) -> None:
 
 
 class _Revealer(QObject):
-    """Calls `on_focus` when the edit is clicked or focused."""
+    """Calls `on_focus` when the edit is clicked or focused, and lets a typed digit replace a lone "0"."""
 
     def __init__(self, edit: QLineEdit, on_focus):
         super().__init__(edit)
@@ -50,12 +50,14 @@ class _Revealer(QObject):
 
 
 class SpanInput(QWidget):
+    """Years, then months, then days. A click puts a zero in a field; the zero goes again when the user
+    leaves the fields without typing."""
     changed = Signal()
 
     def __init__(self, limits: Limits | None = None):
         super().__init__()
         self._limits = limits or Limits()
-        self._touched = False
+        self._placeholders: set[QLineEdit] = set()   # fields that hold a zero the user did not type
         self.title_label = QLabel("Choose time span")
         self.years_edit = self._edit("years")
         self.months_edit = self._edit("months")
@@ -71,36 +73,65 @@ class SpanInput(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.title_label)
         layout.addLayout(row)
+        app = QApplication.instance()
+        app.focusChanged.connect(self._focus_changed)
+        app.installEventFilter(self)
 
     def _edit(self, placeholder: str) -> QLineEdit:
         edit = QLineEdit()
         edit.setPlaceholderText(placeholder)
         edit.setValidator(QIntValidator(0, self._limits.span_edit_max))
         edit.textChanged.connect(lambda _: self.changed.emit())
+        edit.textEdited.connect(lambda _: self._placeholders.discard(edit))
         return edit
 
+    def _put_zero(self, edit: QLineEdit) -> None:
+        if not edit.text():
+            edit.setText("0")
+            self._placeholders.add(edit)
+
     def _years_clicked(self) -> None:
-        self._touched = True
-        if not self.years_edit.text():
-            self.years_edit.setText("0")
+        self._put_zero(self.years_edit)
         self.months_edit.setVisible(True)
         self.changed.emit()
 
     def _months_clicked(self) -> None:
-        if not self.months_edit.text():
-            self.months_edit.setText("0")
+        self._put_zero(self.months_edit)
         self.days_edit.setVisible(True)
 
+    def _inside(self, widget) -> bool:
+        return widget is self or (widget is not None and self.isAncestorOf(widget))
+
+    def _focus_changed(self, old, new) -> None:
+        if new is not None and not self._inside(new):
+            self._release()
+
+    def eventFilter(self, obj, event) -> bool:
+        if event.type() == QEvent.MouseButtonPress and self._placeholders and isinstance(obj, QWidget)                 and not self._inside(obj):
+            self._release()   # a click anywhere else, also on something that takes no focus
+        return False
+
+    def _release(self) -> None:
+        """The user left the fields: take back the zeros that were not typed."""
+        for edit in self._placeholders:
+            edit.clear()
+        self._placeholders.clear()
+        if not any(e.text() for e in (self.years_edit, self.months_edit, self.days_edit)):
+            self.months_edit.setVisible(False)
+            self.days_edit.setVisible(False)
+        self.changed.emit()
+
     def span(self) -> Span | None:
-        if not self._touched:
+        edits = (self.years_edit, self.months_edit, self.days_edit)
+        if not any(e.text() for e in edits):
             return None
-        return Span(*(int(e.text() or 0) for e in (self.years_edit, self.months_edit, self.days_edit)))
+        return Span(*(int(e.text() or 0) for e in edits))
 
     def proceed_text(self) -> str:
         return DECIDE_TEXT if self.span() is None else PROCEED_TEXT
 
     def reset(self) -> None:
-        self._touched = False
+        self._placeholders.clear()
         for e in (self.years_edit, self.months_edit, self.days_edit):
             e.clear()
         self.months_edit.setVisible(False)
@@ -280,6 +311,7 @@ class NextActions(QWidget):
 
     # ---- pages -----------------------------------------------------------------
     def show_menu(self) -> None:
+        self.span_input.reset()
         self.radios.setExclusive(False)
         for r in self.radios.buttons():
             r.setChecked(False)
@@ -292,6 +324,7 @@ class NextActions(QWidget):
         self.stack.setCurrentIndex(SPAN)
 
     def _span_back(self) -> None:
+        self.span_input.reset()
         if self._after_span == "intervene":
             self.stack.setCurrentIndex(INTERVENE)
         else:
