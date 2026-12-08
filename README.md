@@ -37,8 +37,9 @@ Settings are read from `~/.chronicler/chronicler.toml`. Set `CHRONICLER_CONFIG` 
 [app]
 worlds_home = "D:/Chronicler/worlds"   # default: ~/Chronicler/worlds
 
-[models]                                # model per role
+[models]                                # model per role; "chronicler" is the default for its calls
 # environment = "..."
+# chronicler_chronicle = "..."          # per kind of Chronicler call; intake, span and recall default to Haiku
 
 [limits]                                # any numeric limit from chronicler/config.py (Limits)
 ```

@@ -13,9 +13,10 @@ from .gitops import Repo
 from .inbox import Inbox, save_inbox
 from .index import Index, build_index, write_index
 from .lint import lint_call, passing_files
+from .prompts import read_prompt, role_prompt_name
 from .record import CallRecord, debug_entry
 from .report import REPORT_SCHEMA, ReportError, parse_report, validate_report
-from .roles import DISPLAY, DOMAIN_ROLES
+from .roles import DISPLAY
 from .runner import AgentSession, CallFailed
 from .state import State, save_state
 from .tools import ToolBox, minimal_set
@@ -62,14 +63,8 @@ def commit_subject(world: str, pass_id: str, end: str, role: str, events: list[d
 
 def load_system_prompt(prompts_dir: Path, role: str, mode: str = "tick") -> str:
     """The system prompt of a call. An explore call to a domain agent and a preflight call to Continuity
-    have prompts of their own, which replace the role's system prompt."""
-    if mode == "explore" and role in DOMAIN_ROLES:
-        name = "Domain-explore-prompt.md"
-    elif mode == "preflight" and role == "continuity":
-        name = "Continuity-preflight-prompt.md"
-    else:
-        name = f"{role.capitalize()}-system-prompt.md"
-    return (Path(prompts_dir) / name).read_text(encoding="utf-8")
+    have prompts of their own, which replace the role's prompt. A missing file raises at once."""
+    return read_prompt(prompts_dir, role_prompt_name(role, mode))
 
 
 def _bullets(items: list[str]) -> str:

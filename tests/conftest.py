@@ -2,6 +2,7 @@ import pytest
 
 from chronicler.chron import KINDS, prompt_path
 from chronicler.config import DEFAULT_MODELS, AppConfig
+from chronicler.prompts import role_prompt_name
 from chronicler.roles import ROLES
 from chronicler.textio import dump_yaml, write_text
 
@@ -117,7 +118,7 @@ def prompts(tmp_path):
     d = tmp_path / "prompts"
     d.mkdir()
     for r in ROLES:
-        (d / f"{r.capitalize()}-system-prompt.md").write_text(f"ROLE={r}\n", encoding="utf-8")
+        (d / role_prompt_name(r)).write_text(f"ROLE={r}\n", encoding="utf-8")
     (d / "Domain-explore-prompt.md").write_text("ROLE=domain EXPLORE\n", encoding="utf-8")
     (d / "Continuity-preflight-prompt.md").write_text("ROLE=continuity PREFLIGHT\n", encoding="utf-8")
     for k in KINDS:

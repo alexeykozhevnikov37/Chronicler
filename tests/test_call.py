@@ -6,6 +6,7 @@ from chronicler.calendar import Calendar, Period, WorldDate
 from chronicler.config import AppConfig, DEFAULT_MODELS
 from chronicler.entity import dump_entity, parse_entity
 from chronicler.index import build_index
+from chronicler.prompts import role_prompt_name
 from chronicler.inbox import Inbox
 from chronicler.report import REPORT_SCHEMA
 from chronicler.roles import ROLES
@@ -22,7 +23,7 @@ def ctx(repo, tmp_path):
     prompts = tmp_path / "prompts"
     prompts.mkdir()
     for r in ROLES:
-        (prompts / f"{r.capitalize()}-system-prompt.md").write_text(f"ROLE={r}\n", encoding="utf-8")
+        (prompts / role_prompt_name(r)).write_text(f"ROLE={r}\n", encoding="utf-8")
     (prompts / "Domain-explore-prompt.md").write_text("ROLE=domain EXPLORE\n", encoding="utf-8")
     (prompts / "Continuity-preflight-prompt.md").write_text("ROLE=continuity PREFLIGHT\n", encoding="utf-8")
     cfg = AppConfig(repo=repo.main, agent=repo.agent, world="testia", prompts_dir=prompts,
@@ -160,7 +161,7 @@ def _prompts(tmp_path):
     p = tmp_path / "prompts"
     p.mkdir()
     for r in ROLES:
-        (p / f"{r.capitalize()}-system-prompt.md").write_text(f"ROLE={r}\n", encoding="utf-8")
+        (p / role_prompt_name(r)).write_text(f"ROLE={r}\n", encoding="utf-8")
     (p / "Domain-explore-prompt.md").write_text("EXPLORE\n", encoding="utf-8")
     (p / "Continuity-preflight-prompt.md").write_text("PREFLIGHT\n", encoding="utf-8")
     return p

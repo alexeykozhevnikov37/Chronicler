@@ -60,7 +60,7 @@ Each is a model call with a tool loop (§8.4). They are called one at a time, in
 | 8 | Continuity | `canon/` | `general.yaml` | Nothing in the world. It audits and keeps canon. |
 
 - Arcana is skipped when `magic` is `none`.
-- The model for each role is configuration. Defaults: domain agents (1–7) on Claude Haiku 5.5 (`claude-haiku-5-5`); Continuity and the Chronicler model on Claude Sonnet 5.5 (`claude-sonnet-5-5`).
+- The model for each role is configuration. Defaults: domain agents (1–7) on Claude Haiku 5.5 (`claude-haiku-5-5`); Continuity and the Chronicler model on Claude Sonnet 5.5 (`claude-sonnet-5-5`). The simple Chronicler calls (intake, span, recall) default to Haiku 5.5; any kind of Chronicler call can be given its own model (`chronicler_<kind>`). Every system prompt file is checked when the application starts, and a missing one stops it.
 - A sub-agent never calls another agent and never runs git.
 
 Domain boundaries:

@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QApplication, QLabel, QListWidget, QListWidgetIte
 
 from chronicler.config import Settings, load_settings
 from chronicler.genesis import GenesisFlow
+from chronicler.prompts import verify_prompts
 from chronicler.runner import make_client
 from chronicler.session import SessionError, WorldSession
 from chronicler.ui.genesis_view import GenesisView
@@ -149,6 +150,7 @@ class MainWindow(QMainWindow):
 
 def main() -> int:
     settings = load_settings()
+    verify_prompts(settings.prompts_dir)
     app = QApplication(sys.argv)
     apply_font(app)
     clean_unfinished(settings)

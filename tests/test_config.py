@@ -83,3 +83,29 @@ def test_plan3_limits():
     from chronicler.config import Limits
     l = Limits()
     assert (l.followups_per_tick, l.audit_revisions, l.inquiries_per_step, l.call_retries) == (3, 3, 2, 1)
+
+
+def test_easy_chronicler_calls_default_to_haiku():
+    from chronicler.config import DEFAULT_MODELS, chronicler_model_key
+    for kind in ("intake", "span", "recall"):
+        assert DEFAULT_MODELS[chronicler_model_key(kind)] == "claude-haiku-5-5"
+    assert DEFAULT_MODELS["chronicler"] == "claude-sonnet-5-5"
+    assert chronicler_model_key("chronicle") not in DEFAULT_MODELS
+
+
+def test_chronicler_model_can_be_set_per_kind(tmp_path):
+    from chronicler.config import load_settings
+    f = tmp_path / "c.toml"
+    f.write_text('[models]\nchronicler_chronicle = "m-x"\nchronicler_intake = "m-y"\n', encoding="utf-8")
+    m = load_settings(f).models
+    assert m["chronicler_chronicle"] == "m-x" and m["chronicler_intake"] == "m-y"
+    assert m["chronicler_span"] == "claude-haiku-5-5"
+
+
+def test_unknown_chronicler_kind_in_models_is_rejected(tmp_path):
+    import pytest
+    from chronicler.config import load_settings
+    f = tmp_path / "c.toml"
+    f.write_text('[models]\nchronicler_nope = "m"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="unknown role"):
+        load_settings(f)

@@ -126,3 +126,11 @@ def test_recall_tool_loop(app):
     assert out == {"x": 1} and [t["name"] for t in first["tools"]] == ["find", "read_file"]
     result = second["messages"][-1]["content"][0]
     assert result["tool_use_id"] == "t1" and "karth" in result["content"]
+
+
+@pytest.mark.parametrize("kind,model", [("span", "claude-haiku-5-5"), ("intake", "claude-haiku-5-5"),
+                                        ("recall", "claude-haiku-5-5"), ("chronicle", "claude-sonnet-5-5")])
+def test_ask_uses_the_model_of_its_kind(app, kind, model):
+    app.client = FakeClient(scripted_agent({f"chronicler:{kind}": lambda kw: [chron_json({"x": 1})]}))
+    ask(app.env, kind, {"q": 1}, SCHEMA)
+    assert app.client.calls[0]["model"] == model

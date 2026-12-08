@@ -8,16 +8,15 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-from .config import Limits
+from .config import Limits, chronicler_model_key
+from .prompts import CHRONICLER_KINDS, chronicler_prompt_name, read_prompt
 from .report import ReportError, parse_report
 from .runner import CallFailed, ChronSession, Stopped
 from .state import load_state
 from .textio import dump_yaml, load_yaml, read_text
 from .tools import RecallTools, RollTool
 
-KINDS = ("intake", "span", "inquiry_block", "confirm_block", "end_of_tick", "chronicle",
-         "explore_route", "recall", "genesis_turn", "genesis_world", "genesis_entities",
-         "genesis_fix")
+KINDS = CHRONICLER_KINDS
 
 
 @dataclass
@@ -33,7 +32,7 @@ class ChronEnv:
 
 
 def prompt_path(prompts_dir: Path, kind: str) -> Path:
-    return Path(prompts_dir) / f"Chronicler-{kind}-prompt.md"
+    return Path(prompts_dir) / chronicler_prompt_name(kind)
 
 
 def _errors(raw: str, validator: Draft202012Validator, check) -> tuple[dict | None, list[str]]:
@@ -60,9 +59,10 @@ def ask(env: ChronEnv, kind: str, payload: dict, schema: dict, *,
             {"type": "image", "source": {"type": "base64", "media_type": media,
                                          "data": base64.b64encode(data).decode("ascii")}}
             for media, data in images]
-    system = prompt_path(env.prompts_dir, kind).read_text(encoding="utf-8")
-    session = ChronSession(env.client, env.models["chronicler"], system, env.limits,
-                           env.effort.get("chronicler"), env.stop, tools, roll)
+    system = read_prompt(env.prompts_dir, chronicler_prompt_name(kind))
+    model_key = chronicler_model_key(kind)
+    session = ChronSession(env.client, env.models.get(model_key, env.models["chronicler"]), system,
+                           env.limits, env.effort.get(model_key, env.effort.get("chronicler")), env.stop, tools, roll)
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     t0 = time.monotonic()
     failed = None

@@ -4,6 +4,7 @@ import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
+from chronicler.prompts import CHRONICLER_KINDS
 from chronicler.roles import DOMAIN_ROLES, ROLES
 
 
@@ -56,15 +57,25 @@ class Limits:
     close_wait_s: float = 30.0
 
 
+# Chronicler calls with a prompt of their own that a cheaper model handles.
+EASY_CHRONICLER_KINDS = ("intake", "span", "recall")
+
+
+def chronicler_model_key(kind: str) -> str:
+    """The key of `models` and `effort` that overrides the `chronicler` entry for one kind of call."""
+    return f"chronicler_{kind}"
+
+
 DEFAULT_MODELS: dict[str, str] = {
     **{r: "claude-haiku-5-5" for r in DOMAIN_ROLES},
     "continuity": "claude-sonnet-5-5",
     "chronicler": "claude-sonnet-5-5",
+    **{chronicler_model_key(k): "claude-haiku-5-5" for k in EASY_CHRONICLER_KINDS},
 }
 
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
 
-_MODEL_KEYS = frozenset(ROLES) | {"chronicler"}
+_MODEL_KEYS = frozenset(ROLES) | {"chronicler"} | {chronicler_model_key(k) for k in CHRONICLER_KINDS}
 
 
 @dataclass(frozen=True)

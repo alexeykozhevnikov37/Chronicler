@@ -127,7 +127,7 @@ def test_domain_prompt_has_no_skill_or_mode_branch(role):
 
 # --- Continuity prompt --------------------------------------------------------
 
-CONTINUITY = "Continuity-system-prompt.md"
+CONTINUITY = "Continuity-audit-prompt.md"
 
 
 def test_continuity_prompt_has_no_stale_text():
@@ -190,11 +190,11 @@ SELF_REFERENCES = {
     "Chronicler-recall-prompt.md": ['"Questions about a pass" below', "(see above)", "The examples below"],
     "Chronicler-span-prompt.md": ["on the scale below", "(see above)"],
     "Continuity-preflight-prompt.md": ["cases below", "four sources above", "Every key below"],
-    "Continuity-system-prompt.md": ["the Genesis audit, below", "listed above", "Genesis audit above",
+    "Continuity-audit-prompt.md": ["the Genesis audit, below", "listed above", "Genesis audit above",
                                     "nowhere above", "Every key below"],
 }
 for _n in ALL_FILES:
-    if _n.endswith(("-system-prompt.md", "-explore-prompt.md")):
+    if _n.endswith(("-system-prompt.md", "-audit-prompt.md", "-explore-prompt.md")):
         SELF_REFERENCES.setdefault(_n, []).append("Every key below")
 
 
@@ -225,7 +225,7 @@ def test_prompts_never_mention_each_other(name):
     text = read(name)
     for other in ALL_FILES:
         assert other not in text and other[:-3] not in text
-    for stem in ("-system-prompt", "-explore-prompt", "-preflight-prompt"):
+    for stem in ("-system-prompt", "-audit-prompt", "-explore-prompt", "-preflight-prompt"):
         assert stem not in text
     assert not re.search(r"Chronicler-(%s)" % "|".join(KINDS), text)
     assert not re.search(r"skills?", text, re.I)
@@ -244,3 +244,34 @@ def test_continuity_prompt_names_no_other_call_kind():
     text = read(CONTINUITY)
     for phrase in ("preflight call", "in a preflight", "before a decree"):
         assert phrase not in text
+
+
+def test_every_required_prompt_file_exists_in_the_repository():
+    from chronicler.config import PROMPTS_DIR
+    from chronicler.prompts import required_prompt_names, verify_prompts
+    verify_prompts(PROMPTS_DIR)
+    assert set(required_prompt_names()) == set(ALL_FILES)
+
+
+def test_missing_prompt_fails_fast_and_names_the_file(tmp_path):
+    from chronicler.config import PROMPTS_DIR
+    from chronicler.prompts import verify_prompts
+    for f in PROMPTS_DIR.glob("*.md"):
+        if f.name != "Continuity-audit-prompt.md":
+            (tmp_path / f.name).write_text("x\n", encoding="utf-8")
+    with pytest.raises(FileNotFoundError, match="Continuity-audit-prompt.md"):
+        verify_prompts(tmp_path)
+
+
+def test_loading_a_missing_prompt_raises(tmp_path):
+    from chronicler.call import load_system_prompt
+    with pytest.raises(FileNotFoundError, match="Continuity-audit-prompt.md"):
+        load_system_prompt(tmp_path, "continuity", "audit")
+
+
+def test_continuity_audit_call_uses_the_audit_prompt():
+    from chronicler.prompts import role_prompt_name
+    assert role_prompt_name("continuity", "audit") == "Continuity-audit-prompt.md"
+    assert role_prompt_name("continuity", "preflight") == "Continuity-preflight-prompt.md"
+    assert role_prompt_name("economy", "explore") == "Domain-explore-prompt.md"
+    assert role_prompt_name("economy", "tick") == "Economy-system-prompt.md"
