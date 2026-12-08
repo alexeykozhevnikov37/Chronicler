@@ -128,3 +128,11 @@ def test_request_sends_a_clean_schema(world):
     sent = c.calls[0]["output_config"]["format"]["schema"]
     assert "minimum" not in sent["properties"]["n"]
     assert schema["properties"]["n"]["minimum"] == 0
+
+
+def test_the_inserted_first_result_is_the_rendered_minimal_set(world):
+    from chronicler.tools import render_minimal
+    b = box(world)
+    c = FakeClient([response(text("log: ok"))])
+    AgentSession(c, "m", "S", b, Limits()).start("Your brief")
+    assert c.calls[0]["messages"][2]["content"][0]["content"] == render_minimal(b.read_necessary_files())

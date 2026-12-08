@@ -103,3 +103,13 @@ def test_begin_revision_resets_cap_only(world):
 
 def test_render_minimal():
     assert render_minimal({"a.md": "x", "b.md": ""}) == "=== a.md ===\nx\n=== b.md ===\n(empty)\n"
+
+
+def test_agent_session_offers_read_necessary_files_and_the_chronicler_does_not():
+    from chronicler.config import Limits
+    from chronicler.runner import AgentSession, ChronSession
+    from chronicler.tools import RecallTools
+    agent = AgentSession(None, "m", "S", None, Limits())
+    assert "read_necessary_files" in [t["name"] for t in agent._tool_schemas()]
+    chron = ChronSession(None, "m", "S", Limits(), tools=RecallTools.__new__(RecallTools))
+    assert "read_necessary_files" not in [t["name"] for t in chron._tool_schemas()]

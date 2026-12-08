@@ -292,3 +292,13 @@ def test_the_real_units_files_exist_and_differ():
     assert si != us and si.endswith("\n") and us.endswith("\n")
     assert "Celsius" in si and "Fahrenheit" in us
     assert {"Units-SI.md", "Units-US.md"} <= set(required_prompt_names())
+
+
+def test_only_agent_prompts_mention_read_necessary_files():
+    """The app inserts the call for a sub-agent, and the tool is offered to it; the Chronicler model has no such tool."""
+    from chronicler.prompts import role_prompt_name
+    from chronicler.roles import ROLES
+    agent_prompts = {role_prompt_name(r) for r in ROLES} | set(MODE_PROMPTS)
+    for path in sorted(PROMPTS.glob("*.md")):
+        mentions = "read_necessary_files" in path.read_text(encoding="utf-8")
+        assert mentions == (path.name in agent_prompts), path.name
