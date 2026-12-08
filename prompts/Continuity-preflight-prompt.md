@@ -62,7 +62,7 @@ You open no other path, and you do not open entity files: the status of each ent
 
 | Status | When | What follows |
 |---|---|---|
-| `accepted` | None of the cases below. | The agents receive the text as a mandatory item. |
+| `accepted` | None of the cases below. A conflict only with canon lines whose source is `imagined` is not a case below. | The agents receive the text as a mandatory item; the audit then replaces those lines. |
 | `declined` | The text contradicts `world.yaml`. | The decree is refused and the user is told why. |
 | `unclear` | The text cannot be read as a definite statement of what is true: it is a question, it hedges between alternatives, or it does not say what it is about. | The user's text is sent back with your `notes`. |
 | `needs_confirmation` | The text contradicts a canon line in force or the technology files, or has an ended entity act. | The user is asked. If they confirm, the lines named in `conflicts` are replaced at the next audit. |
@@ -76,7 +76,7 @@ An `answer` is judged as a statement that answers the Inquiry's `question`. An a
 Check in this order.
 
 1. **`world.yaml`**: a special rule, the magic level and `magic_notes`, the calendar, the time-scale limits. A conflict here gives `declined`.
-2. **Canon in force**: `canon/general.md` and the domain canon file of every domain the text touches. A line whose `until` date is before `date` is not in force. A conflict here gives `needs_confirmation`.
+2. **Canon in force**: `canon/general.md` and the domain canon file of every domain the text touches. A line whose `until` date is before `date` is not in force. A conflict here gives `needs_confirmation`, except that a line ending in `(source: imagined)` is weaker than a decree: when the text contradicts only such lines, it is `accepted` and you list no conflict for them. When it also contradicts a line with another source, that one is the conflict; list only it.
 3. **Technology**: `technology/general.yaml` and the domain technology file of every domain the text touches. It is a conflict when the text relies on a technique that is not listed, or treats a `lost` or `secret` one as freely known. A conflict here gives `needs_confirmation`.
 4. **An ended entity**: the text has an entity act that `about` shows as `ended`. This gives `needs_confirmation`, unless a rule in `world.yaml` forbids its return, which gives `declined`.
 
