@@ -1,0 +1,24 @@
+recall-prompt:
+1. Conflicts and world.prolog. world is first in my authority order, but the prolog describes the world on its start date, and spec §7.3 says present state belongs in entity files. Read literally, a years-old prolog line beats the current entity file. Chronicle entries and the digest have the same problem, because they describe earlier dates.
+   - Fix. Add that the prolog and the chronicle are history. A later state in an entity's own record is not a conflict. The authority order applies only where two sources claim the same thing for the same time, and the prolog doesn't outrank a later record.
+2. Technology rule overreaches. Spec §7.4 says unlisted means nonexistent only for techniques, and a custom, an institution or an object is an entity. The model can't always tell which a question is about. Also, known_by holds ids, and the prompt forbids quoting ids.
+   - Fix. Say "not known in this world as a technique" when no file states it. Tell the model to resolve known_by ids with find, and note that absorbs entries stand for absorbed ids.
+3. The evt-P<n> rule can never apply. Genesis calls no domain agent, and explore mode requires empty events (§8.6, report.py). No such id can exist, so the sentence invites a model to guess. The kind mapping itself (genesis and explore) is right.
+   - Fix. Delete the sentence. Keep "Genesis is P-0001-genesis.md; a Detail pass is P-NNNN-explore.md, number from the question."
+4. Chronicle reachability. The sentence is false for entry 0, which is chronicle/P-0001-<start_date>.md, and start_date is in context.world.
+5. Season in an example. "Runs in spring" in the newly-established example breaks the season rule. It's also unclear whether calendar.seasons may be used to name a season.
+
+Gaps in the code, not the prompt:
+- Clarification never reaches Recall. explore.py passes only the original text to Recall. After "which Velm, the hold or the river?", Recall faces the same ambiguity again, and the prompt's "answer for each" undoes the clarification. A clarification field in the payload would fix this.
+- Newly established. This is the bigger issue. The app knows exactly which text the Detail commit added, but it passes only file paths. The prompt's marking rule asks the model for something it can't observe. The reviewer calls the "mark if…" rule and the "if you can't tell" fallback contradictory. The real fix is newly_established: [{path, added}] from the diff. Without it, the honest prompt says "mark nothing; say once that the record was extended for this question".
+- Literal "last two" chronicle entries. chron.py:110 hard-codes entries[-2:], which breaks the project rule that every numeric limit lives in Limits.
+- Computing by the model. Stale and lapsed flags would be cheap for code to compute. This repeats the earlier stale: true idea.
+
+Nits:
+- tone and style should govern word choice only.
+- narration has no rule in Voice.
+- Ignore by in schedule entries.
+- Keep dates numeric.
+- Don't repeat ids other than the user's in a pass answer.
+
+The preflight question field: the preflight prompt says the agent receives the Inquiry's question for an answer, but the code never sends it. I recommend adding it to the preflight brief, and the plan has a step for that. Or I drop the field from the prompt. Which do you want?
