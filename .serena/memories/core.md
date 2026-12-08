@@ -1,0 +1,17 @@
+# Chronicler core
+Python desktop app (PySide6): simulates an imaginary world with LLM agents; each world is its own git repo. Authoritative rules are in `CLAUDE.md` (read it; not repeated here).
+
+## Source map
+- `chronicler/`: app. `chronicler/ui/`: PySide6 UI (`app.py` entry, `*_view.py`, `runner.py`, `texts.py`).
+- `chronicler/config.py`: `Limits` (all numeric caps), model/config loading. `gitops.py`: only module that runs git.
+- Step pipeline modules: `step.py`, `tick.py`, `call.py`, `runner.py`, `actions.py`, `genesis.py`, `explore.py`, `decree.py`, `inbox.py`, `narrate.py`, `report.py`, `lint.py`, `verdict.py`.
+- World data/model modules: `world.py`, `worlds.py`, `entity.py`, `canon.py`, `dossier.py`, `calendar.py`, `record.py`, `state.py`, `notes.py`, `index.py`.
+- `roles.py`, `prompts.py`: agent roles and prompt loading from `prompts/` (`<Role>-system-prompt.md`, `Chronicler-<kind>-prompt.md`).
+- `docs/specs/chronicler-v10.md`: spec (v8/v9 are superseded). `docs/superpowers/plans/`: numbered plans (1-7); `docs/problems.txt`: user's run notes.
+- `tests/`: `fakes.py` and `conftest.py` provide fake model/call infrastructure; tests never touch the network.
+
+## Layout notes
+- `.claude/worktrees/` may hold git worktrees that contain a full copy of the repo; exclude from searches and edits.
+- Entry: `chronicler` gui-script or `python -m chronicler`.
+
+Commands: `mem:suggested_commands`. Style: `mem:conventions`. Done-checklist: `mem:task_completion`. Stack: `mem:tech_stack`.
