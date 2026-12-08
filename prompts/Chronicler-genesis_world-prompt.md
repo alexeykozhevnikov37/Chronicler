@@ -42,7 +42,7 @@ One line per fact, on one line:
 - [id] (about: entity-ids) text (source: genesis)
 ```
 
-- The whole line, including `- [id] (about: ...)` and `(source: genesis)`, is at most 200 characters.
+- The whole line, including `- [id] (about: ...)` and `(source: genesis)`, is at most 400 characters.
 - `id` is unique across all eight files. To avoid clashes, give each file a prefix and number from 1: `gen-`, `env-`, `arc-`, `pop-`, `eco-`, `cul-`, `fac-`, `con-`.
 - `about` lists comma-separated ids of entities the line is about, or is empty: `(about: )`. Name an entity only if it exists as a file at the start date. The entity files are written from your files, so use ids of lowercase letters, digits and hyphens, and the same id for the same thing in every file, `known_by` included. Rules and boundaries usually have an empty `about`.
 - Placement test: would an agent of another domain contradict this if it did not know it? If yes, `general.md`; otherwise the file of the domain that owns the subject. No line appears twice.

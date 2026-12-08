@@ -6,7 +6,10 @@ import pytest
 def test_limits_defaults():
     from chronicler.config import Limits
     l = Limits()
-    assert (l.dossier_own, l.max_turns) == (12, 50)
+    assert (l.dossier_own, l.max_turns) == (25, 50)
+    assert (l.dossier_candidates, l.dossier_reserved_oldest, l.canon_line_chars, l.log_bytes) == (40, 4, 400, 5_000_000)
+    assert l.tool_batch_files >= l.dossier_own + 5
+    assert (l.traits_max, l.imagined_items) == (3, 40)
 
 
 def test_settings_defaults_and_file(tmp_path, monkeypatch):

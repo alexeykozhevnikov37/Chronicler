@@ -256,7 +256,7 @@ Caps, enforced by the lint on Continuity's branch:
 | Open boundaries | 15 | Merge two related boundaries |
 | Standing decrees | 20 | Preflight asks the user which decree to replace |
 | Each domain file | 40 | Merge or retire in the same call |
-| Any line | 200 characters | Shorten it |
+| Any line | 400 characters | Shorten it |
 
 Retirement order: satisfied pins, then lines an entity file already states, then merges of lines with the same `about`.
 
@@ -400,7 +400,7 @@ Notes that pin aspects the user has told the Chronicler: how new things are to b
 | `open_threads`, `last_tick_digest` | From `state.yaml` |
 | `world_notes` | The whole of `world_notes.md` |
 | `upstream_events` | Events from earlier agents this tick, at most 12 lines |
-| `dossier.own` | Paths of own entity files, at most 12, each with a reason |
+| `dossier.own` | Paths of own entity files, at most 25, each with a reason |
 | `dossier.foreign` | Index summaries of foreign entities, and at most 4 paths |
 | `recently_ended` | Relevant tombstones from the last 5 ticks |
 | `revision` | Filled in a narrow call: errors to fix or items to apply |
@@ -637,7 +637,7 @@ Call limits, enforced by the app:
 
 ### 10.4 Dossier rule
 
-Candidates for an agent's own files, in order, up to 30:
+Candidates for an agent's own files, in order, up to 40:
 
 1. Seeds: entities named in mandatory items, in the agent's pending inbox items, and own entity files it read beyond its minimal set in its last call.
 2. Own entities with a non-empty `ongoing` list.
@@ -647,11 +647,11 @@ Candidates for an agent's own files, in order, up to 30:
 6. Entities named in upstream events.
 7. Own entities with the oldest `as_of`, to fill the remaining slots.
 
-The first 12 candidates are delivered as `dossier.own`; 2 of those slots are reserved for rule 7. When more qualify than fit, the files left unattended longest go first. Each file comes with its reason; for rule 7 the reason states how long ago the file was current, and the agent applies change for that whole gap.
+The first 25 candidates are delivered as `dossier.own`; 4 of those slots are reserved for rule 7. When more qualify than fit, the files left unattended longest go first. Each file comes with its reason; for rule 7 the reason states how long ago the file was current, and the agent applies change for that whole gap.
 
 Foreign entity files an agent read in its last call are the first choice for the 4 paths of `dossier.foreign`.
 
-With E active files in a domain, every file is revisited within E/2 ticks at worst.
+With E active files in a domain, every file is revisited within E/4 ticks at worst.
 
 ### 10.5 Intervention
 
@@ -830,7 +830,7 @@ At Genesis the Chronicler model also writes the first version of `world.yaml`, c
 | Tick length | The whole span of the step |
 | Entity body | About 400 words |
 | Summary | 200 characters |
-| Dossier | 30 candidates, 12 own files delivered, 2 of them reserved for the oldest files, 4 foreign paths |
+| Dossier | 40 candidates, 25 own files delivered, 4 of them reserved for the oldest files, 4 foreign paths |
 | Reads beyond the minimal set | Unlimited, all logged |
 | Model turns per call | 50, then the call is stopped |
 | `upstream_events` | 12 lines |
