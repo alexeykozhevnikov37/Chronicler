@@ -58,7 +58,6 @@ def setup_logging(logs_dir: Path, limits: Limits, world: str | None = None) -> P
         _previous_hooks["thread"] = threading.excepthook
     sys.excepthook = _uncaught
     threading.excepthook = _uncaught_thread
-    _logger.info("start, log file %s", path)
     return path
 
 

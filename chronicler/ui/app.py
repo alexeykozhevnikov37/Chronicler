@@ -92,6 +92,7 @@ class LoadWorld(QWidget):
         wid = self.ids[self.list.row(item)]
         w = self.main_window
         w.select_log(wid)
+        logger.info("Load world: '%s'", wid)
         try:
             session = w.session_factory(w.settings, wid, w.client_factory(), w.runner.emit_progress)
         except SessionError as e:
@@ -153,6 +154,7 @@ class MainWindow(QMainWindow):
     def set_units(self, units: str) -> None:
         """Keep the measuring system and give it to the open world or Genesis for their next calls."""
         self.settings = replace(self.settings, units=units)
+        logger.info("Update settings: units=%s", units)
         try:
             save_units(prefs_path(), units)
         except OSError:   # the choice still holds for this run
@@ -167,6 +169,7 @@ class MainWindow(QMainWindow):
         """Keep the tone and give it to the open world or Genesis for their next calls."""
         note = clean_tone_note(note, self.settings.limits.note_chars) if tone == "other" else ""
         self.settings = replace(self.settings, tone=tone, tone_note=note)
+        logger.info("Update settings: tone=%s", tone)
         try:
             save_tone(prefs_path(), tone, note)
         except OSError:   # the choice still holds for this run
@@ -188,6 +191,7 @@ class MainWindow(QMainWindow):
 
     def show_start(self) -> None:
         self.select_log(None)
+        logger.info("Start menu")
         self.stack.setCurrentWidget(self.start)
 
     def show_load(self) -> None:
@@ -198,6 +202,7 @@ class MainWindow(QMainWindow):
         self.stack.removeWidget(self.genesis_view)
         self.genesis_view.deleteLater()
         self.genesis_stop = threading.Event()
+        logger.info("Start Genesis")
         self.genesis_view = GenesisView(self)
         self.stack.addWidget(self.genesis_view)
         self.stack.setCurrentWidget(self.genesis_view)
@@ -228,6 +233,7 @@ class MainWindow(QMainWindow):
 def main() -> int:
     settings = load_settings()
     setup_logging(settings.logs_dir, settings.limits)
+    logger.info("Application started")
     verify_prompts(settings.prompts_dir)
     verify_tones(settings.tone_dir)
     app = QApplication(sys.argv)

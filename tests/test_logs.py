@@ -23,9 +23,9 @@ def _text(path) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def test_setup_logging_creates_file_and_logs_start(log_file):
+def test_setup_logging_creates_the_file(log_file):
     assert setup_logging(log_file.parent, Limits()) == log_file
-    assert log_file.exists() and "start" in _text(log_file) and str(log_file) in _text(log_file)
+    assert log_file.exists() and "log file" not in _text(log_file)
 
 
 def test_uncaught_exception_is_logged_with_traceback(log_file):

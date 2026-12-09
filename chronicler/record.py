@@ -54,7 +54,7 @@ def debug_entry(rec: CallRecord) -> dict:
     dossier = (rec.brief or {}).get("dossier") or {}
     return {"kind": "agent", "name": rec.name, "role": rec.role, "mode": rec.mode,
             "started": rec.started, "seconds": rec.seconds, "model_seconds": rec.model_seconds,
-            "usage": {"input": rec.usage.input, "output": rec.usage.output},
+            "usage": {"input": rec.usage.total_input, "output": rec.usage.output},
             "minimal": list(rec.minimal),
             "dossier": [{"path": d.get("path", ""), "reason": d.get("reason", "")} for d in dossier.get("own") or []],
             "foreign": list((dossier.get("foreign") or {}).get("paths") or []),

@@ -1,7 +1,7 @@
 import threading
 from dataclasses import replace
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import QMessageBox
 
 from chronicler.prefs import load_tone, load_units, prefs_path
@@ -38,6 +38,26 @@ def test_menu_button_opens_the_overlay_on_the_world_and_genesis_screens(qtbot, w
 def test_escape_closes_the_overlay(qtbot, window, world_view):
     window.show_menu()
     qtbot.keyClick(window.menu, Qt.Key_Escape)
+    assert not window.menu.isVisible()
+
+
+def test_click_outside_the_panel_closes_the_overlay_but_inside_does_not(qtbot, window, world_view):
+    window.resize(900, 600)
+    window.show_menu()
+    window.menu.settings_button.click()
+    qtbot.mouseClick(window.menu, Qt.LeftButton, pos=window.menu.panel.geometry().center())
+    assert window.menu.isVisible()
+    qtbot.mouseClick(window.menu, Qt.LeftButton, pos=QPoint(2, 2))
+    assert not window.menu.isVisible()
+
+
+def test_back_steps_from_settings_to_the_menu_and_from_the_menu_to_the_screen_on_genesis(qtbot, window, fake_flow):
+    window.show_genesis()
+    window.show_menu()
+    window.menu.settings_button.click()
+    window.menu.back_button.click()
+    assert window.menu.isVisible() and window.menu.to_main_button.isVisible()
+    window.menu.close_button.click()
     assert not window.menu.isVisible()
 
 

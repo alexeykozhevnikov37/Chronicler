@@ -1,4 +1,5 @@
 """The New world screen (v10 §17.2): premise, questions, world sheet, confirmation."""
+import logging
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -12,6 +13,8 @@ from chronicler.ui import texts
 from chronicler.ui.menu import menu_button, top_row
 from chronicler.ui.texts import ERROR_STYLE
 from chronicler.worlds import world_id
+
+logger = logging.getLogger("chronicler.ui")
 
 NAME_TIP = "World name cannot be changed"
 CHANGES = "Things to change"
@@ -325,6 +328,7 @@ class GenesisView(QWidget):
             self._fill_sheet(result.data)
             self._show("sheet")
         else:
+            logger.info("A new world created: '%s'", result)
             self._open_world(result)
 
     def _open_world(self, wid: str) -> None:

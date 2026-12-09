@@ -102,7 +102,7 @@ def ask(env: ChronEnv, kind: str, payload: dict, schema: dict, *,
         entry = {"kind": "chronicler", "call": kind, "started": started,
                  "seconds": round(time.monotonic() - t0, 3),
                  "model_seconds": round(session.model_seconds, 3),
-                 "usage": {"input": session.usage.input, "output": session.usage.output}}
+                 "usage": {"input": session.usage.total_input, "output": session.usage.output}}
         if failed:
             entry["failed"] = failed
         env.call_log.append(entry)

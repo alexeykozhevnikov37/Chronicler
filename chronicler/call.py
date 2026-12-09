@@ -158,7 +158,7 @@ def _failed_entry(name: str, role: str, mode: str, started: str, seconds: float,
     dossier = (brief or {}).get("dossier") or {}
     return {"kind": "agent", "name": name, "role": role, "mode": mode, "started": started,
             "seconds": seconds, "model_seconds": session.model_seconds if session else 0.0,
-            "usage": {"input": u.input if u else 0, "output": u.output if u else 0},
+            "usage": {"input": u.total_input if u else 0, "output": u.output if u else 0},
             "minimal": [], "reads": [], "written": [], "merged": [], "notes": [], "failed": reason,
             "dossier": [{"path": d.get("path", ""), "reason": d.get("reason", "")} for d in dossier.get("own") or []],
             "foreign": list((dossier.get("foreign") or {}).get("paths") or []),

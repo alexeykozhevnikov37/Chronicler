@@ -32,6 +32,11 @@ class Usage:
         self.cache_read += get("cache_read_input_tokens")
         self.cache_write += get("cache_creation_input_tokens")
 
+    @property
+    def total_input(self) -> int:
+        """All input tokens of the call: the fresh ones plus those read from and written to the prompt cache."""
+        return self.input + self.cache_read + self.cache_write
+
 
 class CallFailed(Exception):
     def __init__(self, reason: str, detail: str = ""):

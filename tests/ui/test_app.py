@@ -117,6 +117,25 @@ def test_runner_failure_is_logged(qtbot, tmp_path):
         close_logging()
 
 
+def test_user_steps_are_logged(qtbot, settings, tmp_path, monkeypatch):
+    from dataclasses import replace
+    from chronicler.logs import close_logging
+    import chronicler.ui.app as app_module
+    monkeypatch.setattr(app_module, "save_units", lambda *a: None)
+    w = MainWindow(replace(settings, logs_dir=tmp_path / "L"), lambda: None); qtbot.addWidget(w)
+    try:
+        w.show_start()
+        w.set_units("imperial")
+        w.show_genesis()
+        for h in __import__("logging").getLogger("chronicler").handlers:
+            h.flush()
+        text = (tmp_path / "L" / "chronicler.log").read_text(encoding="utf-8")
+    finally:
+        close_logging()
+    for line in ("Start menu", "Update settings: units=imperial", "Start Genesis"):
+        assert line in text
+
+
 def test_start_menu_shows_the_logs_folder(qtbot, settings, tmp_path):
     from dataclasses import replace
     w = MainWindow(replace(settings, logs_dir=tmp_path / "L"), lambda: None); qtbot.addWidget(w)

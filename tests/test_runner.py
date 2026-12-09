@@ -119,6 +119,7 @@ def test_reply_continues_and_usage_sums(world):
     s = AgentSession(c, "m", "S", box(world), Limits())
     s.start("B"); assert s.reply("fix it") == "log: ok"
     assert (s.usage.input, s.usage.output, s.usage.cache_write, s.turns) == (20, 10, 4, 2)
+    assert s.usage.total_input == 24
 
 
 def test_stop_before_request(world):

@@ -42,9 +42,10 @@ class MenuOverlay(QFrame):
         self.to_main_button = QPushButton("To main menu")
         self.settings_button = QPushButton("Settings")
         self.exit_button = QPushButton("Exit")
+        self.close_button = QPushButton("Back")
         main_page = QWidget()
         col = QVBoxLayout(main_page)
-        for b in (self.to_main_button, self.settings_button, self.exit_button):
+        for b in (self.to_main_button, self.settings_button, self.exit_button, self.close_button):
             col.addWidget(b)
 
         self.units_label = QLabel("Metric system")
@@ -66,7 +67,7 @@ class MenuOverlay(QFrame):
         self.pages = QStackedWidget()
         self.pages.addWidget(main_page)
         self.pages.addWidget(settings_page)
-        panel = QFrame()
+        self.panel = panel = QFrame()
         panel.setObjectName("menu_panel")
         QVBoxLayout(panel).addWidget(self.pages)
         middle = QHBoxLayout()
@@ -82,6 +83,7 @@ class MenuOverlay(QFrame):
         self.settings_button.clicked.connect(lambda: self.pages.setCurrentIndex(1))
         self.exit_button.clicked.connect(lambda: window.close())
         self.back_button.clicked.connect(lambda: self.pages.setCurrentIndex(0))
+        self.close_button.clicked.connect(self.hide)
         self.units_combo.currentTextChanged.connect(lambda units: window.set_units(units))
         self.tone_combo.currentTextChanged.connect(self._tone_changed)
         self.tone_note_edit.editingFinished.connect(self._tone_changed)
@@ -109,6 +111,12 @@ class MenuOverlay(QFrame):
 
     def fit(self) -> None:
         self.setGeometry(self.parentWidget().rect())
+
+    def mousePressEvent(self, event) -> None:
+        if self.panel.geometry().contains(event.position().toPoint()):
+            super().mousePressEvent(event)
+        else:
+            self.hide()
 
     def keyPressEvent(self, event) -> None:
         if event.key() == Qt.Key_Escape:
