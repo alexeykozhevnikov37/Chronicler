@@ -44,7 +44,7 @@ class App:
     def env(self) -> ChronEnv:
         c = self.cfg
         return ChronEnv(self.client, c.models, c.effort, c.prompts_dir, c.limits, self.progress,
-                        self.stop.is_set, self.call_log, c.units)
+                        self.stop.is_set, self.call_log, c.units, c.tone_dir, c.tone, c.tone_note)
 
     @property
     def main_world(self) -> Path:

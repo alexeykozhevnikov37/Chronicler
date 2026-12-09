@@ -3,7 +3,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import (QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
                                QPlainTextEdit, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from chronicler.calendar import is_standard
@@ -11,7 +11,6 @@ from chronicler.genesis import Premise, Question, Sheet
 from chronicler.ui import texts
 from chronicler.ui.menu import menu_button, top_row
 from chronicler.ui.texts import ERROR_STYLE
-from chronicler.world import TONES
 from chronicler.worlds import world_id
 
 NAME_TIP = "World name cannot be changed"
@@ -19,7 +18,7 @@ CHANGES = "Things to change"
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                ".gif": "image/gif", ".webp": "image/webp"}
 MAP_FILTER = "Pictures (*.png *.jpg *.jpeg *.gif *.webp)"
-SHEET_ROWS = (("name", "Name"), ("tone", "Tone"), ("magic", "Magic level"), ("magic_notes", "Magic notes"),
+SHEET_ROWS = (("name", "Name"), ("magic", "Magic level"), ("magic_notes", "Magic notes"),
               ("prolog", "Prolog"), ("world_notes", "World notes"), ("imagined", "Imagined details"),
               ("calendar", "Calendar"))
 
@@ -106,18 +105,11 @@ class GenesisView(QWidget):
         self.description_edit.setPlaceholderText("Describe the world")
         self.map_button = QPushButton("Map")
         self.map_preview = QLabel("")
-        self.tone_box = QComboBox()
-        self.tone_box.addItems(TONES)
-        self.tone_note_edit = QLineEdit()
-        self.tone_note_edit.setPlaceholderText("Describe the tone in one line")
         self.send_button = QPushButton("Send")
         self.send_button.setEnabled(False)
         col = QVBoxLayout(page)
-        for w in (self.name_edit, self.description_edit, self.tone_box, self.tone_note_edit,
-                  self.map_button, self.map_preview, self.send_button):
+        for w in (self.name_edit, self.description_edit, self.map_button, self.map_preview, self.send_button):
             col.addWidget(w)
-        self.tone_note_edit.setVisible(False)
-        self.tone_box.currentTextChanged.connect(lambda tone: self.tone_note_edit.setVisible(tone == "other"))
         self.name_edit.textChanged.connect(self._premise_changed)
         self.description_edit.textChanged.connect(self._premise_changed)
         self.map_button.clicked.connect(self._pick_map)
@@ -168,15 +160,10 @@ class GenesisView(QWidget):
         self.changes_send.setEnabled(False)
         self.deny_description_edit = QPlainTextEdit()
         self.deny_description_edit.setPlaceholderText("Description")
-        self.deny_tone_box = QComboBox()
-        self.deny_tone_box.addItems(TONES)
-        self.deny_note_edit = QLineEdit()
-        self.deny_note_edit.setPlaceholderText("Describe the tone in one line")
         self.deny_map_button = QPushButton("Map")
         self.deny_map_preview = QLabel("")
         self._changes_widgets = (self.changes_label, self.changes_edit, self.deny_description_edit,
-                                 self.deny_tone_box, self.deny_note_edit, self.deny_map_button,
-                                 self.deny_map_preview, self.changes_send)
+                                 self.deny_map_button, self.deny_map_preview, self.changes_send)
         for w in self._changes_widgets:   # under the sheet
             col.addWidget(w)
         self.confirm_button = QPushButton("Confirm")
@@ -190,8 +177,6 @@ class GenesisView(QWidget):
         self._set_changes_visible(False)
         self.changes_edit.textChanged.connect(self._changes_edited)
         self.deny_description_edit.textChanged.connect(self._changes_edited)
-        self.deny_note_edit.textChanged.connect(self._changes_edited)
-        self.deny_tone_box.currentTextChanged.connect(self._changes_edited)
         self.deny_map_button.clicked.connect(self._pick_deny_map)
         self.deny_button.clicked.connect(self._open_changes)
         self.changes_send.clicked.connect(self._send_changes)
@@ -205,7 +190,6 @@ class GenesisView(QWidget):
             w.setVisible(visible)
         self.decision_row.setVisible(not visible)
         if visible:
-            self.deny_note_edit.setVisible(self.deny_tone_box.currentText() == "other")
             self.deny_map_preview.setVisible(self.deny_map_preview.pixmap() is not None
                                              and not self.deny_map_preview.pixmap().isNull())
 
@@ -213,13 +197,9 @@ class GenesisView(QWidget):
         """Deny: the changes block opens prefilled with the premise the flow holds now."""
         p = self._premise
         if p is not None:
-            for w in (self.deny_description_edit, self.deny_tone_box, self.deny_note_edit):
-                w.blockSignals(True)
+            self.deny_description_edit.blockSignals(True)
             self.deny_description_edit.setPlainText(p.description)
-            self.deny_tone_box.setCurrentText(p.tone)
-            self.deny_note_edit.setText(p.tone_note)
-            for w in (self.deny_description_edit, self.deny_tone_box, self.deny_note_edit):
-                w.blockSignals(False)
+            self.deny_description_edit.blockSignals(False)
             self._deny_image = p.image
             self.deny_map_preview.clear()
         self._set_changes_visible(True)
@@ -227,19 +207,16 @@ class GenesisView(QWidget):
 
     def _denied_premise(self) -> Premise:
         p = self._premise
-        tone = self.deny_tone_box.currentText()
-        note = self.deny_note_edit.text().strip() if tone == "other" else ""
-        return Premise(p.name, self.deny_description_edit.toPlainText().strip(), self._deny_image, tone, note)
+        return Premise(p.name, self.deny_description_edit.toPlainText().strip(), self._deny_image)
 
     def _premise_differs(self) -> bool:
         p = self._premise
         if p is None or not self._changes_open:
             return False
         d = self._denied_premise()
-        return (d.description, d.tone, d.tone_note, d.image) != (p.description, p.tone, p.tone_note, p.image)
+        return (d.description, d.image) != (p.description, p.image)
 
     def _changes_edited(self) -> None:
-        self.deny_note_edit.setVisible(self.deny_tone_box.currentText() == "other" and self._changes_open)
         self.changes_send.setEnabled(bool(self.changes_edit.toPlainText().strip())
                                      or (bool(self.deny_description_edit.toPlainText().strip())
                                          and self._premise_differs()))
@@ -299,11 +276,8 @@ class GenesisView(QWidget):
 
     def _send_premise(self) -> None:
         w = self.main_window
-        tone = self.tone_box.currentText()
-        premise = Premise(self.name_edit.text(), self.description_edit.toPlainText(), self._image, tone,
-                          self.tone_note_edit.text() if tone == "other" else "")
-        self._pending_premise = Premise(premise.name.strip(), premise.description.strip(), premise.image,
-                                        tone, premise.tone_note.strip())
+        premise = Premise(self.name_edit.text(), self.description_edit.toPlainText(), self._image)
+        self._pending_premise = Premise(premise.name.strip(), premise.description.strip(), premise.image)
         try:
             w.select_log(world_id(premise.name))
         except ValueError:   # a name without letters is rejected by the flow

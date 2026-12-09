@@ -29,8 +29,7 @@ from .runner import CallFailed, Stopped
 from .state import load_state
 from .technology import parse_tech, validate_tech
 from .textio import dump_yaml, load_yaml, read_text, write_text
-from .prompts import tone_guideline
-from .world import SHEET_SCHEMA, TONES, check_sheet, notes_lines, validate_world_yaml
+from .world import SHEET_SCHEMA, check_sheet, notes_lines, validate_world_yaml
 from .worlds import AGENTS_DIR, GENESIS_DEBUG, GENESIS_MARKER, remove_tree, clean_unfinished, world_id
 
 CANON_FILES = ("general", "environment", "arcana", "population", "economy", "culture", "factions", "conflicts")
@@ -50,8 +49,6 @@ class Premise:
     name: str
     description: str
     image: tuple[str, bytes] | None = None
-    tone: str = "all-round"
-    tone_note: str = ""
 
 
 @dataclass
@@ -82,7 +79,8 @@ class GenesisFlow:
         self.stop = stop
         self.call_log: list[dict] = []
         self.env = ChronEnv(client, settings.models, settings.effort, settings.prompts_dir,
-                            settings.limits, progress, stop.is_set, self.call_log, settings.units)
+                            settings.limits, progress, stop.is_set, self.call_log, settings.units,
+                            settings.tone_dir, settings.tone, settings.tone_note)
         self.premise: Premise | None = None
         self.sheet: Sheet | None = None
         self._log: list[dict] = []      # {"question", "answer"} and {"change"} entries, in order
@@ -94,6 +92,11 @@ class GenesisFlow:
         self.settings = replace(self.settings, units=units)
         self.env.units = units
 
+    def set_tone(self, tone: str, note: str = "") -> None:
+        """The tone for the calls from now on."""
+        self.settings = replace(self.settings, tone=tone, tone_note=note)
+        self.env.tone, self.env.tone_note = tone, note
+
     # ---- the conversation ------------------------------------------------
     def _checked(self, p: Premise) -> Premise:
         """The premise with trimmed text, or ValueError naming what is wrong (all but the name's id)."""
@@ -104,12 +107,7 @@ class GenesisFlow:
             raise ValueError("the description must not be empty")
         if p.image is not None and p.image[0] not in IMAGE_EXT:
             raise ValueError("the map must be a PNG, JPEG, GIF or WebP picture")
-        if p.tone not in TONES:
-            raise ValueError(f"the tone must be one of {', '.join(TONES)}")
-        note = p.tone_note.strip() if p.tone == "other" else ""
-        if note and (len(note) > self.settings.limits.note_chars or "\n" in note):
-            raise ValueError(f"the tone note must be one line of at most {self.settings.limits.note_chars} characters")
-        return Premise(name, description, p.image, p.tone, note)
+        return Premise(name, description, p.image)
 
     def start(self, p: Premise) -> Question | Sheet:
         premise = self._checked(p)
@@ -133,7 +131,7 @@ class GenesisFlow:
         return self._advance(apply)
 
     def deny(self, changes: str, premise: Premise | None = None) -> Question | Sheet:
-        """Send the sheet back. `premise` may change the description, the map and the tone, never the name."""
+        """Send the sheet back. `premise` may change the description and the map, never the name."""
         if self.sheet is None:
             raise ValueError("there is no world sheet to deny")
         new = None
@@ -181,34 +179,21 @@ class GenesisFlow:
         limits, name = self.settings.limits, self.premise.name
         may_ask = self._asked < limits.genesis_questions
         premise = self.premise
-        payload = {"name": name, "description": premise.description, "tone": premise.tone,
-                   "tone_note": premise.tone_note, "qa": self._qa(), "changes": self._changes(),
-                   "may_ask": may_ask}
+        payload = {"name": name, "description": premise.description, "qa": self._qa(),
+                   "changes": self._changes(), "may_ask": may_ask}
 
         def check(data: dict) -> list[str]:
             q, sheet = data["question"], data["sheet"]
             if (q is None) == (sheet is None):
                 return ["give exactly one of 'question' and 'sheet'"]
             if sheet is not None:
-                errors = []
-                if sheet.get("tone") != premise.tone:
-                    errors.append(f"tone: must be {premise.tone!r}")
-                elif premise.tone == "other" and premise.tone_note:
-                    notes = sheet.get("world_notes")
-                    if isinstance(notes, list) and premise.tone_note not in notes:
-                        if len(notes) >= limits.notes_max:
-                            errors.append(f"world_notes: the tone note needs a slot of its own, so give at most "
-                                          f"{limits.notes_max - 1} notes of your own (tone note)")
-                        else:
-                            notes.append(premise.tone_note)
-                return [f"sheet: {m}" for m in errors + check_sheet(sheet, name, limits)]
+                return [f"sheet: {m}" for m in check_sheet(sheet, name, limits)]
             if not may_ask:
                 return ["question: no more questions may be asked; give the sheet"]
             return [] if q.strip() else ["question: must not be empty"]
 
         data = chron.ask(self.env, "genesis_turn", payload, _TURN_SCHEMA, check=check,
-                         images=self._images(),
-                         guideline=tone_guideline(self.settings.prompts_dir, premise.tone))
+                         images=self._images(), guideline=chron.guideline(self.env))
         if data["sheet"] is not None:
             self._pending, self.sheet = None, Sheet(data["sheet"])
             return self.sheet

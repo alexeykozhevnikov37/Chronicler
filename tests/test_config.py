@@ -142,3 +142,24 @@ def test_settings_read_units_from_prefs(tmp_path, monkeypatch):
     assert load_settings(tmp_path / "none.toml").units == "US"
     monkeypatch.setenv("CHRONICLER_PREFS", str(tmp_path / "missing.json"))
     assert load_settings(tmp_path / "none.toml").units == "SI"
+
+
+def test_settings_read_tone_from_prefs(tmp_path, monkeypatch):
+    from chronicler.config import TONE_DIR, load_settings, world_config
+    prefs = tmp_path / "prefs.json"
+    prefs.write_text('{"tone": "other", "tone_note": "Dry and grim"}', encoding="utf-8")
+    monkeypatch.setenv("CHRONICLER_PREFS", str(prefs))
+    s = load_settings(tmp_path / "none.toml")
+    assert (s.tone, s.tone_note, s.tone_dir) == ("other", "Dry and grim", TONE_DIR)
+    c = world_config(s, "testia")
+    assert (c.tone, c.tone_note, c.tone_dir) == ("other", "Dry and grim", TONE_DIR)
+    monkeypatch.setenv("CHRONICLER_PREFS", str(tmp_path / "missing.json"))
+    assert load_settings(tmp_path / "none.toml").tone == "all-round"
+
+
+def test_tone_dir_comes_from_the_app_table(tmp_path, monkeypatch):
+    from chronicler.config import load_settings
+    monkeypatch.setenv("CHRONICLER_PREFS", str(tmp_path / "missing.json"))
+    p = tmp_path / "c.toml"
+    p.write_text('[app]\ntone_dir = "T"\n', encoding="utf-8")
+    assert load_settings(p).tone_dir == Path("T")

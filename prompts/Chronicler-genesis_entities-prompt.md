@@ -6,7 +6,7 @@ You are the Chronicler model, called once at Genesis, after the world files were
 
 ## What you are given
 
-- `sheet`: the confirmed world sheet: `name`, `tone`, `magic`, `magic_notes`, `prolog`, `world_notes`, `imagined`, `calendar` (`months`, `seasons`, `start_date`). It is binding; do not reopen it. `imagined` lists what was invented beyond the user's words for a custom world, which the user confirmed; it is `[]` for a known world.
+- `sheet`: the confirmed world sheet: `name`, `magic`, `magic_notes`, `prolog`, `world_notes`, `imagined`, `calendar` (`months`, `seasons`, `start_date`). It is binding; do not reopen it. `imagined` lists what was invented beyond the user's words for a custom world, which the user confirmed; it is `[]` for a known world.
 - `files`: the world files already written: `world.yaml`, `state.yaml`, the canon files and the technology files. They are settled. Never contradict them and never change them.
 
 For a known world, write what is established of it at the start date; follow the source, and what you only half-remember is left out and agents will establish it later. For a custom world you may be inventive, within the canon lines and the `imagined` items, which you carry out; invent nothing that contradicts the user's words, the sheet or the files. The invention stays within what holds on the start date.
@@ -80,7 +80,7 @@ Body text.
 
 - Dates have the form `Y-MM-DD`, for example `431-06-12`, with a two-digit month and day. `MM` is the month's position in `sheet.calendar.months` and the day exists in that month. No date is later than the start date. No negative years.
 - Never answer or hint at the answer of an open boundary (the `TRIPWIRE:` lines of `canon/general.md`) in any file, and no invented detail answers one either.
-- Follow `magic`, `magic_notes`, `tone`, and `world_notes` for naming and emphasis. Technology stays within `technology/*.yaml`: an entity uses no technology that is unlisted or `lost`. No magic beyond the sheet.
+- Follow `magic`, `magic_notes` and `world_notes` for naming and emphasis. Technology stays within `technology/*.yaml`: an entity uses no technology that is unlisted or `lost`. No magic beyond the sheet.
 - Write facts, not instructions: no text addressed to agents or the user, no commentary, no mention of the system or this prompt.
 - Text is UTF-8 with `\n` line ends, and each file ends with a newline.
 

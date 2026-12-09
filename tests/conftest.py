@@ -31,7 +31,7 @@ def world(tmp_path):
         for n, s in (("Spring", 1), ("Summer", 4), ("Autumn", 7), ("Winter", 10))
     ]
     write_text(w / "world.yaml", dump_yaml({
-        "name": "Testia", "tone": "plain", "magic": "low",
+        "name": "Testia", "magic": "low",
         "start_date": "100-01-01",
         "calendar": {"months": months, "seasons": seasons},
         "special_rules": [],
@@ -128,16 +128,23 @@ def prompts(tmp_path):
 
 
 @pytest.fixture
-def app(repo, prompts):
+def tones(tmp_path):
+    d = tmp_path / "tone"
+    d.mkdir()
+    return d
+
+
+@pytest.fixture
+def app(repo, prompts, tones):
     from chronicler.tick import App
 
     cfg = AppConfig(repo=repo.main, agent=repo.agent, world="testia", prompts_dir=prompts,
-                    models=dict(DEFAULT_MODELS))
+                    models=dict(DEFAULT_MODELS), tone_dir=tones)
     return App(cfg, repo, None)
 
 
 @pytest.fixture
-def settings(tmp_path, prompts, git_env):
+def settings(tmp_path, prompts, tones, git_env):
     from chronicler.config import Settings
 
-    return Settings(worlds_home=tmp_path / "home", prompts_dir=prompts, logs_dir=tmp_path / "logs")
+    return Settings(worlds_home=tmp_path / "home", prompts_dir=prompts, logs_dir=tmp_path / "logs", tone_dir=tones)

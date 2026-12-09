@@ -7,11 +7,9 @@ from .notes import Note, render_notes
 from .report import _STR, _STRS, _arr, _obj
 
 MAGIC_LEVELS = ("none", "low", "medium", "high")
-TONES = ("all-round", "epic", "realistic", "intrigue", "other")
 
 SHEET_SCHEMA: dict = _obj(
     name=_STR,
-    tone={"type": "string", "enum": list(TONES)},
     magic={"type": "string", "enum": list(MAGIC_LEVELS)},
     magic_notes=_STR,
     prolog=_STR,
@@ -24,7 +22,7 @@ SHEET_SCHEMA: dict = _obj(
     ),
 )
 
-_WORLD_FIELDS = ("name", "tone", "magic", "magic_notes", "start_date", "calendar", "prolog")
+_WORLD_FIELDS = ("name", "magic", "magic_notes", "start_date", "calendar", "prolog")
 
 
 def _calendar_errors(calendar, label: str) -> tuple[Calendar | None, list[str]]:
@@ -58,8 +56,6 @@ def check_sheet(sheet: dict, name: str, limits: Limits) -> list[str]:
     errors: list[str] = []
     if sheet.get("name") != name:
         errors.append(f"name: must be {name!r}, not {sheet.get('name')!r}")
-    if sheet.get("tone") not in TONES:
-        errors.append(f"tone: must be one of {', '.join(TONES)}, not {sheet.get('tone')!r}")
     cal, cal_errors = _calendar_errors(sheet.get("calendar"), "calendar")
     errors += cal_errors
     if cal is not None:
@@ -97,7 +93,7 @@ def validate_world_yaml(data: dict, sheet: dict) -> list[str]:
     for key in _WORLD_FIELDS:
         if key not in data:
             errors.append(f"world.yaml: missing field '{key}'")
-    for key in ("name", "tone", "magic", "magic_notes", "prolog"):
+    for key in ("name", "magic", "magic_notes", "prolog"):
         if key in data and data[key] != sheet.get(key):
             errors.append(f"world.yaml: {key} must equal the confirmed sheet's")
     start = (sheet.get("calendar") or {}).get("start_date")

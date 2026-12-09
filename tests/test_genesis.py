@@ -1,6 +1,7 @@
 import copy
 import json
 import threading
+from dataclasses import replace
 
 import pytest
 
@@ -18,7 +19,7 @@ from tests.fakes import (FakeClient, chron_json, continuity_with, payload_of, sc
 MONTHS = [{"name": f"M{i:02d}", "days": 30} for i in range(1, 13)]
 SEASONS = [{"name": n, "months": [f"M{i:02d}" for i in range(s, s + 3)]}
            for n, s in (("Spring", 1), ("Summer", 4), ("Autumn", 7), ("Winter", 10))]
-SHEET = {"name": "Valdoria", "tone": "all-round", "magic": "low", "magic_notes": "Rare and costly.",
+SHEET = {"name": "Valdoria", "magic": "low", "magic_notes": "Rare and costly.",
          "prolog": "Karth is a grain kingdom of the lowlands, and the year is 100.",
          "world_notes": ["Name places plainly."], "imagined": [],
          "calendar": {"months": MONTHS, "seasons": SEASONS, "start_date": "100-01-01"}}
@@ -48,7 +49,7 @@ def _files(d):
 
 def _world_files():
     out = {"world.yaml": dump_yaml({
-        "name": "Valdoria", "tone": "all-round", "magic": "low",
+        "name": "Valdoria", "magic": "low",
         "magic_notes": "Rare and costly.", "start_date": "100-01-01",
         "calendar": {"months": MONTHS, "seasons": SEASONS},
         "prolog": SHEET["prolog"]}),
@@ -175,25 +176,26 @@ def test_genesis_writes_empty_inbox(settings, client_for):
 
 
 def test_record_holds_answers_and_changes_but_not_denied_sheets(settings, client_for):
-    grim = {**SHEET, "tone": "epic", "world_notes": []}
+    grim = {**SHEET, "magic_notes": "Grim and costly.", "world_notes": []}
     grim_files = _world_files()
-    grim_files["world.yaml"] = grim_files["world.yaml"].replace("tone: all-round", "tone: epic")
-    epic = {**SHEET, "tone": "epic"}
+    grim_files["world.yaml"] = grim_files["world.yaml"].replace("Rare and costly.", "Grim and costly.")
+    epic = {**SHEET}
     script = full_script(**{"chronicler:genesis_world": seq({"files": _files(grim_files)}),
                             "chronicler:genesis_turn": seq(
         {"question": "Magic?", "sheet": None}, {"question": None, "sheet": epic},
         {"question": None, "sheet": grim})})
-    flow = flow_of(settings, client_for, script, ("image/png", b"\x89PNG"), tone="epic")
+    flow = flow_of(settings, client_for, script, ("image/png", b"\x89PNG"))
     flow.answer("Low.")
     flow.deny("Make it grim.")
     wid = flow.confirm()
     w = settings.worlds_home / wid
     qs = read_text(w / "genesis/questions.md")
     assert qs.index("Magic?") < qs.index("Low.") < qs.index("Make it grim.")
-    assert load_yaml(read_text(w / "genesis/sheet.yaml"))["tone"] == "epic"
-    assert "A grain world." in read_text(w / "genesis/premise.md") and "all-round" not in read_text(w / "genesis/sheet.yaml")
+    assert load_yaml(read_text(w / "genesis/sheet.yaml"))["magic_notes"] == "Grim and costly."
+    assert "A grain world." in read_text(w / "genesis/premise.md") and "Rare and costly." not in read_text(w / "genesis/sheet.yaml")
     world_call = next(c for c in flow.client.calls if "genesis_world" in c["system"][0]["text"])
-    assert payload_of(world_call)["sheet"]["tone"] == "epic" and "all-round" not in json.dumps(payload_of(world_call))
+    assert payload_of(world_call)["sheet"]["magic_notes"] == "Grim and costly."
+    assert "Rare and costly." not in json.dumps(payload_of(world_call))
     assert world_call["messages"][0]["content"][1]["type"] == "image"
     assert read_text(w / "world_notes.md") == ""
 
@@ -257,9 +259,9 @@ def test_audit_violations_get_one_fix(settings, client_for):
 
 def test_world_files_must_match_the_sheet_and_layout(settings, client_for):
     wrong = _world_files()
-    wrong["world.yaml"] = wrong["world.yaml"].replace("tone: all-round", "tone: epic")
+    wrong["world.yaml"] = wrong["world.yaml"].replace("magic: low", "magic: high")
     flow = flow_of(settings, client_for, full_script(**{"chronicler:genesis_world": seq({"files": _files(wrong)})}))
-    with pytest.raises(GenesisFailed, match="tone"):
+    with pytest.raises(GenesisFailed, match="magic"):
         flow.confirm()
     assert gone(settings)
 
@@ -281,14 +283,10 @@ def test_check_sheet():
     assert SHEET_SCHEMA["properties"]["magic"]["enum"] == ["none", "low", "medium", "high"]
 
 
-def test_sheet_tone_must_be_one_of_the_enum():
-    from chronicler.world import TONES
-    assert TONES == ("all-round", "epic", "realistic", "intrigue", "other")
-    lim = Limits()
-    for tone in TONES:
-        assert check_sheet({**SHEET, "tone": tone}, "Valdoria", lim) == []
-    assert any("tone" in m for m in check_sheet({**SHEET, "tone": "grim"}, "Valdoria", lim))
-    assert SHEET_SCHEMA["properties"]["tone"]["enum"] == list(TONES)
+def test_the_sheet_and_world_yaml_have_no_tone():
+    assert "tone" not in SHEET_SCHEMA["properties"] and "tone" not in SHEET_SCHEMA["required"]
+    assert "tone" not in _world_files()["world.yaml"]
+    assert validate_world_yaml(load_yaml(_world_files()["world.yaml"]), SHEET) == []
 
 
 def test_world_yaml_has_no_style_and_no_time_scale_limits():
@@ -372,55 +370,17 @@ def test_set_units_reaches_the_next_call(settings, client_for):
     assert flow.client.calls[1]["system"][0]["text"].startswith("UNITS=US")
 
 
-def _tone_flow(settings, client_for, sheet=SHEET, **premise):
+def _tone_flow(settings, client_for, sheet=SHEET):
     flow = GenesisFlow(settings, client_for({"chronicler:genesis_turn": seq({"question": None, "sheet": sheet})}),
                        print, threading.Event())
-    return flow, flow.start(Premise("Valdoria", "A grain world.", None, **premise))
-
-
-def test_academic_is_no_longer_a_tone():
-    lim = Limits()
-    assert any("tone" in m for m in check_sheet({**SHEET, "tone": "academic"}, "Valdoria", lim))
-    assert check_sheet({**SHEET, "tone": "realistic"}, "Valdoria", lim) == []
-
-
-def test_sheet_tone_must_equal_premise_tone(settings, client_for):
-    flow = GenesisFlow(settings, client_for({"chronicler:genesis_turn": seq(
-        {"question": None, "sheet": SHEET}, {"question": None, "sheet": {**SHEET, "tone": "epic"}})}),
-        print, threading.Event())
-    step = flow.start(Premise("Valdoria", "A grain world.", None, tone="epic"))
-    assert isinstance(step, Sheet) and step.data["tone"] == "epic"
-    retry = flow.client.calls[1]["messages"][-1]["content"]
-    assert "tone: must be 'epic'" in retry
-
-
-def test_other_tone_note_goes_to_world_notes(settings, client_for):
-    _, step = _tone_flow(settings, client_for, {**SHEET, "tone": "other"}, tone="other", tone_note="Dry and grim")
-    assert step.data["tone"] == "other" and step.data["world_notes"][-1] == "Dry and grim"
-    assert step.data["world_notes"].count("Dry and grim") == 1
-    already = {**SHEET, "tone": "other", "world_notes": ["Dry and grim"]}
-    _, step = _tone_flow(settings, client_for, already, tone="other", tone_note="Dry and grim")
-    assert step.data["world_notes"] == ["Dry and grim"]
-
-
-def test_tone_note_must_fit_a_note(settings, client_for):
-    for note in ("x" * (Limits().note_chars + 1), "two\nlines"):
-        flow = GenesisFlow(settings, client_for({}), print, threading.Event())
-        with pytest.raises(ValueError):
-            flow.start(Premise("Valdoria", "A grain world.", None, tone="other", tone_note=note))
-
-
-def test_unknown_tone_is_rejected(settings, client_for):
-    flow = GenesisFlow(settings, client_for({}), print, threading.Event())
-    with pytest.raises(ValueError, match="tone"):
-        flow.start(Premise("Valdoria", "A grain world.", None, tone="academic"))
+    return flow, flow.start(Premise("Valdoria", "A grain world.", None))
 
 
 def test_genesis_turn_gets_the_tone_guideline(settings, client_for):
-    (settings.prompts_dir / "Tone-epic.md").write_text("Sing it.\n", encoding="utf-8")
-    flow, _ = _tone_flow(settings, client_for, {**SHEET, "tone": "epic"}, tone="epic")
+    (settings.tone_dir / "Tone-epic.md").write_text("Sing it.\n", encoding="utf-8")
+    flow, _ = _tone_flow(replace(settings, tone="epic"), client_for)
     first = flow.client.calls[0]["messages"][0]["content"]
-    assert first.startswith("Tone guideline:\n\nSing it.") and payload_of(flow.client.calls[0])["tone"] == "epic"
+    assert first.startswith("Tone guideline:\n\nSing it.") and "tone" not in payload_of(flow.client.calls[0])
     assert "Tone guideline" not in flow.client.calls[0]["system"][0]["text"]
 
 
@@ -429,20 +389,33 @@ def test_genesis_turn_without_guideline_file_has_no_guideline(settings, client_f
     assert not flow.client.calls[0]["messages"][0]["content"].startswith("Tone guideline")
 
 
-def test_deny_can_change_description_tone_and_map(settings, client_for):
-    wf = _world_files()
-    wf["world.yaml"] = wf["world.yaml"].replace("tone: all-round", "tone: intrigue")
-    script = full_script(**{"chronicler:genesis_world": seq({"files": _files(wf)}), "chronicler:genesis_turn": seq(
-        {"question": None, "sheet": SHEET}, {"question": None, "sheet": {**SHEET, "tone": "intrigue"}})})
+def test_other_tone_makes_its_note_the_guideline(settings, client_for):
+    flow, _ = _tone_flow(replace(settings, tone="other", tone_note="Dry and grim"), client_for)
+    assert flow.client.calls[0]["messages"][0]["content"].startswith("Tone guideline:\n\nDry and grim\n\nYour input")
+
+
+def test_set_tone_reaches_the_next_call(settings, client_for):
+    (settings.tone_dir / "Tone-epic.md").write_text("Sing it.\n", encoding="utf-8")
+    script = {"chronicler:genesis_turn": seq({"question": None, "sheet": SHEET}, {"question": None, "sheet": SHEET})}
+    flow = GenesisFlow(settings, client_for(script), print, threading.Event())
+    flow.start(Premise("Valdoria", "A grain world.", None))
+    assert not flow.client.calls[0]["messages"][0]["content"].startswith("Tone guideline")
+    flow.set_tone("epic")
+    flow.deny("Change it.")
+    assert flow.client.calls[1]["messages"][0]["content"].startswith("Tone guideline:\n\nSing it.")
+
+
+def test_deny_can_change_description_and_map(settings, client_for):
+    script = full_script(**{"chronicler:genesis_turn": seq(
+        {"question": None, "sheet": SHEET}, {"question": None, "sheet": SHEET})})
     flow = flow_of(settings, client_for, script)
-    new = Premise("Valdoria", "A river world.", ("image/png", b"\x89PNG"), tone="intrigue")
+    new = Premise("Valdoria", "A river world.", ("image/png", b"\x89PNG"))
     flow.deny("", new)
     p = payload_of(flow.client.calls[-1])
-    assert p["description"] == "A river world." and p["tone"] == "intrigue"
+    assert p["description"] == "A river world."
     wid = flow.confirm()
     w = settings.worlds_home / wid
     assert "A river world." in read_text(w / "genesis/premise.md") and (w / "genesis/map.png").exists()
-    assert load_yaml(read_text(w / "genesis/sheet.yaml"))["tone"] == "intrigue"
 
 
 def test_deny_cannot_change_the_name(settings, client_for):
@@ -464,8 +437,8 @@ def test_failed_deny_keeps_the_old_premise(settings, client_for):
     flow = flow_of(settings, client_for, full_script(**{"chronicler:genesis_turn": seq(
         {"question": None, "sheet": SHEET}, {"question": None, "sheet": None}, {"question": None, "sheet": None})}))
     with pytest.raises(CallFailed):
-        flow.deny("", Premise("Valdoria", "A river world.", None, tone="epic"))
-    assert flow.premise.description == "A grain world." and flow.premise.tone == "all-round"
+        flow.deny("", Premise("Valdoria", "A river world.", None))
+    assert flow.premise.description == "A grain world."
     assert flow.sheet is not None
 
 
@@ -506,13 +479,3 @@ def test_genesis_audit_packet_carries_the_imagined_details(settings, client_for)
     first = call["messages"][0]["content"]
     first = first if isinstance(first, str) else first[0]["text"]
     assert "The Reach has three river-kingdoms." in first
-
-
-def test_other_tone_note_with_a_full_notes_list_is_a_correction_not_a_silent_overflow(settings, client_for):
-    full = {**SHEET, "tone": "other", "world_notes": [f"n{i}" for i in range(Limits().notes_max)]}
-    ok = {**full, "world_notes": full["world_notes"][:-1]}
-    flow = GenesisFlow(settings, client_for({"chronicler:genesis_turn": seq(
-        {"question": None, "sheet": full}, {"question": None, "sheet": ok})}), print, threading.Event())
-    step = flow.start(Premise("Valdoria", "A grain world.", None, tone="other", tone_note="Dry and grim"))
-    assert step.data["world_notes"][-1] == "Dry and grim" and len(step.data["world_notes"]) == Limits().notes_max
-    assert "tone note" in flow.client.calls[1]["messages"][-1]["content"]

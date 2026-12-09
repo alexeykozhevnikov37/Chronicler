@@ -311,13 +311,32 @@ def test_tone_guideline_reads_the_file_and_is_empty_otherwise(tmp_path):
     assert tone_guideline(tmp_path, "epic") == "Sing it.\n"
     assert tone_guideline(tmp_path, "intrigue") == ""        # no file
     assert tone_guideline(tmp_path, "realistic") == ""       # blank file
-    assert tone_guideline(tmp_path, "other") == "" and tone_guideline(tmp_path, None) == ""
+    assert tone_guideline(tmp_path, None) == "" and tone_guideline(None, "epic") == ""
+    assert tone_guideline(tmp_path, "epic", "ignored note") == "Sing it.\n"
+
+
+def test_the_note_of_the_other_tone_is_its_guideline(tmp_path):
+    from chronicler.prompts import tone_guideline
+    assert tone_guideline(tmp_path, "other", "  Dry and grim \n") == "Dry and grim"
+    assert tone_guideline(tmp_path, "other", "") == "" and tone_guideline(tmp_path, "other") == ""
 
 
 def test_the_four_tone_files_are_required_and_exist():
-    from chronicler.prompts import required_prompt_names
-    names = required_prompt_names()
+    from chronicler.config import TONE_DIR
+    from chronicler.prompts import required_prompt_names, required_tone_names, verify_tones
+    names = required_tone_names()
     for tone in ("all-round", "epic", "realistic", "intrigue"):
         assert f"Tone-{tone}.md" in names
-        assert (PROMPTS / f"Tone-{tone}.md").is_file()
+        assert (TONE_DIR / f"Tone-{tone}.md").is_file()
+        assert not (PROMPTS / f"Tone-{tone}.md").exists()
     assert "Tone-other.md" not in names
+    assert not [n for n in required_prompt_names() if n.startswith("Tone-")]
+    verify_tones(TONE_DIR)
+
+
+def test_missing_tone_file_fails_fast_and_names_the_file(tmp_path):
+    from chronicler.prompts import verify_tones
+    for n in ("all-round", "epic", "realistic"):
+        (tmp_path / f"Tone-{n}.md").write_text("x\n", encoding="utf-8")
+    with pytest.raises(FileNotFoundError, match="Tone-intrigue.md"):
+        verify_tones(tmp_path)

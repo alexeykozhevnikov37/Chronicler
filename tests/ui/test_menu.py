@@ -4,7 +4,7 @@ from dataclasses import replace
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox
 
-from chronicler.prefs import load_units, prefs_path
+from chronicler.prefs import load_tone, load_units, prefs_path
 
 TEXTS = ["To main menu", "Settings", "Exit"]
 
@@ -145,3 +145,71 @@ def test_units_are_applied_even_if_saving_them_fails(qtbot, window, world_view, 
     monkeypatch.setattr(app_module, "save_units", broken)
     window.set_units("US")
     assert window.settings.units == "US" and fake_session.units == "US"
+
+
+def test_tone_combo_starts_on_the_saved_value(qtbot, window, world_view):
+    window.settings = replace(window.settings, tone="other", tone_note="Dry and grim")
+    window.show_menu()
+    window.menu.settings_button.click()
+    assert [window.menu.tone_combo.itemText(i) for i in range(5)] == [
+        "all-round", "epic", "realistic", "intrigue", "other"]
+    assert window.menu.tone_combo.currentText() == "other" and window.menu.tone_note_edit.text() == "Dry and grim"
+    assert window.menu.tone_note_edit.isVisibleTo(window.menu)
+    assert window.menu.tone_note_edit.maxLength() == window.settings.limits.note_chars
+
+
+def test_tone_note_shows_for_other_only(qtbot, window, world_view):
+    window.show_menu()
+    window.menu.settings_button.click()
+    assert window.menu.tone_combo.currentText() == "all-round" and not window.menu.tone_note_edit.isVisibleTo(window.menu)
+    window.menu.tone_combo.setCurrentText("other")
+    assert window.menu.tone_note_edit.isVisibleTo(window.menu)
+    window.menu.tone_combo.setCurrentText("epic")
+    assert not window.menu.tone_note_edit.isVisibleTo(window.menu)
+
+
+def test_settings_page_saves_the_tone_for_the_world(qtbot, window, world_view, fake_session):
+    window.show_menu()
+    window.menu.settings_button.click()
+    window.menu.tone_combo.setCurrentText("epic")
+    assert window.settings.tone == "epic" and fake_session.tone == ("epic", "")
+    assert load_tone(prefs_path(), 200) == ("epic", "")
+    window.menu.tone_combo.setCurrentText("other")
+    window.menu.tone_note_edit.setText("Dry and grim")
+    window.menu.tone_note_edit.editingFinished.emit()
+    assert fake_session.tone == ("other", "Dry and grim") and window.settings.tone_note == "Dry and grim"
+    assert load_tone(prefs_path(), 200) == ("other", "Dry and grim")
+    assert load_units(prefs_path()) == "SI"       # the tone did not erase the units
+
+
+def test_settings_page_saves_the_tone_for_genesis(qtbot, window, fake_flow):
+    g = window.show_genesis()
+    _send_premise(g)
+    qtbot.waitUntil(lambda: g.current() == "sheet")
+    window.show_menu()
+    window.menu.settings_button.click()
+    window.menu.tone_combo.setCurrentText("intrigue")
+    assert fake_flow.tone == ("intrigue", "") and load_tone(prefs_path(), 200) == ("intrigue", "")
+
+
+def test_tone_is_a_setting_of_any_world_and_new_sessions_get_it(qtbot, window):
+    window.set_tone("realistic")
+    from chronicler.config import world_config
+    assert world_config(window.settings, "testia").tone == "realistic"
+
+
+def test_tone_note_is_cleaned_and_capped_and_dropped_for_other_tones(qtbot, window, world_view, fake_session):
+    window.set_tone("other", "  two\nlines " + "x" * 500)
+    assert "\n" not in window.settings.tone_note and len(window.settings.tone_note) <= window.settings.limits.note_chars
+    window.set_tone("epic", "ignored")
+    assert window.settings.tone_note == "" and fake_session.tone == ("epic", "")
+
+
+def test_tone_is_applied_even_if_saving_it_fails(qtbot, window, world_view, fake_session, monkeypatch):
+    import chronicler.ui.app as app_module
+
+    def broken(path, tone, note=""):
+        raise OSError("read-only home")
+    monkeypatch.setattr(app_module, "save_tone", broken)
+    window.set_tone("epic")
+    assert window.settings.tone == "epic" and fake_session.tone == ("epic", "")

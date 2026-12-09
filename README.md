@@ -51,7 +51,7 @@ logs_dir = "D:/Chronicler/logs"         # default: logs/ in the application fold
 **1. Create a world.** Choose **New world**.
 - Fill in the world name and a description. You can also add a map picture.
 - Answer up to three questions from the Chronicler.
-- Read the world sheet (tone, magic level, calendar, prolog). **Confirm** it, or **Deny** it and say what to change.
+- Read the world sheet (magic level, calendar, prolog). **Confirm** it, or **Deny** it and say what to change.
 - **Load world** reopens an existing world.
 
 **2. Act.** On the world screen, pick one of the **Next actions**:

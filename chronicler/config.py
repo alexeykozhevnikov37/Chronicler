@@ -4,7 +4,7 @@ import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
-from chronicler.prefs import load_units, prefs_path
+from chronicler.prefs import load_tone, load_units, prefs_path
 from chronicler.prompts import CHRONICLER_KINDS
 from chronicler.roles import DOMAIN_ROLES, ROLES
 
@@ -82,6 +82,7 @@ DEFAULT_MODELS: dict[str, str] = {
 }
 
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
+TONE_DIR = Path(__file__).resolve().parent.parent / "tone"
 LOGS_DIR = Path(__file__).resolve().parent.parent / "logs"
 
 _MODEL_KEYS = frozenset(ROLES) | {"chronicler"} | {chronicler_model_key(k) for k in CHRONICLER_KINDS}
@@ -99,6 +100,9 @@ class AppConfig:
     prompts_dir: Path = Path("prompts")
     limits: Limits = field(default_factory=Limits)
     units: str = "SI"
+    tone_dir: Path = Path("tone")
+    tone: str = "all-round"
+    tone_note: str = ""
 
     @property
     def world_rel(self) -> str:
@@ -117,6 +121,9 @@ class Settings:
     logs_dir: Path = LOGS_DIR
     limits: Limits = field(default_factory=Limits)
     units: str = "SI"
+    tone_dir: Path = TONE_DIR
+    tone: str = "all-round"
+    tone_note: str = ""
 
 
 def load_settings(path: Path | None = None) -> Settings:
@@ -142,16 +149,20 @@ def load_settings(path: Path | None = None) -> Settings:
     for k in ("branch", "remote"):
         if k in app:
             kwargs[k] = app[k]
-    if "prompts_dir" in app:
-        kwargs["prompts_dir"] = Path(app["prompts_dir"])
+    for k in ("prompts_dir", "tone_dir"):
+        if k in app:
+            kwargs[k] = Path(app[k])
     logs_dir = os.environ.get("CHRONICLER_LOG_DIR") or app.get("logs_dir")
     if logs_dir:
         kwargs["logs_dir"] = Path(logs_dir)
-    return Settings(models={**DEFAULT_MODELS, **models}, effort=effort, limits=Limits(**lim),
-                    units=load_units(prefs_path()), **kwargs)
+    limits = Limits(**lim)
+    tone, tone_note = load_tone(prefs_path(), limits.note_chars)
+    return Settings(models={**DEFAULT_MODELS, **models}, effort=effort, limits=limits,
+                    units=load_units(prefs_path()), tone=tone, tone_note=tone_note, **kwargs)
 
 
 def world_config(s: Settings, world_id: str) -> AppConfig:
     return AppConfig(repo=s.worlds_home / world_id, agent=s.worlds_home / ".agents" / world_id,
                      world=world_id, branch=s.branch, remote=s.remote, models=dict(s.models),
-                     effort=dict(s.effort), prompts_dir=s.prompts_dir, limits=s.limits, units=s.units)
+                     effort=dict(s.effort), prompts_dir=s.prompts_dir, limits=s.limits, units=s.units,
+                     tone_dir=s.tone_dir, tone=s.tone, tone_note=s.tone_note)

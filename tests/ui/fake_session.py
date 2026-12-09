@@ -19,6 +19,7 @@ class FakeSession:
         self.calls: list[tuple] = []
         self.closed = False
         self.units = "SI"
+        self.tone = ("all-round", "")
         self.span_error: str | None = None
         self.intervene_result = None   # a Rejected, to be returned instead of a message
         self.progress = lambda event: None   # the tests wire it to the runner
@@ -74,6 +75,10 @@ class FakeSession:
     def set_units(self, units: str) -> None:
         self.units = units
         self.calls.append(("set_units", units))
+
+    def set_tone(self, tone: str, note: str = "") -> None:
+        self.tone = (tone, note)
+        self.calls.append(("set_tone", tone, note))
 
     def stop(self) -> None:
         self.calls.append(("stop",))

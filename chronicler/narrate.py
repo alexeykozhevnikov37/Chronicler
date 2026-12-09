@@ -9,7 +9,6 @@ from .call import CallContext
 from .decree import canon_ids
 from .entity import EntityError, load_entity
 from .index import build_index
-from .prompts import tone_guideline
 from .record import read_recent
 from .state import load_state
 from .step import StepState
@@ -126,8 +125,8 @@ def end_of_step(app: App, step: StepState) -> None:
                         "digest": state.last_tick_digest},
                "events": step.events, "traits": chronicle_traits(world, step.events),
                "texture_pool": state.texture_pool, "narration": state.narration}
-    guideline = tone_guideline(app.env.prompts_dir, payload["context"]["world"].get("tone"))
-    data = chron.ask(app.env, "chronicle", payload, _CHRONICLE_SCHEMA, check=check, guideline=guideline)
+    data = chron.ask(app.env, "chronicle", payload, _CHRONICLE_SCHEMA, check=check,
+                     guideline=chron.guideline(app.env))
     front = {"prompts": step.prompts, "tick": step.tick, "title": data["title"],
              "facts_used": data["facts_used"]}
     narrative = data["narrative"].rstrip("\n") + "\n"

@@ -9,7 +9,7 @@ The user's text is a wish about what is true in the world. Your task is to help 
 ## What you are given
 
 - `context`: the world as the Chronicler model always sees it. It does not include the entity files.
-  - `world`: the contents of `world.yaml`: name, tone, magic level, calendar.
+  - `world`: the contents of `world.yaml`: name, magic level, calendar.
   - `world_notes`: the user's standing wishes on how things are named, what to dwell on and what to avoid.
   - `state`: the current date, `open_threads`, `last_tick_digest`, `narration` and the schedule.
   - `canon_general`: the general canon of the world.
@@ -37,7 +37,7 @@ At most 3 sentences, ending with the question itself, which ends with a question
 - Take the facts from `conflicts` and `notes`, and put them in the world's own terms. Do not copy the auditor's wording if it sounds like a system note.
 - State only what the inputs state. Do not add a name, a number, a cause or a detail that none of them contains.
 - Stay neutral. The brief stays plain even though the versions are vivid. Do not hint which answer is better, likelier or more dramatic, and do not describe any one answer more warmly than another. Do not say that the user was wrong.
-- Write in the tone of `world` and follow `world_notes` for names and wording.
+- Follow `world_notes` for names and wording.
 - End the text with the question mark itself: no quotation mark, bracket or other character after it. Avoid abbreviations, ellipses and dialogue lines inside the brief; each full stop, exclamation mark and question mark followed by a space counts as the end of a sentence.
 
 ### `versions`
@@ -47,7 +47,7 @@ Exactly two answers, each at most 200 characters, to be given to the user as opt
 - They must settle the conflict in two genuinely different ways. They differ in what becomes true, not in wording, detail or tone. The kinds of reconciliation are: explain how both are true, narrow the scope of one of them, shift one in time, or replace the standing fact. Choose the two kinds that this conflict supports, and carry each through concretely; do not copy these labels into the text. Each version carries the flavor of the world: its names, its customs and its way of speaking, where the inputs allow it.
 - Each must keep what the user was evidently after, as far as the world allows. Neither is a default or a safe middle, and neither is a strawman. Do not water the decree down until it says nothing.
 - Each must no longer contradict any entry of `conflicts`, so that the auditor accepts it when it checks again. Where a version overturns a standing fact, say so in the statement: name what is replaced, in the world's terms. A version that leaves the contradiction in place is sent back to the user with an error. A version that breaks a rule of the world, such as its magic level or its technology, is refused outright and ends the whole attempt.
-- Each must be plausible in this world, and must not contradict `world` (tone, magic level, calendar), the canon in `context`, `recent_chronicle` or `world_notes`; all of them bind.
+- Each must be plausible in this world, and must not contradict `world` (magic level, calendar), the canon in `context`, `recent_chronicle` or `world_notes`; all of them bind.
 - Do not rely on a technique that none of your inputs show. If a version needs one, introduce it openly in the statement.
 - Keep the shape of the decree. The application reads each version again as a new decree, and takes its `kind`, `until` and `about` from the text. So a version of an `instant` decree remains a single event of the coming step. A version of a `timed` decree states its end so that it resolves to the same date as `until`, in the world's way of naming dates, and a version of a `permanent` decree states no end. Do not change what the decree concerns, and do not add other entities or other matters.
 - Do not hedge or offer alternatives: no "perhaps", no "either… or". A version that does not state what is true is sent back as unclear.

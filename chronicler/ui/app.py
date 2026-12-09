@@ -14,8 +14,8 @@ from PySide6.QtWidgets import (QApplication, QLabel, QListWidget, QListWidgetIte
 from chronicler.config import Settings, load_settings
 from chronicler.genesis import GenesisFlow
 from chronicler.logs import setup_logging
-from chronicler.prefs import prefs_path, save_units
-from chronicler.prompts import verify_prompts
+from chronicler.prefs import clean_tone_note, prefs_path, save_tone, save_units
+from chronicler.prompts import verify_prompts, verify_tones
 from chronicler.runner import make_client
 from chronicler.session import SessionError, WorldSession
 from chronicler.ui.genesis_view import GenesisView
@@ -129,7 +129,7 @@ class MainWindow(QMainWindow):
 
     # ---- the menu overlay --------------------------------------------------
     def show_menu(self) -> None:
-        self.menu.open(self.settings.units)
+        self.menu.open(self.settings.units, self.settings.tone, self.settings.tone_note)
 
     def hide_menu(self) -> None:
         self.menu.hide()
@@ -162,6 +162,20 @@ class MainWindow(QMainWindow):
         flow = getattr(self.genesis_view, "_flow", None)
         if flow is not None:
             flow.set_units(units)
+
+    def set_tone(self, tone: str, note: str = "") -> None:
+        """Keep the tone and give it to the open world or Genesis for their next calls."""
+        note = clean_tone_note(note, self.settings.limits.note_chars) if tone == "other" else ""
+        self.settings = replace(self.settings, tone=tone, tone_note=note)
+        try:
+            save_tone(prefs_path(), tone, note)
+        except OSError:   # the choice still holds for this run
+            logger.exception("the tone preference could not be saved")
+        if self.session is not None:
+            self.session.set_tone(tone, note)
+        flow = getattr(self.genesis_view, "_flow", None)
+        if flow is not None:
+            flow.set_tone(tone, note)
 
     def _stop_work(self) -> None:
         self.runner.stop(self.session.stop if self.session else self.genesis_stop.set)
@@ -215,6 +229,7 @@ def main() -> int:
     settings = load_settings()
     setup_logging(settings.logs_dir, settings.limits)
     verify_prompts(settings.prompts_dir)
+    verify_tones(settings.tone_dir)
     app = QApplication(sys.argv)
     apply_font(app)
     clean_unfinished(settings)

@@ -10,7 +10,7 @@ from jsonschema import Draft202012Validator
 
 from .config import Limits, chronicler_model_key
 from .logs import log_call
-from .prompts import CHRONICLER_KINDS, chronicler_prompt_name, compose_system
+from .prompts import CHRONICLER_KINDS, chronicler_prompt_name, compose_system, tone_guideline
 from .report import ReportError, parse_report
 from .runner import CallFailed, ChronSession, Stopped
 from .state import load_state
@@ -31,6 +31,14 @@ class ChronEnv:
     stop: Callable[[], bool]
     call_log: list[dict]
     units: str = "SI"
+    tone_dir: Path | None = None
+    tone: str = "all-round"
+    tone_note: str = ""
+
+
+def guideline(env: ChronEnv) -> str:
+    """The tone guideline the user's setting asks for; empty when it has no text."""
+    return tone_guideline(env.tone_dir, env.tone, env.tone_note)
 
 
 def prompt_path(prompts_dir: Path, kind: str) -> Path:

@@ -109,6 +109,10 @@ class WorldSession:
         """The measuring system for the calls from now on."""
         self.app.cfg = replace(self.app.cfg, units=units)
 
+    def set_tone(self, tone: str, note: str = "") -> None:
+        """The tone for the calls from now on."""
+        self.app.cfg = replace(self.app.cfg, tone=tone, tone_note=note)
+
     def stop(self) -> None:
         self.app.stop.set()
 

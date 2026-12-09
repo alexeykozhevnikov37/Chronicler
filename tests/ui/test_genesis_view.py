@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 from chronicler.calendar import STANDARD_MONTHS, STANDARD_SEASONS
 from chronicler.genesis import GenesisFailed, Question, Sheet
 from chronicler.ui import texts
-from chronicler.ui.genesis_view import calendar_text
+from chronicler.ui.genesis_view import SHEET_ROWS, calendar_text
 from tests.ui.fake_flow import SHEET
 
 
@@ -37,7 +37,7 @@ def test_premise_page(qtbot, window):
 
 
 def test_question_then_sheet_then_deny(qtbot, window, fake_flow):
-    fake_flow.steps = [Question("How long are ticks?"), Sheet(SHEET), Sheet({**SHEET, "tone": "grim"})]
+    fake_flow.steps = [Question("How long are ticks?"), Sheet(SHEET), Sheet({**SHEET, "magic_notes": "Grim."})]
     g = window.show_genesis()
     g.name_edit.setText("Valdoria"); g.description_edit.setPlainText("A grain world.")
     g.send_button.click()
@@ -53,7 +53,7 @@ def test_question_then_sheet_then_deny(qtbot, window, fake_flow):
     assert g.changes_label.text() == "Things to change" and g.changes_edit.isVisible()
     assert not g.changes_send.isEnabled()
     g.changes_edit.setPlainText("Grimmer."); g.changes_send.click()
-    qtbot.waitUntil(lambda: g.sheet_fields["tone"].text() == "grim")
+    qtbot.waitUntil(lambda: g.sheet_fields["magic_notes"].text() == "Grim.")
     assert [c[:2] for c in fake_flow.calls] == [("start", "Valdoria"), ("answer", "Default."), ("deny", "Grimmer.")]
     assert not g.changes_edit.isVisible()
 
@@ -189,10 +189,10 @@ def test_deny_hides_confirm_and_deny(qtbot, window, fake_flow):
 
 def test_new_sheet_restores_the_buttons(qtbot, window, fake_flow):
     g = _sheet_page(qtbot, window, fake_flow)
-    fake_flow.steps = [Sheet({**SHEET, "tone": "epic"})]
+    fake_flow.steps = [Sheet({**SHEET, "magic_notes": "Epic."})]
     g.deny_button.click()
     g.changes_edit.setPlainText("Grimmer."); g.changes_send.click()
-    qtbot.waitUntil(lambda: g.sheet_fields["tone"].text() == "epic")
+    qtbot.waitUntil(lambda: g.sheet_fields["magic_notes"].text() == "Epic.")
     assert g.confirm_button.isVisible() and g.deny_button.isVisible()
     assert not g.changes_edit.isVisible() and g.changes_edit.toPlainText() == ""
 
@@ -244,56 +244,40 @@ def test_waiting_text_follows_the_progress(qtbot, window, fake_flow):
     qtbot.waitUntil(lambda: g.current() == "sheet")
 
 
-def test_premise_page_has_the_tone_selector(qtbot, window, fake_flow):
+def test_premise_page_has_no_tone_selector(qtbot, window, fake_flow):
     g = window.show_genesis()
-    assert [g.tone_box.itemText(i) for i in range(g.tone_box.count())] == [
-        "all-round", "epic", "realistic", "intrigue", "other"]
-    assert g.tone_box.currentText() == "all-round" and not g.tone_note_edit.isVisible()
-    g.tone_box.setCurrentText("other")
-    assert g.tone_note_edit.isVisible()
-    g.tone_box.setCurrentText("epic")
-    assert not g.tone_note_edit.isVisible()
+    assert not hasattr(g, "tone_box") and not hasattr(g, "tone_note_edit")
+    assert "tone" not in dict(SHEET_ROWS)
 
 
-def test_send_premise_carries_the_tone_and_the_note(qtbot, window, fake_flow):
+def test_send_premise_carries_the_name_the_description_and_the_map(qtbot, window, fake_flow):
     seen = []
     orig = fake_flow.start
     fake_flow.start = lambda p: (seen.append(p), orig(p))[1]
     g = window.show_genesis(); _fill(g)
-    g.tone_box.setCurrentText("other"); g.tone_note_edit.setText("Dry and grim")
     g.send_button.click()
     qtbot.waitUntil(lambda: g.current() == "sheet")
-    assert (seen[0].tone, seen[0].tone_note) == ("other", "Dry and grim")
-    seen.clear()
-    g.deny_button.click()
-    g.back_button.click()
-    g2 = window.show_genesis(); _fill(g2); g2.tone_box.setCurrentText("epic")
-    fake_flow.steps = [Sheet(SHEET)]
-    g2.send_button.click()
-    qtbot.waitUntil(lambda: g2.current() == "sheet")
-    assert seen[0].tone == "epic" and seen[0].tone_note == ""
+    assert (seen[0].name, seen[0].description, seen[0].image) == ("Valdoria", "A grain world.", None)
+    assert not hasattr(seen[0], "tone")
 
 
 def test_deny_block_is_prefilled_and_send_passes_a_premise(qtbot, window, fake_flow):
     g = _sheet_page(qtbot, window, fake_flow)
     g.deny_button.click()
-    assert g.deny_description_edit.toPlainText() == "A grain world." and g.deny_tone_box.currentText() == "all-round"
-    assert g.deny_map_button.isVisible() and not g.deny_note_edit.isVisible()
+    assert g.deny_description_edit.toPlainText() == "A grain world."
+    assert g.deny_map_button.isVisible() and not hasattr(g, "deny_tone_box")
     assert not g.changes_send.isEnabled()                # nothing changed, no text
     g.deny_description_edit.setPlainText("A river world.")
     assert g.changes_send.isEnabled()                    # a changed field is enough
-    g.deny_tone_box.setCurrentText("other")
-    assert g.deny_note_edit.isVisible()
-    g.deny_note_edit.setText("Wry.")
     fake_flow.steps = [Sheet({**SHEET, "prolog": "Second."})]
     g.changes_send.click()
     qtbot.waitUntil(lambda: g.sheet_fields["prolog"].text() == "Second.")
     call = fake_flow.calls[-1]
     assert call[0] == "deny" and call[1] == ""
     p = call[2]
-    assert (p.name, p.description, p.tone, p.tone_note) == ("Valdoria", "A river world.", "other", "Wry.")
+    assert (p.name, p.description) == ("Valdoria", "A river world.")
     g.deny_button.click()                                # the next Deny starts from the new premise
-    assert g.deny_description_edit.toPlainText() == "A river world." and g.deny_tone_box.currentText() == "other"
+    assert g.deny_description_edit.toPlainText() == "A river world."
 
 
 def test_failed_deny_keeps_the_changes_block_when_only_a_field_changed(qtbot, window, fake_flow):
@@ -314,12 +298,3 @@ def test_sheet_shows_the_imagined_details_one_per_line(qtbot, window, fake_flow)
 def test_sheet_shows_none_for_empty_imagined_details(qtbot, window, fake_flow):
     g = _sheet_page(qtbot, window, fake_flow, {**SHEET, "imagined": []})
     assert g.sheet_fields["imagined"].text() == "(none)"
-
-
-def test_deny_note_field_follows_the_open_block_not_window_visibility(qtbot, window, fake_flow):
-    g = _sheet_page(qtbot, window, fake_flow)
-    g.deny_button.click()
-    g.deny_tone_box.setCurrentText("other")
-    assert g.deny_note_edit.isVisible()
-    g.deny_tone_box.setCurrentText("epic")
-    assert not g.deny_note_edit.isVisible()

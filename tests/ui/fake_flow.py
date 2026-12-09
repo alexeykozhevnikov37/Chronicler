@@ -4,7 +4,7 @@ import threading
 from chronicler.genesis import Sheet
 
 SHEET = {
-    "name": "Valdoria", "tone": "hopeful", "magic": "low", "magic_notes": "Rare wells of light.",
+    "name": "Valdoria", "magic": "low", "magic_notes": "Rare wells of light.",
     "prolog": "Grain fills the valleys of Valdoria.",
     "world_notes": ["Keep the tone gentle.", "Few wars."],
     "imagined": ["The Reach has three river-kingdoms.", "Salt is traded by weight."],
@@ -23,6 +23,7 @@ class FakeFlow:
         self.block: threading.Event | None = None
         self.confirm_error: Exception | None = None
         self.units = "SI"
+        self.tone = ("all-round", "")
 
     def _next(self):
         if self.block is not None:
@@ -43,6 +44,10 @@ class FakeFlow:
     def set_units(self, units):
         self.units = units
         self.calls.append(("set_units", units))
+
+    def set_tone(self, tone, note=""):
+        self.tone = (tone, note)
+        self.calls.append(("set_tone", tone, note))
 
     def deny(self, changes, premise=None):
         self.calls.append(("deny", changes, premise))

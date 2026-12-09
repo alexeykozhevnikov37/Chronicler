@@ -246,3 +246,10 @@ def test_set_units_changes_what_the_next_call_gets(session):
     assert session.app.cfg.units == "SI"
     session.set_units("US")
     assert session.app.cfg.units == "US" and session.app.env.units == "US"
+
+
+def test_set_tone_changes_what_the_next_call_gets(session):
+    assert (session.app.cfg.tone, session.app.env.tone) == ("all-round", "all-round")
+    session.set_tone("other", "Dry and grim")
+    assert (session.app.env.tone, session.app.env.tone_note) == ("other", "Dry and grim")
+    assert session.app.env.tone_dir == session.app.cfg.tone_dir

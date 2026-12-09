@@ -1,9 +1,9 @@
 """The menu overlay of the Genesis and World screens (v10 §17.8): To main menu, Settings, Exit."""
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QStackedWidget,
+                               QVBoxLayout, QWidget)
 
-from chronicler.prefs import UNITS
+from chronicler.prefs import TONES, UNITS
 
 MENU_BUTTON = "☰"
 MENU_SIDE = 32
@@ -50,10 +50,17 @@ class MenuOverlay(QFrame):
         self.units_label = QLabel("Metric system")
         self.units_combo = QComboBox()
         self.units_combo.addItems(UNITS_ITEMS)
+        self.tone_label = QLabel("Tone")
+        self.tone_combo = QComboBox()
+        self.tone_combo.addItems(TONES)
+        self.tone_note_edit = QLineEdit()
+        self.tone_note_edit.setPlaceholderText("Describe the tone in one line")
+        self.tone_note_edit.setMaxLength(window.settings.limits.note_chars)
         self.back_button = QPushButton("Back")
         settings_page = QWidget()
         form = QVBoxLayout(settings_page)
-        for w in (self.units_label, self.units_combo, self.back_button):
+        for w in (self.units_label, self.units_combo, self.tone_label, self.tone_combo, self.tone_note_edit,
+                  self.back_button):
             form.addWidget(w)
 
         self.pages = QStackedWidget()
@@ -76,12 +83,24 @@ class MenuOverlay(QFrame):
         self.exit_button.clicked.connect(lambda: window.close())
         self.back_button.clicked.connect(lambda: self.pages.setCurrentIndex(0))
         self.units_combo.currentTextChanged.connect(lambda units: window.set_units(units))
+        self.tone_combo.currentTextChanged.connect(self._tone_changed)
+        self.tone_note_edit.editingFinished.connect(self._tone_changed)
         self.hide()
 
-    def open(self, units: str) -> None:
-        self.units_combo.blockSignals(True)
+    def _tone_changed(self) -> None:
+        tone = self.tone_combo.currentText()
+        self.tone_note_edit.setVisible(tone == "other")
+        self.main_window.set_tone(tone, self.tone_note_edit.text())
+
+    def open(self, units: str, tone: str, tone_note: str) -> None:
+        for w in (self.units_combo, self.tone_combo, self.tone_note_edit):
+            w.blockSignals(True)
         self.units_combo.setCurrentText(units)
-        self.units_combo.blockSignals(False)
+        self.tone_combo.setCurrentText(tone)
+        self.tone_note_edit.setText(tone_note)
+        self.tone_note_edit.setVisible(tone == "other")
+        for w in (self.units_combo, self.tone_combo, self.tone_note_edit):
+            w.blockSignals(False)
         self.pages.setCurrentIndex(0)
         self.fit()
         self.raise_()

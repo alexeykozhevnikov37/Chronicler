@@ -132,12 +132,10 @@ def test_chronicle_payload_has_traits(app):
     assert payload_of(call)["traits"] == {"karth": [{"what": "Grey-sailed barges.", "because": "the tar monopoly"}]}
 
 
-def _chronicle_first_message(app, tone, guideline):
-    from chronicler.textio import read_text, write_text
-    wy = app.main_world / "world.yaml"
-    write_text(wy, read_text(wy).replace("tone: plain", f"tone: {tone}"))
-    app.repo.commit_main("tone"); app.repo.tag_prompt(2); app.repo.push_prompt(2)
-    (app.cfg.prompts_dir / f"Tone-{tone}.md").write_text(guideline, encoding="utf-8")
+def _chronicle_first_message(app, tone, guideline, note=""):
+    from dataclasses import replace
+    app.cfg = replace(app.cfg, tone=tone, tone_note=note)
+    (app.cfg.tone_dir / f"Tone-{tone}.md").write_text(guideline, encoding="utf-8")
     wire(app)
     app.client = FakeClient(scripted_agent({**quiet_all(), **chron_defaults(),
         "economy": quiet_with(events=[EVT_ECO])}))
@@ -153,3 +151,8 @@ def test_chronicle_gets_the_tone_guideline_when_the_file_has_text(app):
 
 def test_chronicle_gets_no_guideline_from_a_blank_file(app):
     assert not _chronicle_first_message(app, "epic", "\n").startswith("Tone guideline")
+
+
+def test_chronicle_of_the_other_tone_gets_the_note(app):
+    first = _chronicle_first_message(app, "other", "", "Dry and grim")
+    assert first.startswith("Tone guideline:\n\nDry and grim\n\nYour input:")
