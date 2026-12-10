@@ -246,7 +246,6 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
 
 def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_domains: list[str],
                         roles_in_pass: list[str], mandatory_ids: set[str],
-                        event_ids: frozenset[str] | set[str] = frozenset(),
                         boundary_ids: frozenset[str] | set[str] = frozenset()) -> tuple[Verdict, CallRecord]:
     cfg, repo, limits = ctx.cfg, ctx.repo, ctx.cfg.limits
     main_w, agent_w = cfg.repo / cfg.world_rel, cfg.agent / cfg.world_rel
@@ -277,7 +276,7 @@ def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_dom
                 return None, [str(e)]
             return validate_verdict(data, mode=mode, roles_in_pass=roles_in_pass,
                                     mandatory_ids=mandatory_ids, index=ctx.index,
-                                    event_ids=event_ids, boundary_ids=boundary_ids)
+                                    boundary_ids=boundary_ids)
 
         verdict = _converse(session, render_brief(brief), check, limits, "verdict")
         merged: list[str] = []

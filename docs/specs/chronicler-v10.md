@@ -465,14 +465,11 @@ The levy was 400 men, not 500. This replaces the figure in the first paragraph.
 | `inbox` | All pending items addressed to this agent |
 | `open_threads`, `last_tick_digest` | From `state.yaml` |
 | `world_notes` | The whole of `world_notes.md` |
-| `upstream_events` | Events from earlier agents this tick, at most 12 lines |
 | `dossier.own` | Paths of own entity files, at most 25, each with a reason |
-| `dossier.foreign` | Index summaries of foreign entities, and at most 4 paths |
+| `dossier.foreign` | Index summaries of foreign entities, each with the `as_of` date of its file, and at most 4 paths |
 | `recently_ended` | Relevant tombstones from the last 5 ticks |
 | `revision` | Filled in a narrow call: errors to fix or items to apply |
 | `question`, `date` | Explore only |
-
-Upstream events are selected by the app in two passes: first those of importance 4 or more or touching a seed, then others touching dossier entities.
 
 ### 8.2 Brief for Continuity
 
@@ -583,7 +580,7 @@ Continuity rules on what is wrong and who must fix it. It never edits an entity 
 Input is the packet, built by the app and delivered as the brief:
 
 - the changes since the pass began, limited to entity folders and technology files (observations files are not in it), grouped by call, with each call's mode and period;
-- per call: mandatory items, events, inquiries, tagged log lines, shared proposals and the read log;
+- per call: mandatory items, the headline and the report, inquiries, tagged log lines, shared proposals and the read log;
 - pending inbox items;
 - index records for the entities touched, the entities they link to and the tombstones they reference;
 - mechanical findings: expired canon lines, canon lines whose entities have all ended, tombstone ids in changed text, requests unanswered for 3 ticks, pinned lines, violations carried over.
@@ -620,7 +617,7 @@ Writes in an audit:
 - deletions of expired and orphaned lines, and pins;
 - merges that keep each file within its cap.
 
-Verdict fields: `result`, `violations` (agent, file, rule, version that stands, fix), `mandatory`, `proposals`, `revivals`, `canon_changes`, `inquiries`, `pending`, `notes`.
+Verdict fields: `result`, `violations` (agent, file, rule, version that stands, fix), `mandatory`, `proposals`, `revivals`, `canon_changes`, `inquiries` (each with the `agent` whose call crossed the boundary, and the `boundary`), `pending`, `notes`.
 
 After the verdict, the app gives each violation one revision by the named agent, at most 3 per tick. A violation still open is carried to the next tick as an inbox item and pinned in canon at the next audit.
 
@@ -692,7 +689,7 @@ The tick:
 
 1. **Start.** Open the pass record. Rebuild the index, which archives ended entities and restores approved revivals. Move due schedule entries to the inbox. Commit.
 2. **Agents 1–7 in order.** For each: build the dossier and the brief, run the call (§10.1), and pause if the report lists an Inquiry (§10.9).
-3. **Follow-up round.** The app collects the urgent requests addressed to agents that have already run and serves at most 3, one per agent, highest importance first, each as a `revision` call. Requests raised in a follow-up are ordinary. Unserved urgent requests wait for the next tick.
+3. **Follow-up round.** The app collects the urgent requests addressed to agents that have already run and serves at most 3, one per agent, highest importance first, each as a `revision` call; until the Chronicler model chooses them, every urgent request ranks the same. Requests raised in a follow-up are ordinary. Unserved urgent requests wait for the next tick.
 4. **Audit.** Build the packet, call Continuity, merge its branch, record the verdict and apply it (§9.1).
 5. **End.** The Chronicler model reads this tick's reports with their corrections and the verdict notes, writes the tick digest and open threads and copies texture lines from the reports; the app advances `date`, ages the texture pool and commits.
 
@@ -716,9 +713,9 @@ Candidates for an agent's own files, in order, up to 40:
 1. Seeds: entities named in mandatory items, in the agent's pending inbox items, and own entity files it read beyond its minimal set in its last call.
 2. Own entities with a non-empty `ongoing` list.
 3. One hop of links from the seeds.
-4. Own entities in the affected regions.
+4. Own entities in the regions of the entities listed in this tick's earlier reports.
 5. Entities changed in the last 3 ticks.
-6. Entities named in upstream events.
+6. Own entities listed in the latest report of any agent, its own included.
 7. Own entities with the oldest `as_of`, to fill the remaining slots.
 
 The first 25 candidates are delivered as `dossier.own`; 4 of those slots are reserved for rule 7. When more qualify than fit, the files left unattended longest go first. Each file comes with its reason; for rule 7 the reason states how long ago the file was current, and the agent applies change for that whole gap.
@@ -817,7 +814,7 @@ Genesis runs from the New world screen (§17.2). Nothing is written to disk unti
 An Inquiry is raised only when the simulation needs a fact that only the user can give: the world leaves it undefined on purpose, and no rule lets an agent decide it. Large events that the rules allow are decided by the agents.
 
 1. **Detection.** An agent lists the question in `inquiries` and leaves the event out. Continuity reports late trips.
-2. **Pause.** The app writes `paused`: prompt, tick, agent reached, the step's span, the question, its lead-up, the raising event, deferred Inquiries and any pending instant decree. It commits, tags and, with a remote, pushes.
+2. **Pause.** The app writes `paused`: prompt, tick, agent reached, the step's span, the question, its lead-up (the headline of each report of this tick so far, with the agent's name), the raising agent, deferred Inquiries and any pending instant decree. It commits, tags and, with a remote, pushes.
 3. **Inquiry block.** The Chronicler model writes a brief of at most 3 sentences, ending with the question, and three answers of at most 200 characters each, worded in world terms like the brief:
    - option 1: the user's own text, which cannot be empty;
    - options 2 and 3: two different definitions of what is true;
@@ -825,7 +822,7 @@ An Inquiry is raised only when the simulation needs a fact that only the user ca
    The brief and the options are stored only in the message log (§17.4).
 4. **Answer.** While the answer is weighed, the World screen shows "The Chronicler thinks about Fate". Options 1–3 are a definition: it is preflighted (§9.2). `unclear`, `declined` or `needs_confirmation` returns to the same Inquiry block, with the same brief and options, and Continuity's `notes` as the error; `needs_confirmation` here does not open a confirmation block, the user rewrites or picks another option. Option 4 is a veto: the event does not happen and the boundary stays open; it is not preflighted.
 5. **Resume.** The answer becomes a mandatory item. For a definition, the raising agent applies it in a `revision` call; for a veto, no call is made. The tick continues with the agents after it. The audit records the answer and, for a definition, resolves the boundary.
-5. **Late trip.** After the answer, the tick is reset to the raising agent's commit and re-run from there. [Open]
+5. **Late trip.** Continuity names the `agent` whose call crossed the boundary and the `boundary`. After the answer, the tick is reset to the commit before that agent's call, which takes that agent's report file back with it, and re-run from there. [Open]
 
 ### 10.10 A call that fails outright
 
@@ -973,7 +970,7 @@ Model calls. This list is closed: anything not on it is code.
 | Wording of an Inquiry | Chronicler model | §10.9 |
 | Genesis questions; the world files; for each domain its canon, observations and starting entity files; the general canon | Chronicler model | §10.8 |
 
-Done by code: checking spans; writing `world_notes.md` from Intake's notes, with its numbering, sources and confirmation line; matching a typed decree reference; date arithmetic; the lock and the guard; every git operation; the order of agents and skipping Arcana; dossier building; upstream-event selection; brief and packet assembly; the tools and their policies; the read log; report validation; the lint; filing reports; inbox and schedule movement and the 3-tick rule; follow-up selection; call limits; the index, archive sweep and revival moves; mechanical findings for the packet; applying the verdict's revisions; the `facts_used` check; counters; commit subjects; tags; Rewind; failure handling.
+Done by code: checking spans; writing `world_notes.md` from Intake's notes, with its numbering, sources and confirmation line; matching a typed decree reference; date arithmetic; the lock and the guard; every git operation; the order of agents and skipping Arcana; dossier building; brief and packet assembly; the tools and their policies; the read log; report validation; the lint; filing reports; inbox and schedule movement and the 3-tick rule; follow-up selection; call limits; the index, archive sweep and revival moves; mechanical findings for the packet; applying the verdict's revisions; the `facts_used` check; counters; commit subjects; tags; Rewind; failure handling.
 
 The user's replies to the system's own questions are choices in a choice block (§17.5) or text. Text that states a fact (an Inquiry answer, a confirmation answer) is judged only by preflight, which may find it `unclear`; text that names a decree to replace is matched by code; text that answers a Genesis or Explore question is read by the Chronicler model that asked it.
 

@@ -8,7 +8,7 @@ from .textio import dump_yaml
 
 
 def build_brief(*, role: str, mode: str, cal: Calendar, period: Period | None, mandatory: list[dict],
-                inbox: list[InboxItem], state: State, world_notes: str, upstream: list[dict],
+                inbox: list[InboxItem], state: State, world_notes: str,
                 dossier: Dossier, recently_ended: list[dict], revision: list[str] | None = None,
                 question: str | None = None, date: str | None = None) -> dict:
     brief = {
@@ -23,8 +23,6 @@ def build_brief(*, role: str, mode: str, cal: Calendar, period: Period | None, m
         "open_threads": state.open_threads,
         "last_tick_digest": state.last_tick_digest,
         "world_notes": world_notes,
-        "upstream_events": [f"{e['id']} ({e['date']}, importance {e['importance']}) {e['summary']}"
-                            for e in upstream],
         "dossier": {
             "own": [{"path": i.path, "reason": i.reason} for i in dossier.own],
             "foreign": {"summaries": dossier.foreign_summaries, "paths": dossier.foreign_paths},

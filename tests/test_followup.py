@@ -49,7 +49,7 @@ def test_followup_requests_are_ordinary(app):  # noqa: F811
 
 def test_tick_state_round_trip():
     ts = TickState(3, "T3", Period(WorldDate(100, 1, 1), WorldDate(105, 1, 1)), False, [{"id": "D-1"}],
-                   ["environment", "economy"], [{"id": "evt-T3-env-1"}], ["environment"], 2, ["karth"],
+                   ["environment", "economy"], ["environment"], 2, ["karth"],
                    "economy", [], [], None, [{"name": "T3-1-environment", "merged": []}], calls=[], agents_done=True, spent=5)
     d = load_yaml(dump_yaml(ts.to_dict()))
     assert TickState.from_dict(d) == ts

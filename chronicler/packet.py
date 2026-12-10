@@ -25,7 +25,8 @@ def call_summary(rec: CallRecord) -> dict:
         "name": rec.name, "role": rec.role, "mode": rec.mode,
         "period": brief.get("period"),
         "mandatory": [m["id"] for m in brief.get("mandatory") or []],
-        "events": list(report.get("events") or []),
+        "headline": report.get("headline") or "",
+        "report": report.get("report") or "",
         "inquiries": list(report.get("inquiries") or []),
         "tagged_log": [ln for ln in log.split("\n") if any(t in ln for t in _TAGS)],
         "shared_proposals": list(report.get("shared_proposals") or []),
@@ -136,7 +137,7 @@ def build_packet(*, repo: Repo, cfg: AppConfig, world: Path, pass_id: str, perio
     domain = [c for c in calls if c["role"] != "continuity"]
     wr = cfg.world_rel
     paths = [posixpath.join(wr, f) for f in [*FOLDER.values(), "technology"]]
-    keys = ("name", "role", "mode", "period", "mandatory", "events", "inquiries", "tagged_log",
+    keys = ("name", "role", "mode", "period", "mandatory", "headline", "report", "inquiries", "tagged_log",
             "shared_proposals", "read_log")
     out_calls = []
     for c in domain:

@@ -12,13 +12,14 @@ from .calendar import Calendar, Period, parse_date, period_dict
 from .canon import parse_canon
 from .chron import ChronEnv
 from .config import AppConfig
-from .dossier import Dossier, DossierItem, build_dossier, select_upstream_events
+from .dossier import Dossier, DossierItem, build_dossier
 from .gitops import Repo
 from .inbox import load_inbox, save_inbox
 from .index import archive_sweep, build_index, restore, write_index
 from .packet import build_packet, call_summary, changed_domains
 from .record import CallRecord, PassRecord, ids_in, last_reads, read_recent, write_record
-from .roles import DOMAIN_ROLES, owner_of, role_of_event
+from .reports import latest_reports, reports_of_tick
+from .roles import DISPLAY, DOMAIN_ROLES, owner_of
 from .runner import CallFailed
 from .state import load_state, save_state
 from .verdict import Verdict
@@ -73,7 +74,6 @@ class TickState:
     zero_time: bool
     mandatory: list[dict]
     roles: list[str]
-    events: list[dict]
     ran: list[str]
     call_no: int
     start_active: list[str]
@@ -95,7 +95,7 @@ class TickState:
             "tick": self.tick, "pass_id": self.pass_id,
             "period": {"start": str(self.period.start), "end": str(self.period.end)},
             "zero_time": self.zero_time, "mandatory": self.mandatory, "roles": self.roles,
-            "events": self.events, "ran": self.ran, "call_no": self.call_no,
+            "ran": self.ran, "call_no": self.call_no,
             "start_active": self.start_active, "next_role": self.next_role, "notes": self.notes,
             "revivals": self.revivals, "verdict": self.verdict, "done": self.done,
             "agents_done": self.agents_done, "spent": self.spent, "moves": self.moves,
@@ -108,7 +108,7 @@ class TickState:
         period = Period(parse_date(str(d["period"]["start"])), parse_date(str(d["period"]["end"])))
         return cls(tick=int(d["tick"]), pass_id=str(d["pass_id"]), period=period,
                    zero_time=bool(d["zero_time"]), mandatory=list(d["mandatory"] or []),
-                   roles=list(d["roles"] or []), events=list(d["events"] or []),
+                   roles=list(d["roles"] or []),
                    ran=list(d["ran"] or []), call_no=int(d["call_no"]),
                    start_active=list(d["start_active"] or []), next_role=d.get("next_role"),
                    notes=list(d["notes"] or []), revivals=list(d["revivals"] or []),
@@ -142,7 +142,6 @@ def _sync(ts: TickState, ctx: CallContext) -> None:
 def _finish_call(ts: TickState, ctx: CallContext, rec: CallRecord) -> None:
     ts.calls.append(rec)
     ts.done.append(call_summary(rec))
-    ts.events.extend(rec.report.get("events") or [])
     _sync(ts, ctx)
 
 
@@ -184,7 +183,7 @@ def start_tick(app: App, cal: Calendar, period: Period, mandatory: list[dict]) -
     roles = [r for r in DOMAIN_ROLES if not (r == "arcana" and magic_none)]
     return TickState(
         tick=tick, pass_id=f"T{tick}", period=period, zero_time=False, mandatory=list(mandatory),
-        roles=roles, events=[], ran=[], call_no=0,
+        roles=roles, ran=[], call_no=0,
         start_active=[i for i, r in index.active.items() if r.status == "active"],
         next_role=None, notes=start_notes, revivals=[], verdict=None, done=[], moves=moves,
         log_start=len(app.call_log))
@@ -198,9 +197,9 @@ def _brief_and_dossier(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
     world_notes = read_text(world / "world_notes.md") if (world / "world_notes.md").exists() else ""
     today = ts.period.end if ts.zero_time else ts.period.start
     seeds = [a for i in pending for a in i.about] + extra_seeds
-    upstream_ids = [a for e in ts.events for a in e.get("affects") or []]
+    listed = [i for rf in latest_reports(world) for i in rf.entities]
     regions: list[str] = []
-    for i in upstream_ids:
+    for i in (i for rf in reports_of_tick(world, ts.tick) for i in rf.entities):
         r = ctx.index.active.get(i)
         if r is not None and r.region not in regions:
             regions.append(r.region)
@@ -208,14 +207,13 @@ def _brief_and_dossier(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
         dossier = build_dossier(
             role, ctx.index, cal, today, limits, seeds=seeds, regions=regions,
             recently_changed=list(ids_in(recent, "changed", limits.recent_change_ticks)),
-            upstream=upstream_ids, last_reads=last_reads(recent, role))
-    upstream = select_upstream_events(ts.events, seeds, [i.id for i in dossier.own], limits)
+            listed=listed, last_reads=last_reads(recent, role))
     recently_ended = select_recently_ended(
         ctx.index, ids_in(recent, "ended", limits.recently_ended_ticks), role,
-        set(seeds) | set(upstream_ids))
+        set(seeds) | set(listed))
     brief = build_brief(
         role=role, mode=ts.mode, question=ts.question, cal=cal, period=None if ts.zero_time else ts.period,
-        mandatory=ts.mandatory, inbox=pending, state=ctx.state, world_notes=world_notes, upstream=upstream,
+        mandatory=ts.mandatory, inbox=pending, state=ctx.state, world_notes=world_notes,
         dossier=dossier, recently_ended=recently_ended, revision=revision,
         date=str(ts.period.end) if ts.zero_time else None)
     return brief, dossier
@@ -253,7 +251,7 @@ def run_agents(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> list
             _sync(ts, ctx)
         _finish_call(ts, ctx, rec)
         triggers = [{"question": q["question"], "boundary": q["boundary"], "agent": role,
-                     "event": None, "late": False} for q in rec.report.get("inquiries") or []]
+                     "late": False} for q in rec.report.get("inquiries") or []]
         if triggers and ts.zero_time:
             ts.notes.extend(f"inquiry from {role}: {t['question']}" for t in triggers)
         elif triggers:
@@ -267,9 +265,7 @@ def run_agents(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> list
 
 def run_followups(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> None:
     limits = app.cfg.limits
-    event_importance = {e["id"]: e["importance"] for e in ts.events}
-    importance = {i.id: event_importance.get(i.source, 0) for i in ctx.inbox.items}
-    items = ctx.inbox.urgent_for_followup(ctx.ran, importance, limits.followups_per_tick)
+    items = ctx.inbox.urgent_for_followup(ctx.ran, {}, limits.followups_per_tick)
     recent = _recent(app, ts)
     for item in items:
         if ctx.spent + 1 >= limits.calls_per_tick:
@@ -299,7 +295,6 @@ def run_audit(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> Verdi
     brief = build_continuity_brief("audit", world_notes=world_notes, packet=packet)
     domains = changed_domains(ts.done)
     mandatory_ids = {m["id"] for m in ts.mandatory}
-    event_ids = {e["id"] for e in ts.events}
     general = world / "canon" / "general.md"
     boundary_ids = ({l.id for l in parse_canon(read_text(general), general=True).sections.get("boundaries", [])}
                     if general.is_file() else set())
@@ -309,7 +304,7 @@ def run_audit(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> Verdi
             ctx, "continuity",
             lambda: run_continuity_call(ctx, brief, "audit", changed_domains=domains,
                                         roles_in_pass=list(ctx.ran), mandatory_ids=mandatory_ids,
-                                        event_ids=event_ids, boundary_ids=boundary_ids),
+                                        boundary_ids=boundary_ids),
             ts.notes, reserve=0)
     finally:
         _sync(ts, ctx)
@@ -325,7 +320,7 @@ def apply_verdict(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
     world = app.main_world
     recent = _recent(app, ts)
     by_path = {r.path: r.id for r in ctx.index.active.values()}
-    first = role_of_event(verdict.inquiries[0]["event"]) if verdict.inquiries else None
+    first = verdict.inquiries[0]["agent"] if verdict.inquiries else None
     # A late trip that will pause the tick resets it, which discards any revision made now;
     # nothing is carried, and the re-run audit rules again.
     will_pause = (first is not None and not ts.zero_time and step is not None
@@ -362,11 +357,10 @@ def apply_verdict(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
     ts.revivals = [r["id"] for r in verdict.revivals if r["approved"]]
     ts.moves["revived"] = _union_ids(ts.moves["revived"], ts.revivals)
     if ts.zero_time:
-        ts.notes.extend(f"late inquiry: {q['event']} {q['boundary']}" for q in verdict.inquiries)
+        ts.notes.extend(f"late inquiry: {q['agent']} {q['boundary']}" for q in verdict.inquiries)
         return []
-    return [{"question": f"Late boundary trip by {q['event']} on {q['boundary']}.",
-             "boundary": q["boundary"], "agent": role_of_event(q["event"]), "event": q["event"],
-             "late": True} for q in verdict.inquiries]
+    return [{"question": f"Late boundary trip by {DISPLAY[q['agent']]} on {q['boundary']}.",
+             "boundary": q["boundary"], "agent": q["agent"], "late": True} for q in verdict.inquiries]
 
 
 def _union_ids(old: list[str], new: list[str]) -> list[str]:
@@ -437,14 +431,14 @@ def _maybe_pause(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
     id = f"I-{ctx.state.take('inquiry')}"
     ctx.state.paused = {
         "inquiry": {"id": id, "question": first["question"], "boundary": first["boundary"],
-                    "agent": first["agent"], "event": first["event"]},
+                    "agent": first["agent"]},
         "deferred": rest,
         "late": bool(first["late"]),
         "raise_base": ts.done[raising]["base"],
         "tick": ts.to_dict(),
         "step": {"prompts": list(step.prompts), "end": step.end, "inquiries": step.inquiries,
-                 "span": dict(step.span), "tick": step.tick, "events": copy.deepcopy(step.events)},
-        "lead_up": [e["summary"] for e in ts.events],
+                 "span": dict(step.span), "tick": step.tick},
+        "lead_up": [f"{DISPLAY[rf.role]}: {rf.headline}" for rf in reports_of_tick(world, ts.tick)],
     }
     write_record(world, _pass_record(app, ts, ctx, paused=True), resume=True)
     save_state(world, ctx.state)
@@ -473,8 +467,6 @@ def continue_tick(app: App, cal: Calendar, ts: TickState,
     record = end_tick(app, cal, ts, ctx)
     if step is not None:
         step.tick = ts.tick
-        step.events = [{k: e.get(k) for k in ("id", "date", "summary", "importance", "caused_by", "affects")}
-                       for e in ts.events]
     return record
 
 
@@ -486,7 +478,6 @@ def run_tick(app: App, cal: Calendar, period: Period, mandatory=(),
 def cut_before(ts: TickState, role: str) -> None:
     """Forget the tick from the tick call of `role` on, so that `role` runs again (a late trip)."""
     ts.done = ts.done[:_raising_index(ts.done, role)]
-    ts.events = [e for s in ts.done for e in s["events"]]
     before = ts.roles[:ts.roles.index(role)]
     ts.ran = [r for r in ts.ran if r in before]
     ts.next_role = role
@@ -521,7 +512,7 @@ def zero_pass_state(app: App, cal: Calendar, prompt: int, mandatory: list[dict],
     return TickState(
         tick=int(state.counters["tick"]), pass_id=f"P{prompt}",
         period=Period(cal.add_days(today, -1), today), zero_time=True, mandatory=list(mandatory),
-        roles=[r for r in DOMAIN_ROLES if r in roles], events=[], ran=[], call_no=0,
+        roles=[r for r in DOMAIN_ROLES if r in roles], ran=[], call_no=0,
         start_active=[i for i, r in build_index(app.main_world).active.items() if r.status == "active"],
         next_role=None, notes=[], revivals=[], verdict=None, done=[],
         log_start=len(app.call_log))

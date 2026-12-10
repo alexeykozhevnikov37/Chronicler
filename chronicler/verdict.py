@@ -7,7 +7,7 @@ from jsonschema import Draft202012Validator
 
 from .index import Index
 from .report import _STR, _STRS, _arr, _obj, _path
-from .roles import DOMAIN_ROLES, role_of_event
+from .roles import DOMAIN_ROLES
 
 _BOOL = {"type": "boolean"}
 
@@ -26,7 +26,7 @@ VERDICT_SCHEMA: dict = _obj(
     revivals=_arr(_obj(id=_STR, approved=_BOOL, reason=_STR)),
     canon_changes=_arr(_obj(file=_STR, action=_enum("added", "deleted", "merged", "replaced", "pinned"),
                             id=_STR)),
-    inquiries=_arr(_obj(event=_STR, boundary=_STR)),
+    inquiries=_arr(_obj(agent=_enum(*DOMAIN_ROLES), boundary=_STR)),
     pending=_STRS,
     preflight=_obj(status=_enum("accepted", "declined", "unclear", "needs_confirmation", "none"), conflicts=_STRS),
     notes=_STR,
@@ -56,8 +56,7 @@ def _schema_errors(data) -> list[str]:
 
 
 def validate_verdict(data: dict, *, mode: str, roles_in_pass: list[str], mandatory_ids: set[str],
-                     index: Index, event_ids: set[str] = frozenset(),
-                     boundary_ids: set[str] = frozenset()) -> tuple[Verdict | None, list[str]]:
+                     index: Index, boundary_ids: set[str] = frozenset()) -> tuple[Verdict | None, list[str]]:
     errors = _schema_errors(data)
     if errors:
         return None, errors
@@ -86,12 +85,9 @@ def validate_verdict(data: dict, *, mode: str, roles_in_pass: list[str], mandato
             if it["id"] not in index.tombstones:
                 errors.append(f"revivals[{i}].id: {it['id']!r} is not a tombstone")
         for i, it in enumerate(data["inquiries"]):
-            role = role_of_event(it["event"])
-            if role is None or role not in roles_in_pass:
-                errors.append(f"inquiries[{i}].event: {it['event']!r} is not an event of a role "
-                              f"that ran in this pass ({', '.join(roles_in_pass)})")
-            elif it["event"] not in event_ids:
-                errors.append(f"inquiries[{i}].event: {it['event']!r} is not an event of this pass")
+            if it["agent"] not in roles_in_pass:
+                errors.append(f"inquiries[{i}].agent: {it['agent']!r} did not run in this pass "
+                              f"({', '.join(roles_in_pass)})")
             if it["boundary"] not in boundary_ids:
                 errors.append(f"inquiries[{i}].boundary: {it['boundary']!r} is not an open boundary")
         if status != "none":

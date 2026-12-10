@@ -70,20 +70,18 @@ def test_note_inside_prompt_and_rewound(app):
 def test_last_span_and_hooks(app):
     seen = []
     app.end_of_tick = lambda ts, ctx: setattr(ctx.state, "open_threads", f"after {ts.tick}")
-    app.end_of_step = lambda step: seen.append((step.tick, step.span, [e["id"] for e in step.events]))
-    app.client = FakeClient(scripted_agent({**quiet_all(), "environment": quiet_with(events=[
-        {"id": "evt-T1-env-1", "date": "103-01-01", "summary": "The river Karth floods.",
-         "caused_by": [], "affects": ["karth"], "importance": 5}])}))
+    app.end_of_step = lambda step: seen.append((step.tick, step.span))
+    app.client = FakeClient(scripted_agent(quiet_all()))
     r = run_step(app, Span(years=60))
     s = load_state(app.main_world)
     assert s.last_span == {"years": 60, "months": 0, "days": 0} and s.open_threads == "after 1"
-    assert seen == [(1, {"years": 60, "months": 0, "days": 0}, ["evt-T1-env-1"])]
+    assert seen == [(1, {"years": 60, "months": 0, "days": 0})]
     assert r.tick.period.end == WorldDate(160, 1, 1)
     assert app.repo._m("log", "-1", "--format=%s").strip() == "[testia] P2 160-01-01 | end of step"
     assert app.repo.head() == app.repo.head("P-0002")
 
 
-def test_paused_step_keeps_span_ticks_events(app):
+def test_paused_step_keeps_span_and_tick(app):
     ended = []
     app.end_of_step = ended.append
     app.client = FakeClient(scripted_agent({**quiet_all(), "economy": raise_once("economy")}))

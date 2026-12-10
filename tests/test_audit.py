@@ -90,7 +90,7 @@ def test_moves_archived_and_chronicler_calls(app):
 
 def test_tickstate_moves_round_trip_and_default():
     from chronicler.calendar import Period, WorldDate
-    ts = TickState(1, "T1", Period(WorldDate(100, 1, 1), WorldDate(110, 1, 1)), False, [], [], [], [], 0,
+    ts = TickState(1, "T1", Period(WorldDate(100, 1, 1), WorldDate(110, 1, 1)), False, [], [], [], 0,
                    [], None, [], [], None, [], moves={"archived": ["a"], "revived": ["b"], "restored": []})
     d = ts.to_dict()
     assert TickState.from_dict(d).moves == ts.moves

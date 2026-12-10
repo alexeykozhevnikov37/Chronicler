@@ -44,7 +44,6 @@ class StepState:
     inquiries: int = 0
     span: dict = field(default_factory=_zero_span)   # {"years", "months", "days"}
     tick: int | None = None   # set when the step's tick finishes
-    events: list[dict] = field(default_factory=list)   # that tick's events
 
 
 def _span_dict(span: Span) -> dict:
@@ -218,8 +217,7 @@ def answer_inquiry(app: App, answer: Answer) -> StepResult | Refused:
         ts = TickState.from_dict(paused["tick"])
         sp = paused["step"]
         step = StepState([*sp["prompts"], prompt], str(sp["end"]), int(sp["inquiries"]),
-                         dict(sp.get("span") or _zero_span()), sp.get("tick"),
-                         list(sp.get("events") or []))
+                         dict(sp.get("span") or _zero_span()), sp.get("tick"))
         inq = paused["inquiry"]
         id, role, boundary = inq["id"], inq["agent"], inq["boundary"]
         late = bool(paused["late"])

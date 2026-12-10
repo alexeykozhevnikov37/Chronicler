@@ -10,7 +10,7 @@ from chronicler.roles import DOMAIN_ROLES, ROLES
 from chronicler.state import load_state
 from chronicler.textio import dump_yaml, load_yaml, read_text, write_text
 from chronicler.step import StepError, run_step
-from tests.fakes import (FakeClient, brief_of, first_user_text, is_first_turn, quiet_all,
+from tests.fakes import (FakeClient, brief_of, first_brief, first_user_text, is_first_turn, quiet_all,
                          quiet_with, role_of, scripted_agent)
 
 
@@ -81,12 +81,28 @@ def test_magic_none_skips_arcana(app_no_magic):
     assert "arcana" not in [role_of(c) for c in app_no_magic.client.calls]
 
 
-def test_upstream_reaches_later_agent(app):
-    app.client = FakeClient(scripted_agent({**quiet_all(), "environment": quiet_with(events=[
-        {"id": "evt-T1-env-1", "date": "103-01-01", "summary": "The river Karth floods.",
-         "caused_by": [], "affects": ["karth"], "importance": 5}])}))
+def test_later_agent_dossier_follows_earlier_reports(app):
+    for i in range(30):   # older files in another region: only the report brings karth-city in
+        write_text(app.main_world / "population" / f"p{i:02d}.md",
+                   f"---\nid: p{i:02d}\nname: P{i}\ntype: city\nstatus: active\nregion: highlands\n"
+                   f"summary: s\nlinks: []\nrefs: []\nongoing: []\nas_of: {50 + i}-01-01\n---\nb\n")
+    _publish(app)
+    app.client = FakeClient(scripted_agent({**quiet_all(), "environment": quiet_with(
+        headline="The river Karth floods.", entities=["karth-city"])}))
     run_step(app, Span(years=10))
-    assert "evt-T1-env-1" in first_user_text(app.client, "factions")
+    own = first_brief(app.client, "population")["dossier"]["own"]
+    assert {"path": "population/karth-city.md", "reason": "region lowlands"} in own
+
+
+def test_own_last_report_feeds_the_next_dossier(app):
+    app.client = FakeClient(scripted_agent({**quiet_all(), "factions": quiet_with(entities=["velm"])}))
+    run_step(app, Span(years=5))
+    # No file counts as changed recently in tick 2, so only the report can bring velm in by a rule.
+    app.cfg = replace(app.cfg, limits=replace(app.cfg.limits, recent_change_ticks=0))
+    app.client = FakeClient(scripted_agent(quiet_all()))
+    run_step(app, Span(years=5))
+    own = first_brief(app.client, "factions")["dossier"]["own"]
+    assert {"path": "factions/velm.md", "reason": "listed in a report"} in own
 
 
 def test_request_and_due_cross_ticks(app):

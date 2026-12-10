@@ -90,11 +90,8 @@ def inquiry_block(app, paused: dict) -> ChoiceBlock:
     limits = app.cfg.limits
     inq = paused["inquiry"]
     world = app.main_world
-    event = inq.get("event")
-    summaries = {e.get("id"): e.get("summary", "") for e in (paused.get("tick") or {}).get("events") or []}
     payload = {"context": chron.context(world), "question": inq["question"],
-               "boundary": _boundary(world, inq["boundary"]), "lead_up": paused["lead_up"],
-               "event": summaries.get(event, "") if event else ""}
+               "boundary": _boundary(world, inq["boundary"]), "lead_up": paused["lead_up"]}
 
     def check(data: dict) -> list[str]:
         return check_block(data["brief"], [*data["definitions"], data["does_not_happen"]], limits)

@@ -14,7 +14,7 @@ def test_one_call_from_branch_to_master(repo):
     L = Limits(); main_w, agent_w = repo.main / W, repo.agent / W
     period = Period(WorldDate(100, 1, 1), WorldDate(110, 1, 1))
     index = build_index(main_w)
-    d = build_dossier("factions", index, CAL, period.start, L, seeds=[], regions=[], recently_changed=[], upstream=[], last_reads=[])
+    d = build_dossier("factions", index, CAL, period.start, L, seeds=[], regions=[], recently_changed=[], listed=[], last_reads=[])
     own = [i.path for i in d.own]
 
     repo.start_call("T1-6-factions")

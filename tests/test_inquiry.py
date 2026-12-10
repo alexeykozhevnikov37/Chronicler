@@ -13,11 +13,11 @@ from tests.fakes import (QUESTION, FakeClient, brief_of, continuity_with, first_
                          text, verdict_text)
 from tests.test_audit import archive_entity
 
-POP_EVENT = {"id": "evt-T1-pop-1", "date": "105-01-01", "summary": "The highlands are settled.",
-             "caused_by": [], "affects": [], "importance": 3}
+POP_REPORT = {"headline": "The highlands are settled.", "report": "Clans settled the highlands in 105.",
+              "entities": ["karth-city"]}
 
 
-def late_once(event, boundary, revivals=()):
+def late_once(agent, boundary, revivals=()):
     """Continuity reports one late inquiry in its first audit, then behaves like `continuity_with()`."""
     seen = []
     base = continuity_with()
@@ -29,7 +29,7 @@ def late_once(event, boundary, revivals=()):
             ids = [m["id"] for m in brief.get("mandatory") or []]
             return [response(text(verdict_text(
                 mandatory=[{"id": i, "reflected": True} for i in ids],
-                inquiries=[{"event": event, "boundary": boundary}], revivals=list(revivals))))]
+                inquiries=[{"agent": agent, "boundary": boundary}], revivals=list(revivals))))]
         return base(files, kwargs)
     return script
 
@@ -55,10 +55,11 @@ def test_paused_state_round_trips(app):
     assert paused["tick"]["tick"] == 1 and paused["tick"]["ran"] == ["environment", "arcana", "population", "economy"]
     assert paused["tick"]["next_role"] == "culture" and paused["tick"]["call_no"] == 4
     assert paused["step"] == {"prompts": [r.prompt], "end": "110-01-01", "inquiries": 1,
-                              "span": {"years": 10, "months": 0, "days": 0}, "tick": None, "events": []}
+                              "span": {"years": 10, "months": 0, "days": 0}, "tick": None}
     assert paused["raise_base"] == paused["tick"]["done"][-1]["base"]
     assert paused["inquiry"] == {"id": "I-1", "question": QUESTION["question"], "boundary": "b-1",
-                                 "agent": "economy", "event": None}
+                                 "agent": "economy"}
+    assert paused["lead_up"] == ["Environment: Quiet.", "Arcana: Quiet.", "Population: Quiet.", "Economy: Quiet."]
     assert load_state(app.main_world).counters["inquiry"] == 2
 
 
@@ -155,12 +156,13 @@ def test_second_inquiry_is_asked_in_resumed_step(app):
 
 
 def test_late_trip_resets_to_raising_agent(app):
-    app.client = FakeClient(scripted_agent({**quiet_all(), "continuity": late_once("evt-T1-pop-1", "b-1"),
-                                            "population": quiet_with(events=[POP_EVENT])}))
+    app.client = FakeClient(scripted_agent({**quiet_all(), "continuity": late_once("population", "b-1"),
+                                            "population": quiet_with(**POP_REPORT)}))
     r = run_step(app, Span(years=10))
     assert r.paused["late"] is True and r.paused["inquiry"]["agent"] == "population"
-    assert r.paused["inquiry"]["event"] == "evt-T1-pop-1"
-    assert r.paused["inquiry"]["question"] == "Late boundary trip by evt-T1-pop-1 on b-1."
+    assert "event" not in r.paused["inquiry"]
+    assert r.paused["inquiry"]["question"] == "Late boundary trip by Population on b-1."
+    assert "Population: The highlands are settled." in r.paused["lead_up"]
     answer_inquiry(app, Answer("define", "The clans rule."))
     assert any("reset tick to before Population" in s for s in app.repo._m("log", "--format=%s").splitlines())
     pops = [brief_of(c) for c in app.client.calls if is_first_turn(c) and role_of(c) == "population"]
@@ -177,13 +179,13 @@ def test_late_trip_discards_revivals_of_the_reset_audit(app):
     archive_entity(app, "velm")
     revival = [{"id": "velm", "approved": True, "reason": "returns"}]
     app.client = FakeClient(scripted_agent({
-        **quiet_all(), "continuity": late_once("evt-T1-pop-1", "b-1", revivals=revival),
-        "population": quiet_with(events=[POP_EVENT])}))
+        **quiet_all(), "continuity": late_once("population", "b-1", revivals=revival),
+        "population": quiet_with(**POP_REPORT)}))
     r = run_step(app, Span(years=10))
     assert r.paused["late"] is True and r.paused["tick"]["revivals"] == []
     answer_inquiry(app, Answer("define", "The clans rule."))
     assert read_recent(app.main_world, 2, 1)[0]["revivals"] == []   # the re-run audit approved nothing
-    app.client = FakeClient(scripted_agent(quiet_all()))   # POP_EVENT is T1's and dated 105: invalid in the next tick
+    app.client = FakeClient(scripted_agent(quiet_all()))
     run_step(app, Span(years=1))
     assert not (app.main_world / "factions/velm.md").exists()
 
@@ -191,13 +193,12 @@ def test_late_trip_discards_revivals_of_the_reset_audit(app):
 def test_late_trip_reruns_every_role_after_the_raiser_despite_the_ceiling(app):
     app.cfg = replace(app.cfg, limits=replace(app.cfg.limits, calls_per_tick=10))
     conflict = quiet_with(
-        events=[{"id": "evt-T1-con-1", "date": "105-01-01", "summary": "Velm is conquered.",
-                 "caused_by": [], "affects": ["velm"], "importance": 5}],
+        headline="Velm is conquered.", entities=["velm"],
         inbox_out=[{"to": "factions", "kind": "effect", "about": ["velm"], "when": "105-01-01",
-                    "urgent": True, "text": "Velm is now ruled by Karth.", "source": "evt-T1-con-1"}])
+                    "urgent": True, "text": "Velm is now ruled by Karth.", "source": ""}])
     app.client = FakeClient(scripted_agent({
-        **quiet_all(), "continuity": late_once("evt-T1-pop-1", "b-1"),
-        "population": quiet_with(events=[POP_EVENT]), "conflict": conflict}))
+        **quiet_all(), "continuity": late_once("population", "b-1"),
+        "population": quiet_with(**POP_REPORT), "conflict": conflict}))
     run_step(app, Span(years=10))
     paused = load_state(app.main_world).paused
     assert paused["tick"]["call_no"] == 9 and paused["tick"]["spent"] == 9   # 7 agents, a follow-up, the audit
@@ -283,3 +284,23 @@ def test_end_of_step_failure_keeps_the_step_paused(app, exc):
         answer_inquiry(app, Answer("veto", VETO))
     assert app.repo.head() == head and app.repo.live_prompts() == live
     assert load_state(app.main_world).paused == paused
+
+
+def test_late_trip_resets_to_the_named_agent(app):
+    runs = []
+
+    def economy(files, kwargs):
+        if is_first_turn(kwargs) and brief_of(kwargs).get("mode") == "tick":
+            runs.append(len(runs) + 1)
+        return quiet_with(headline=f"Economy run {runs[-1]}.")(files, kwargs)
+
+    app.client = FakeClient(scripted_agent({**quiet_all(), "economy": economy,
+                                            "continuity": late_once("economy", "b-1")}))
+    r = run_step(app, Span(years=10))
+    assert r.paused["late"] is True and r.paused["inquiry"]["agent"] == "economy"
+    assert (app.main_world / "reports/economy.md").read_text(encoding="utf-8").count("Economy run 1.") == 1
+    answer_inquiry(app, Answer("define", "The clans rule."))
+    assert runs == [1, 2]
+    assert "Economy run 2." in (app.main_world / "reports/economy.md").read_text(encoding="utf-8")
+    assert "Economy run 1." not in (app.main_world / "reports/economy.md").read_text(encoding="utf-8")
+    assert load_state(app.main_world).paused is None

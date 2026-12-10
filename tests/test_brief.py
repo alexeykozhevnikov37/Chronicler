@@ -10,8 +10,6 @@ CAL = Calendar([(f"M{i:02d}", 30) for i in range(1, 13)], [])
 def _brief(**kw):
     args = dict(role="factions", mode="tick", cal=CAL, period=Period(WorldDate(100, 1, 1), WorldDate(110, 1, 1)),
                 mandatory=[], inbox=[], state=State(date="100-01-01"), world_notes="",
-                upstream=[{"id": "evt-T1-env-1", "date": "101-02-03", "importance": 4,
-                           "summary": "Floods."}],
                 dossier=Dossier([DossierItem("karth", "factions/karth.md", "ongoing")], [], []),
                 recently_ended=[])
     args.update(kw)
@@ -21,9 +19,9 @@ def _brief(**kw):
 def test_brief_keys_and_period(world):
     b = _brief()
     assert list(b) == ["role", "mode", "period", "mandatory", "inbox", "open_threads", "last_tick_digest",
-                       "world_notes", "upstream_events", "dossier", "recently_ended"]
+                       "world_notes", "dossier", "recently_ended"]
     assert b["period"] == {"from": "100-01-02", "to": "110-01-01"}
-    assert b["upstream_events"] == ["evt-T1-env-1 (101-02-03, importance 4) Floods."]
+    assert "upstream_events" not in b
     assert b["dossier"]["own"] == [{"path": "factions/karth.md", "reason": "ongoing"}]
 
 
@@ -50,3 +48,12 @@ def test_select_recently_ended(world):
     assert [g["id"] for g in got] == ["velm"]
     assert select_recently_ended(ix, {"velm"}, "economy", set()) == []
     assert [g["id"] for g in select_recently_ended(ix, {"velm"}, "economy", {"velm"})] == ["velm"]
+
+
+def test_foreign_summary_rows_carry_as_of(world):
+    from chronicler.dossier import build_dossier
+    from chronicler.config import Limits
+    d = build_dossier("factions", build_index(world), CAL, WorldDate(100, 1, 1), Limits(), seeds=[],
+                      regions=[], recently_changed=[], listed=["karth-city"], last_reads=[])
+    row = _brief(dossier=d)["dossier"]["foreign"]["summaries"][0]
+    assert row["id"] == "karth-city" and row["as_of"]

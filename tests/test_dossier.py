@@ -13,7 +13,7 @@ def many(world, n):
                    f"summary: s\nlinks: []\nrefs: []\nongoing: []\nas_of: {50 + i}-01-01\n---\nb\n")
 
 def build(world, role="factions", **kw):
-    args = dict(seeds=[], regions=[], recently_changed=[], upstream=[], last_reads=[]); args.update(kw)
+    args = dict(seeds=[], regions=[], recently_changed=[], listed=[], last_reads=[]); args.update(kw)
     return build_dossier(role, build_index(world), CAL, WorldDate(100, 1, 1), Limits(), **args)
 
 def test_small_domain_gets_everything(world):
@@ -46,15 +46,16 @@ def test_ongoing_and_links(world):
     assert d.own[0].reason == "linked to karth"
 
 def test_foreign(world):
-    d = build(world, seeds=["karth-city"], last_reads=["conflicts/border-feud.md", "factions/velm.md"])
-    assert d.foreign_paths == ["conflicts/border-feud.md", "population/karth-city.md"]
+    d = build(world, listed=["karth-city"], last_reads=["conflicts/border-feud.md", "factions/velm.md"])
+    assert d.foreign_paths == ["conflicts/border-feud.md"]
     assert {s["id"] for s in d.foreign_summaries} == {"karth-city"}
+    assert all(s["as_of"] for s in d.foreign_summaries)
     assert d.own[0].id == "velm" and d.own[0].reason == "read last call"
 
-def test_upstream_selection():
-    ev = [{"id": f"e{i}", "importance": imp, "affects": aff} for i, (imp, aff) in enumerate(
-        [(2, ["x"]), (5, ["y"]), (1, ["karth"]), (3, ["velm"]), (2, ["z"])])]
-    out = select_upstream_events(ev, seeds=["karth"], dossier_ids=["velm"], limits=Limits())
-    assert [e["id"] for e in out] == ["e1", "e2", "e3"]
-    big = [{"id": f"b{i}", "importance": 5, "affects": []} for i in range(20)]
-    assert len(select_upstream_events(big, [], [], Limits())) == 12
+
+def test_listed_entities_enter_the_dossier(world):
+    many(world, 40)
+    d = build(world, listed=["f39"])
+    assert d.own[0].id == "f39" and d.own[0].reason == "listed in a report"
+    d = build(world, regions=["north"])
+    assert d.own[0].reason == "region north"

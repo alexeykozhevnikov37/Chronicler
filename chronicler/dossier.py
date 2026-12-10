@@ -1,12 +1,9 @@
-"""Dossier rule (spec §10.4) and upstream event selection (spec §8.1)."""
+"""Dossier rule (spec §10.4)."""
 from dataclasses import dataclass, field
 
 from .calendar import Calendar, WorldDate, parse_date
 from .config import Limits
 from .index import Index, Record
-
-# Spec §8.1: pass 1 keeps events of importance 4 or higher.
-UPSTREAM_IMPORTANCE_MIN = 4
 
 _UNPARSEABLE = (10 ** 18, 0, 0)
 
@@ -43,7 +40,7 @@ def _link_targets(rec: Record) -> set:
 
 def build_dossier(role: str, index: Index, cal: Calendar, today: WorldDate, limits: Limits, *,
                   seeds: list[str], regions: list[str], recently_changed: list[str],
-                  upstream: list[str], last_reads: list[str]) -> Dossier:
+                  listed: list[str], last_reads: list[str]) -> Dossier:
     own = {r.id: r for r in index.active.values()
            if r.owner == role and r.status == "active"}
     seed_recs = [index.active[s] for s in seeds
@@ -63,7 +60,7 @@ def build_dossier(role: str, index: Index, cal: Calendar, today: WorldDate, limi
         (lambda r: (f"linked to {s}" if (s := linked_seed(r)) else None)),
         (lambda r: f"region {r.region}" if r.region in regions else None),
         (lambda r: "changed recently" if r.id in recently_changed else None),
-        (lambda r: "named in upstream events" if r.id in upstream else None),
+        (lambda r: "listed in a report" if r.id in listed else None),
     ]
     candidates: list[tuple[str, str]] = []
     seen: set = set()
@@ -102,14 +99,14 @@ def build_dossier(role: str, index: Index, cal: Calendar, today: WorldDate, limi
         return r if r and r.status == "active" and r.owner != role else None
 
     f_ids: list[str] = []
-    wanted = list(seeds) + list(upstream)
+    wanted = list(seeds) + list(listed)
     for it in items:
         wanted += [t for t in _link_ids(own[it.id])]
     for i in wanted:
         if i not in f_ids and foreign(i):
             f_ids.append(i)
     summaries = [{"id": r.id, "name": r.name, "type": r.type, "owner": r.owner,
-                  "summary": r.summary} for r in map(foreign, f_ids)]
+                  "summary": r.summary, "as_of": r.as_of} for r in map(foreign, f_ids)]
 
     by_path = {r.path: r for r in index.active.values()}
     paths: list[str] = []
@@ -127,16 +124,3 @@ def build_dossier(role: str, index: Index, cal: Calendar, today: WorldDate, limi
 def _link_ids(rec: Record) -> list:
     return [l["to"] for l in rec.links if isinstance(l, dict) and l.get("to")]
 
-
-def select_upstream_events(events: list[dict], seeds: list[str], dossier_ids: list[str],
-                           limits: Limits) -> list[dict]:
-    seed_set, dossier_set = set(seeds), set(dossier_ids)
-
-    def hits(e, s):
-        return bool(set(e.get("affects") or []) & s)
-
-    first = [e for e in events
-             if (e.get("importance") or 0) >= UPSTREAM_IMPORTANCE_MIN or hits(e, seed_set)]
-    ids = {id(e) for e in first}
-    second = [e for e in events if id(e) not in ids and hits(e, dossier_set)]
-    return (first + second)[:limits.upstream_events]

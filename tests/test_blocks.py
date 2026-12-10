@@ -61,7 +61,7 @@ def test_inquiry_block_from_model(app):
     app.client = FakeClient(scripted_agent({"chronicler:inquiry_block": lambda kw: [chron_json(
         {"brief": "The passes empty. Who rules the highlands?", "definitions": ["The clans.", "A king."],
          "does_not_happen": "No one claims them yet."})]}))
-    b = inquiry_block(app, {"inquiry": {"question": "Who rules?", "boundary": "b-1", "event": None},
+    b = inquiry_block(app, {"inquiry": {"question": "Who rules?", "boundary": "b-1"},
                             "lead_up": ["Snow fell."]})
     assert b.options == ["The clans.", "A king.", "No one claims them yet."]
     assert payload_of(app.client.calls[0])["boundary"]["id"] == "b-1"

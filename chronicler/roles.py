@@ -52,13 +52,3 @@ def owner_of(path: str) -> str | None:
         return _BY_FOLDER.get(parts[0])
     return None
 
-
-def role_of_event(event_id: str) -> str | None:
-    """The role whose CODE is the third dash-separated part of evt-<pass>-<code>-<n>."""
-    parts = event_id.split("-")
-    if len(parts) < 4 or parts[0] != "evt":
-        return None
-    for role, code in CODE.items():
-        if code == parts[2]:
-            return role
-    return None

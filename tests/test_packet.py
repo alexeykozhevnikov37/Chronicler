@@ -32,8 +32,8 @@ def test_findings(world):
 
 def test_packet_groups_calls(ctx):  # noqa: F811
     ctx.client = FakeClient(scripted_agent({"factions": quiet_with(
-        events=[{"id": "evt-T1-fac-1", "date": "105-01-01", "summary": "A new council.", "caused_by": [],
-                 "affects": ["karth"], "importance": 3}], log="[contradiction] the river was dry\nfine")}))
+        headline="A new council.", report="Karth seats a council in 105.",
+        log="[contradiction] the river was dry\nfine")}))
     rec = run_agent_call(ctx, "factions", {"mode": "tick", "mandatory": [{"id": "D-1"}]},
                          ["factions/karth.md"], [])
     s = load_yaml(dump_yaml(call_summary(rec)))
@@ -44,6 +44,8 @@ def test_packet_groups_calls(ctx):  # noqa: F811
     assert list(p) == ["pass", "period", "mandatory", "calls", "pending", "index", "findings"]
     assert p["mandatory"] == [{"id": "D-1", "text": "Ban.", "kind": "instant"}]
     c = p["calls"][0]
+    assert c["headline"] == "A new council." and c["report"] == "Karth seats a council in 105."
+    assert "events" not in c
     assert c["mandatory"] == ["D-1"] and c["tagged_log"] == ["[contradiction] the river was dry"]
     assert "factions/karth.md" in c["diff"]
     assert {r["id"] for r in p["index"]["records"]} == {"karth", "karth-city"}
@@ -87,7 +89,7 @@ def test_index_slice_tombstones_and_errors(ctx):  # noqa: F811
 
 
 def _summary(role, merged, commit, name="n"):
-    return {"name": name, "role": role, "mode": "tick", "period": None, "mandatory": [], "events": [],
+    return {"name": name, "role": role, "mode": "tick", "period": None, "mandatory": [], "headline": "", "report": "",
             "inquiries": [], "tagged_log": [], "shared_proposals": [], "read_log": [],
             "merged": merged, "base": "", "commit": commit}
 
