@@ -9,11 +9,12 @@ import difflib
 import hashlib
 import os
 import shutil
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 
-from chronicler.gitops import IDENTITY_EMAIL, GitError, Repo
+from chronicler.gitops import IDENTITY_EMAIL, GitError, GuardResult, Repo, RewindResult
+from chronicler.textio import write_text
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,7 @@ class _Remote:
     commits: dict[str, _Commit] = field(default_factory=dict)
     refs: dict[str, str] = field(default_factory=dict)
     tags: dict[str, str] = field(default_factory=dict)
+    broken: bool = False                                      # unreachable: fetch fails
 
 
 @dataclass
@@ -143,6 +145,27 @@ class FakeRepo(Repo):
     @staticmethod
     def reset_all() -> None:
         _MODELS.clear()
+
+    def add_foreign_commit(self, path: str, text: str) -> str:
+        """Tamper helper: a commit on the main branch by someone other than the Chronicler."""
+        write_text(self.main / path, text)
+        tree = _read_tree(self.main)
+        c = self._new_commit("by hand", tree, self._model.refs.get(self.branch))
+        c = replace(c, email="tester@example.com")
+        self._model.commits[c.sha] = c
+        self._model.refs[self.branch] = c.sha
+        return c.sha
+
+    def drop_remote(self) -> None:
+        m = self._model
+        m.remote = None
+        m.refs.pop(f"{self.remote}/{self.branch}", None)
+
+    def break_remote(self) -> None:
+        self._model.remote.broken = True
+
+    def empty_remote(self) -> None:
+        self._model.remote = _Remote()
 
     def attach_remote(self) -> None:
         if self._model.remote is None:
@@ -407,6 +430,9 @@ class FakeRepo(Repo):
         m = self._model
         if m.remote is None:
             return
+        if m.remote.broken:
+            raise GitError(f"git fetch -q --prune --tags {self.remote} failed (128): "
+                           "unable to access the remote repository")
         track = f"{self.remote}/{self.branch}"
         sha = m.remote.refs.get(self.branch)
         if sha is None:
@@ -418,3 +444,67 @@ class FakeRepo(Repo):
             if tag not in m.tags:
                 self._copy_history(tsha, m.remote.commits, m.commits)
                 m.tags[tag] = tsha
+
+    # ---- guard and rewind --------------------------------------------------
+    def _foreign_commits(self, base: str) -> list[str]:
+        return [c.sha for c in self._range(f"{base}..HEAD") if c.email != IDENTITY_EMAIL]
+
+    def guard(self) -> GuardResult:
+        m = self._model
+        try:
+            self.fetch()
+        except GitError as e:
+            return GuardResult(False, None, f"fetch failed: {e}")
+        self._park_agent()
+        for b in self.call_branches():
+            m.refs.pop(self._call_ref(b), None)
+        abandoned = None
+        live = self.live_prompts()
+        if live:
+            tag = f"P-{live[-1]:04d}"
+            if self._dirty(self.main) or self.head() != self.head(tag):
+                foreign = self._foreign_commits(tag)
+                if foreign:
+                    return GuardResult(False, None, "commits not made by the Chronicler: "
+                                       + ", ".join(foreign))
+                self.commit_main("Chronicler: unfinished work")
+                abandoned = f"abandoned/{self.head()[:8]}"
+                m.tags[abandoned] = self.head()
+                self.reset_main(tag)
+                self._park_agent()          # a parked agent folder is clean at any branch position
+        if not self.has_remote():
+            return GuardResult(True, abandoned, None)
+        remote = m.refs.get(f"{self.remote}/{self.branch}")
+        if not remote:
+            return GuardResult(False, abandoned, f"remote branch {self.remote}/{self.branch} not found; "
+                               "push the first prompt before running")
+        if remote != self.head():
+            return GuardResult(False, abandoned,
+                               f"{self.branch} differs from {self.remote}/{self.branch}")
+        return GuardResult(True, abandoned, None)
+
+    def rewind(self) -> RewindResult:
+        m = self._model
+        live = self.live_prompts()
+        if len(live) < 2:
+            raise GitError("nothing to rewind: only Genesis remains")
+        target, previous = f"P-{live[-1]:04d}", f"P-{live[-2]:04d}"
+        foreign = self._foreign_commits(previous)
+        if foreign:
+            raise GitError("commits not made by the Chronicler: " + ", ".join(foreign))
+        commits = self.commit_count(f"{previous}..HEAD")
+        rewound = f"rewound/{target}"
+        m.tags[rewound] = self.head()
+        del m.tags[target]
+        remote = m.remote
+        if remote is not None:
+            self._copy_history(m.tags[rewound], m.commits, remote.commits)
+            remote.tags.pop(target, None)
+            remote.tags[rewound] = m.tags[rewound]
+        self.reset_main(previous)
+        if remote is not None:
+            head = self.head()
+            self._copy_history(head, m.commits, remote.commits)
+            remote.refs[self.branch] = head
+            m.refs[f"{self.remote}/{self.branch}"] = head
+        return RewindResult(live[-1], previous, commits)

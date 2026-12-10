@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 from chronicler.gitops import Repo
+from chronicler.textio import write_text
 
 
 def build_genesis_repo(repo_cls: type[Repo], world: Path, tmp_path: Path, with_remote: bool = True,
@@ -32,3 +33,45 @@ def build_genesis_repo(repo_cls: type[Repo], world: Path, tmp_path: Path, with_r
     r.push_prompt(1)
     r.setup_agent_folder()
     return r
+
+
+class Tamper:
+    """Things a user or a broken network does to the repository, on either backend."""
+
+    def __init__(self, repo: Repo, tmp_path: Path):
+        self.repo = repo
+        self.tmp_path = tmp_path
+
+    def _git(self, *args: str, cwd: Path | None = None) -> None:
+        subprocess.run(["git", *args], cwd=cwd or self.repo.main, check=True)
+
+    def add_foreign_commit(self, path: str, text: str) -> str:
+        """A commit on the main branch that the Chronicler did not make; returns its sha."""
+        if hasattr(self.repo, "add_foreign_commit"):
+            return self.repo.add_foreign_commit(path, text)
+        write_text(self.repo.main / path, text)
+        self._git("add", "-A")
+        self._git("commit", "-q", "-m", "by hand")
+        return self.repo.head()
+
+    def drop_remote(self) -> None:
+        if hasattr(self.repo, "drop_remote"):
+            self.repo.drop_remote()
+        else:
+            self._git("remote", "remove", self.repo.remote)
+
+    def break_remote(self) -> None:
+        """The remote cannot be reached any more."""
+        if hasattr(self.repo, "break_remote"):
+            self.repo.break_remote()
+        else:
+            self._git("remote", "set-url", self.repo.remote, str(self.tmp_path / "nowhere.git"))
+
+    def empty_remote(self) -> None:
+        """The remote exists but holds no branch."""
+        if hasattr(self.repo, "empty_remote"):
+            self.repo.empty_remote()
+        else:
+            empty = self.tmp_path / "empty.git"
+            self._git("init", "-q", "--bare", "-b", "master", str(empty))
+            self._git("remote", "set-url", self.repo.remote, str(empty))

@@ -6,9 +6,9 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from chronicler.gitops import GitError, Repo
+from chronicler.gitops import GuardResult, GitError, Repo
 from chronicler.textio import write_text
-from tests.repo_builders import build_genesis_repo
+from tests.repo_builders import Tamper, build_genesis_repo
 
 
 @pytest.fixture(params=["fake", pytest.param("real", marks=pytest.mark.git)])
@@ -22,6 +22,11 @@ def any_cls(request, git_env):
 @pytest.fixture
 def any_repo(any_cls, world, tmp_path):
     return build_genesis_repo(any_cls, world, tmp_path)
+
+
+@pytest.fixture
+def tamper(any_repo, tmp_path):
+    return Tamper(any_repo, tmp_path)
 
 
 def test_commit_main_returns_none_when_clean(any_repo):
@@ -353,3 +358,108 @@ def test_history_text_omits_finished_call_commits(any_repo):
     any_repo.finish_call("c1")
     text = any_repo.history_text()
     assert "orphan-call-line" not in text and "orphan subject" not in text
+
+
+def test_guard_abandons_unfinished_work(any_repo):
+    repo = any_repo
+    assert repo.guard() == GuardResult(True, None, None)
+    repo.start_call("T2-1-factions")
+    write_text(repo.main / "state.yaml", "date: 105-01-01\n")
+    repo.commit_main("tick")
+    write_text(repo.main / "inbox.yaml", "[]\n# dirty\n")
+    g = repo.guard()
+    assert g.ok and g.abandoned.startswith("abandoned/") and repo.call_branches() == []
+    assert g.abandoned in repo._tags()
+    assert repo.head() == repo.head("P-0001")
+    assert repo.is_clean() and repo.is_clean(agent=True)
+
+
+def test_guard_blocks_on_foreign_commit(any_repo, tamper):
+    sha = tamper.add_foreign_commit("note.txt", "hi")
+    head = any_repo.head()
+    tags = any_repo._tags()
+    g = any_repo.guard()
+    assert not g.ok and g.abandoned is None and sha in g.blocked
+    assert (any_repo.main / "note.txt").exists()
+    assert any_repo.head() == head and any_repo._tags() == tags
+
+
+def test_unpushed_tag_and_special_tags_survive_guard(any_repo):
+    repo = any_repo
+    write_text(repo.main / "state.yaml", "date: 110-01-01\n")
+    repo.commit_main("tick")
+    repo.tag_prompt(2)                                   # not pushed
+    repo.guard()  # blocked: master not pushed yet; tags must survive anyway
+    assert repo.live_prompts() == [1, 2] and repo.next_prompt() == 3
+    repo.push_prompt(2)
+    write_text(repo.main / "state.yaml", "date: 120-01-01\n")
+    repo.commit_main("tick2")
+    g = repo.guard()                                     # abandons tick2
+    assert g.abandoned
+    repo.rewind()
+    repo.guard()
+    tags = repo._tags()
+    assert "rewound/P-0002" in tags and g.abandoned in tags and repo.next_prompt() == 3
+
+
+def test_prompts_and_rewind(any_repo):
+    repo = any_repo
+    assert repo.live_prompts() == [1] and repo.next_prompt() == 2
+    with pytest.raises(GitError):
+        repo.rewind()                                   # Genesis cannot be rewound
+    write_text(repo.main / "state.yaml", "date: 110-01-01\n")
+    repo.commit_main("tick")
+    repo.tag_prompt(2)
+    repo.push_prompt(2)
+    r = repo.rewind()
+    assert (r.number, r.back_to, r.commits) == (2, "P-0001", 1)
+    assert repo.live_prompts() == [1] and repo.next_prompt() == 3 and repo.head() == repo.head("P-0001")
+    assert repo.is_clean()
+    assert repo.guard().ok                              # remote was force-pushed too
+
+
+def test_no_remote_guard_and_push(any_cls, world, tmp_path):
+    r = build_genesis_repo(any_cls, world, tmp_path, with_remote=False)
+    assert not r.has_remote() and r.guard().ok
+    r.fetch()
+    assert r.show("P-0001", "world.yaml").startswith("name: Testia")
+    r.tag_prompt(2)
+    r.push_prompt(2)
+    r.rewind()
+    assert r.live_prompts() == [1]
+
+
+def test_drop_remote_makes_guard_pass_without_remote(any_repo, tamper):
+    tamper.drop_remote()
+    assert not any_repo.has_remote()
+    assert any_repo.guard().ok
+
+
+def test_has_remote(any_repo):
+    assert any_repo.has_remote()
+
+
+def test_rewind_refuses_foreign_commits(any_repo, tamper):
+    write_text(any_repo.main / "state.yaml", "date: 110-01-01\n")
+    any_repo.commit_main("tick")
+    any_repo.tag_prompt(2)
+    any_repo.push_prompt(2)
+    tamper.add_foreign_commit("note.txt", "hi")
+    with pytest.raises(GitError, match="commits not made by the Chronicler"):
+        any_repo.rewind()
+    assert any_repo.live_prompts() == [1, 2]
+
+
+def test_guard_reports_failed_fetch(any_repo, tamper):
+    tamper.break_remote()
+    head = any_repo.head()
+    r = any_repo.guard()
+    assert r.ok is False and r.abandoned is None and r.blocked.startswith("fetch failed:")
+    assert any_repo.head() == head
+
+
+def test_guard_blocks_when_remote_branch_missing(any_repo, tamper):
+    tamper.empty_remote()
+    r = any_repo.guard()
+    assert r == GuardResult(False, None, "remote branch origin/master not found; "
+                                         "push the first prompt before running")
