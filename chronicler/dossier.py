@@ -1,4 +1,5 @@
 """Dossier rule (spec §10.4)."""
+import re
 from dataclasses import dataclass, field
 
 from .calendar import Calendar, WorldDate, parse_date
@@ -124,3 +125,30 @@ def build_dossier(role: str, index: Index, cal: Calendar, today: WorldDate, limi
 def _link_ids(rec: Record) -> list:
     return [l["to"] for l in rec.links if isinstance(l, dict) and l.get("to")]
 
+
+
+def _in_question(question: str, rec: Record) -> bool:
+    """True when the id, the name or an alias of the record occurs in the question as whole words."""
+    for name in (rec.id, rec.name, *rec.aliases):
+        name = str(name).strip()
+        if name and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", question, re.IGNORECASE):
+            return True
+    return False
+
+
+def explore_dossier(role: str, index: Index, question: str, limits: Limits) -> Dossier:
+    """What an Explore call is handed, picked from the question by name (design §8)."""
+    active = [r for r in _sorted(index.active.values()) if r.status == "active"]
+    own = {r.id: r for r in active if r.owner == role}
+    named = [r.id for r in own.values() if _in_question(question, r)]
+    chosen = list(named)
+    for r in own.values():
+        if r.id not in chosen and any(r.id in _link_targets(own[n]) or n in _link_targets(r)
+                                      for n in named):
+            chosen.append(r.id)
+    items = [DossierItem(i, own[i].path, "named in the question" if i in named else "linked to a named one")
+             for i in chosen[:limits.dossier_own]]
+    foreign = [r for r in active if r.owner != role and _in_question(question, r)]
+    summaries = [{"id": r.id, "name": r.name, "type": r.type, "owner": r.owner,
+                  "summary": r.summary, "as_of": r.as_of} for r in foreign]
+    return Dossier(items, summaries, [r.path for r in foreign][:limits.dossier_foreign_paths])

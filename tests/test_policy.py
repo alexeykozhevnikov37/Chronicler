@@ -78,3 +78,14 @@ def test_reports_access():
         assert not can_write(role, "reports/economy.md")
     assert not can_read("continuity", "reports/economy.md")
     assert classify("economy", "reports/notes.md") is None
+
+
+def test_explore_reads_chronicle_and_own_archive():
+    paths = ("chronicle/P-0001-100-01-01.md", "_archive/economy/x.md")
+    for p in paths:
+        assert can_read("economy", p, "explore") and not can_read("economy", p)
+    assert classify("economy", "chronicle/P-0001-100-01-01.md") == "chronicle"
+    for p in ("_archive/factions/x.md", "ticks/0001.md"):
+        assert not can_read("economy", p, "explore")
+    assert not can_read("continuity", "chronicle/P-0001-100-01-01.md", "explore")
+    assert not can_write("economy", "chronicle/P-0001-100-01-01.md")

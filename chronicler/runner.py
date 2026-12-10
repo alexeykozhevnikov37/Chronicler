@@ -154,7 +154,7 @@ class AgentSession(_Session):
         self.inline_minimal = inline_minimal
 
     def _tool_schemas(self) -> list[dict] | None:
-        return tool_schemas(self.box.role)
+        return tool_schemas(self.box.role, self.box.read_mode)
 
     def start(self, brief_text: str) -> str:
         self.started = datetime.now(timezone.utc).isoformat(timespec="seconds")

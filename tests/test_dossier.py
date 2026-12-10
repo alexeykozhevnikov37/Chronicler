@@ -59,3 +59,18 @@ def test_listed_entities_enter_the_dossier(world):
     assert d.own[0].id == "f39" and d.own[0].reason == "listed in a report"
     d = build(world, regions=["north"])
     assert d.own[0].reason == "region north"
+
+
+def test_explore_dossier_matches_names_aliases_and_ids(world):
+    idx = build_index(world)
+    d = explore_dossier("factions", idx, "How does the Grain Kingdom tax Karth City?", Limits())
+    assert [i.path for i in d.own] == ["factions/karth.md"]
+    assert d.foreign_paths == ["population/karth-city.md"]
+    assert [s["id"] for s in d.foreign_summaries] == ["karth-city"]
+    only_alias = explore_dossier("factions", idx, "What does the grain kingdom want?", Limits())
+    assert [i.id for i in only_alias.own] == ["karth"] and only_alias.foreign_paths == []
+    nothing = explore_dossier("factions", idx, "Is Karthage rich?", Limits())
+    assert nothing == Dossier()
+    assert explore_dossier("factions", idx, "", Limits()) == Dossier()
+    linked = explore_dossier("conflicts", idx, "Tell me about karth", Limits())
+    assert linked.own == [] and linked.foreign_paths == ["factions/karth.md"]

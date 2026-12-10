@@ -228,3 +228,52 @@ def test_tool_schemas_by_role():
     assert "list_files" not in [t["name"] for t in tool_schemas("continuity")]
     assert [t["name"] for t in tool_schemas("economy")][-1] == "list_files"
     assert len(tool_schemas("economy")) == len(tool_schemas("continuity")) + 1
+
+
+def test_explore_box_keeps_its_reads_after_a_revision(world):
+    from chronicler.textio import write_text
+    write_text(world / "chronicle" / "P-0001-100-01-01.md", "A pass.\n")
+    b = box(world, mode="explore")
+    b.begin_revision()
+    path = "chronicle/P-0001-100-01-01.md"
+    assert b.read_files([path])["files"] == {path: "A pass.\n"}
+    assert path in [e.path for e in b.read_log]
+    assert path in box(world).read_files([path])["errors"]
+
+
+def test_read_only_box_refuses_writes(world):
+    b = ToolBox("factions", world, [], "explore", Limits(), read_only=True)
+    for path in ("factions/karth.md", "observations/factions.md"):
+        with pytest.raises(ToolError, match="A step is paused: this call may not write."):
+            b.write_files(files(path))
+    assert b.written == []
+
+
+def test_list_files_in_an_explore_call(world):
+    from chronicler.textio import write_text
+    write_text(world / "chronicle" / "P-0001-100-01-01.md", "A pass.\n")
+    write_text(world / "chronicle" / "P-0002-100-02-01.md", "Another.\n")
+    write_text(world / "_archive" / "factions" / "old.md", "---\nid: old\nname: Old\ntype: state\n---\n")
+    write_text(world / "_archive" / "economy" / "e.md", "---\nid: e\nname: E\ntype: market\n---\n")
+    b = box(world, mode="explore")
+    assert b.list_files("chronicle").splitlines() == ["chronicle/P-0001-100-01-01.md",
+                                                      "chronicle/P-0002-100-02-01.md"]
+    assert b.list_files("_archive/factions") == "_archive/factions/old.md | Old | state"
+    assert b.read_log == []
+    for bad in ("_archive/economy", "_archive", "_archive/factions/", "_archive\\factions", "../chronicle",
+                "/chronicle", "_archive/factions/../economy"):
+        with pytest.raises(ToolError):
+            b.list_files(bad)
+    t = box(world)
+    for folder in ("chronicle", "_archive/factions"):
+        with pytest.raises(ToolError):
+            t.list_files(folder)
+
+
+def test_explore_schema_widens_the_folder_enum():
+    def enum(role, mode):
+        return tool_schemas(role, mode)[-1]["input_schema"]["properties"]["folder"]["enum"]
+    assert "chronicle" not in enum("factions", "tick")
+    assert {"chronicle", "_archive/factions"} <= set(enum("factions", "explore"))
+    assert "_archive/economy" not in enum("factions", "explore")
+    assert tool_schemas("continuity", "explore") == tool_schemas("continuity")

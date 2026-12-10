@@ -504,7 +504,7 @@ A sub-agent reaches files only through three tools, and a domain agent has a fou
 |---|---|
 | `read_necessary_files` | Returns the role's minimal set in one result. The app inserts this call and its result into the conversation at the start of every call; the agent does not choose whether to call it. |
 | `read_files(paths)` | Returns `{files: {path: text}, errors: {path: reason}}` for the paths given. Each path passes the role's policy and the world-folder check on its own: a path that fails appears in `errors` only and the others are returned. At most `Limits.tool_batch_files` paths per call; there is no limit on the number of calls. |
-| `list_files(folder)` | Domain agents only; Continuity does not have it. `folder` is one of the seven domain folders; any other value is an error result. Returns one line per active entity file of that folder, `<path> | <name> | <type>`, sorted by path, or `(no files)` for an empty folder. A file whose frontmatter cannot be parsed is listed by its path alone. The folder is read from the agent folder, so a file the agent wrote in the same call is listed. Archived files are not listed. A listing is not a read: it is not written to the read log and does not make a file a seed (§10.4). |
+| `list_files(folder)` | Domain agents only; Continuity does not have it. `folder` is one of the seven domain folders; any other value is an error result. Returns one line per active entity file of that folder, `<path> | <name> | <type>`, sorted by path, or `(no files)` for an empty folder. A file whose frontmatter cannot be parsed is listed by its path alone. The folder is read from the agent folder, so a file the agent wrote in the same call is listed. Archived files are not listed. In an `explore` call (§8.6) the folder may also be `chronicle`, which lists the chronicle entries by path, or `_archive/<the agent's own folder>`, which lists the agent's archived files as `<path> | <name> | <type>`; the match is exact, so no other path, no other role's archive and nothing with `..`, a backslash or a leading `/` is accepted. In any other call both are refused. A listing is not a read: it is not written to the read log and does not make a file a seed (§10.4). |
 | `write_files(files)` | Writes a batch of whole files, each `{path, content}`, inside the role's write area. The batch is all or nothing: the app checks every entry first (path, write area, content is a string, no path twice, the distinct-file cap of a revision or Explore call counted over the whole batch, no writes in a preflight call) and writes nothing if any entry fails; the error names every bad entry. At most `Limits.tool_batch_files` files per call. |
 
 Minimal set:
@@ -516,7 +516,7 @@ Policy:
 
 | Role | May read | May write |
 |---|---|---|
-| Domain agent | Its minimal set, any active entity file of any domain, every observations file and every report file | Its own folder, its own technology file, its own observations file; no report file |
+| Domain agent | Its minimal set, any active entity file of any domain, every observations file and every report file; in an `explore` call also the chronicle entries (`chronicle/<x>.md`) and the archived files of its own folder (`_archive/<its folder>/<x>.md`) | Its own folder, its own technology file, its own observations file; no report file |
 | Continuity | All canon, all technology, any active entity file, `_archive/`; no observations file, no report file | `canon/`, `technology/general.yaml` |
 | No sub-agent | `world_notes.md` (its text is in the brief), `state.yaml`, `inbox.yaml`, `index.yaml`, `ticks/`, `chronicle/`, `genesis/` | Anything else |
 
@@ -554,6 +554,10 @@ Limits enforced by the tools:
 | `explore` | Adding description of the present state so a question can be answered | At most 5 files. No status changes or technology changes, no new entity files, and no change to `links`, `ongoing` or `as_of`. In the agent's observations file it may change one line and not the header (§7.10); the file counts as one of the 5. |
 | `audit` | Continuity, at the end of every pass | — |
 | `preflight` | Continuity, before a decree or Inquiry answer reaches the agents | No write tool |
+
+What a call may read is decided by the call kind it was built as, for the whole call: an `explore` call that is later asked for a revision keeps its chronicle and archive reads. A call may also be built read-only, as when a step is paused: its `write_files` fails at once with "A step is paused: this call may not write." and nothing is written, not even the agent's observations file.
+
+For an `explore` call the app picks the files an agent is handed from the question, by code: the agent's own active entities whose id, name or alias occurs in the question as whole words, ignoring case, then its own entities linked to or from those, at most `Limits.dossier_own`; and the summaries of foreign entities that occur in the question, with at most `Limits.dossier_foreign_paths` of their paths.
 
 ### 8.7 Precedence and conflicts
 

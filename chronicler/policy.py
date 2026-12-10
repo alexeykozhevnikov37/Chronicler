@@ -80,6 +80,11 @@ def _reports(path: str) -> str | None:
     return None
 
 
+def _chronicle(path: str) -> bool:
+    parts = path.split("/")
+    return len(parts) == 2 and parts[0] == "chronicle" and parts[1].endswith(".md") and len(parts[1]) > 3
+
+
 def _tech(path: str) -> str | None:
     parts = path.split("/")
     if len(parts) == 2 and parts[0] == "technology" and parts[1].endswith(".yaml") and len(parts[1]) > 5:
@@ -97,6 +102,8 @@ def classify(role: str, path: str) -> str | None:
         return "archive"
     if _canon(path) is not None:
         return "canon"
+    if _chronicle(path):
+        return "chronicle"
     if _observations(path) is not None:
         return "observations"
     if _reports(path) is not None:
@@ -106,10 +113,16 @@ def classify(role: str, path: str) -> str | None:
     return None
 
 
-def can_read(role: str, path: str) -> bool:
+def can_read(role: str, path: str, mode: str = "tick") -> bool:
+    """`mode` is the mode the call was built in; in an `explore` call a domain role also reads the
+    chronicle and the archive of its own folder."""
     cls = classify(role, path)
     if cls is None:
         return False
+    if cls == "chronicle":
+        return mode == "explore" and role in DOMAIN_ROLES
+    if cls == "archive" and mode == "explore" and role in DOMAIN_ROLES:
+        return path.split("/")[1] == FOLDER[role]
     if cls in ("own", "foreign", "world"):
         return True
     if cls in ("observations", "reports"):

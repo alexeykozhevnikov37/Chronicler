@@ -1,4 +1,5 @@
 """The file tools an agent may call (batch read and write), with a read log."""
+import copy
 import random
 from dataclasses import dataclass
 from pathlib import Path
@@ -63,11 +64,14 @@ def minimal_set(role: str, dossier_own: list[str], dossier_foreign: list[str],
 
 
 class ToolBox:
-    def __init__(self, role: str, world: Path, minimal: list[str], mode: str, limits: Limits):
+    def __init__(self, role: str, world: Path, minimal: list[str], mode: str, limits: Limits,
+                 read_only: bool = False):
         self.role = role
         self.world = Path(world)
         self.minimal = list(minimal)
         self.mode = mode
+        self.read_mode = mode  # fixed at construction: decides reads and listings, also after begin_revision
+        self.read_only = read_only
         self.limits = limits
         self.read_log: list[ReadEntry] = []
         self.written: list[str] = []
@@ -102,7 +106,7 @@ class ToolBox:
         return out
 
     def _read_one(self, path: str) -> tuple[str, str]:
-        p, full = self._resolve(path, can_read)
+        p, full = self._resolve(path, lambda r, q: can_read(r, q, self.read_mode))
         if not full.is_file():
             raise ToolError(f"file {p!r} does not exist")
         try:
@@ -134,9 +138,9 @@ class ToolBox:
         """One line `<path> | <name> | <type>` per entity file of a domain folder, read from the agent folder.
 
         A listing is not a read: nothing goes to the read log."""
-        folders = {FOLDER[r] for r in DOMAIN_ROLES}
+        folders = set(listable_folders(self.role, self.read_mode))
         if not isinstance(folder, str) or folder not in folders:
-            raise ToolError(f"list_files needs one of the domain folders: {', '.join(sorted(folders))}.")
+            raise ToolError(f"list_files needs one of these folders: {', '.join(sorted(folders))}.")
         lines = []
         for file in sorted((self.world / folder).glob("*.md")):
             if not file.is_file():
@@ -151,6 +155,8 @@ class ToolBox:
 
     def write_files(self, files: list[dict]) -> list[str]:
         """Write a batch of files, all or none. The error names every bad entry."""
+        if self.read_only:
+            raise ToolError("A step is paused: this call may not write.")
         if self.mode == "preflight":
             raise ToolError(f"writes are not allowed in {self.mode} mode")
         if not isinstance(files, list):
@@ -334,9 +340,22 @@ LIST_FILES_TOOL_SCHEMA: dict = {
 }
 
 
-def tool_schemas(role: str) -> list[dict]:
+def listable_folders(role: str, mode: str = "tick") -> list[str]:
+    """What `list_files` accepts: the domain folders; in an explore call also the chronicle and the
+    archive of the role's own folder (exact names, nothing else)."""
+    folders = [FOLDER[r] for r in DOMAIN_ROLES]
+    if mode == "explore" and role in DOMAIN_ROLES:
+        folders += ["chronicle", f"_archive/{FOLDER[role]}"]
+    return folders
+
+
+def tool_schemas(role: str, mode: str = "tick") -> list[dict]:
     """The tools of a sub-agent role: the three file tools, and `list_files` for a domain role."""
-    return TOOL_SCHEMAS + ([LIST_FILES_TOOL_SCHEMA] if role in DOMAIN_ROLES else [])
+    if role not in DOMAIN_ROLES:
+        return list(TOOL_SCHEMAS)
+    schema = copy.deepcopy(LIST_FILES_TOOL_SCHEMA)
+    schema["input_schema"]["properties"]["folder"]["enum"] = listable_folders(role, mode)
+    return TOOL_SCHEMAS + [schema]
 
 
 ROLL_TOOL_SCHEMA: dict = {
