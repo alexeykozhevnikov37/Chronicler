@@ -165,3 +165,182 @@ def test_tag_date_is_local_date_of_commit(any_repo):
     now = datetime.now().astimezone()
     allowed = {now.strftime("%Y-%m-%d"), (now - timedelta(days=1)).strftime("%Y-%m-%d")}
     assert any_repo.tag_date("P-0001") in allowed
+
+
+def test_agent_folder_must_be_own_worktree(any_repo):
+    bad = type(any_repo)(any_repo.main, any_repo.main / "not-a-worktree")
+    (any_repo.main / "not-a-worktree").mkdir()
+    with pytest.raises(GitError):
+        bad.start_call("x")
+
+
+def test_call_cycle(any_repo):
+    repo = any_repo
+    base = repo.start_call("T1-1-factions")
+    assert base == repo.head()
+    write_text(repo.agent / "factions" / "new.md", "x")
+    (repo.agent / "factions" / "velm.md").unlink()
+    assert repo.commit_call("factions call")
+    assert sorted(repo.changed_files("T1-1-factions")) == ["factions/new.md", "factions/velm.md"]
+    assert not (repo.main / "factions" / "new.md").exists()      # master untouched until merge
+    sha = repo.merge_call("T1-1-factions", "[testia] T1 | Factions: x")
+    repo.finish_call("T1-1-factions")
+    assert sha == repo.head() and (repo.main / "factions" / "new.md").exists()
+    assert not (repo.main / "factions" / "velm.md").exists() and repo.call_branches() == []
+
+
+def test_commit_call_returns_none_when_nothing_changed(any_repo):
+    any_repo.start_call("c1")
+    assert any_repo.commit_call("nothing") is None
+    assert any_repo.call_branches() == ["c1"]
+
+
+def test_partial_merge_and_moved_master(any_repo):
+    repo = any_repo
+    repo.start_call("T1-2-economy")
+    write_text(repo.agent / "economy" / "a.md", "a")
+    write_text(repo.agent / "economy" / "b.md", "b")
+    repo.commit_call("eco")
+    repo.merge_call("T1-2-economy", "s", only=["economy/a.md"])
+    assert (repo.main / "economy" / "a.md").exists() and not (repo.main / "economy" / "b.md").exists()
+    repo.finish_call("T1-2-economy")
+    repo.start_call("T1-3-culture")
+    write_text(repo.agent / "culture" / "c.md", "c")
+    repo.commit_call("c")
+    write_text(repo.main / "state.yaml", "date: 101-01-01\n")
+    repo.commit_main("moved")
+    with pytest.raises(GitError):
+        repo.merge_call("T1-3-culture", "s")
+
+
+def test_file_becomes_directory_and_only_with_deletion(any_repo):
+    repo = any_repo
+    repo.start_call("c1")
+    (repo.agent / "world_notes.md").unlink()
+    write_text(repo.agent / "world_notes.md" / "y.md", "y")
+    write_text(repo.agent / "other.md", "o")
+    repo.commit_call("swap")
+    assert repo.merge_call("c1", "s")
+    assert (repo.main / "world_notes.md" / "y.md").exists()
+    repo.finish_call("c1")
+    repo.start_call("c2")
+    (repo.agent / "factions" / "velm.md").unlink()
+    write_text(repo.agent / "factions" / "z.md", "z")
+    repo.commit_call("c2")
+    repo.merge_call("c2", "s", only=["factions/velm.md"])
+    assert not (repo.main / "factions" / "velm.md").exists()
+    assert not (repo.main / "factions" / "z.md").exists()
+
+
+def test_merge_removes_directories_left_empty(any_repo):
+    repo = any_repo
+    repo.start_call("c1")
+    (repo.agent / "conflicts" / "border-feud.md").unlink()
+    repo.commit_call("drop")
+    repo.merge_call("c1", "s")
+    assert not (repo.main / "conflicts").exists()
+
+
+def test_merge_with_under_and_only_is_relative_to_under(any_repo):
+    repo = any_repo
+    repo.start_call("c1")
+    write_text(repo.agent / "factions" / "a.md", "a")
+    write_text(repo.agent / "factions" / "b.md", "b")
+    write_text(repo.agent / "canon" / "c.md", "c")
+    repo.commit_call("three")
+    assert repo.merge_call("c1", "s", only=["a.md"], under="factions")
+    assert (repo.main / "factions" / "a.md").exists()
+    assert not (repo.main / "factions" / "b.md").exists() and not (repo.main / "canon" / "c.md").exists()
+
+
+def test_merge_with_no_matching_change_returns_none(any_repo):
+    repo = any_repo
+    repo.start_call("c1")
+    write_text(repo.agent / "factions" / "a.md", "a")
+    repo.commit_call("one")
+    head = repo.head()
+    assert repo.merge_call("c1", "s", only=["factions/zzz.md"]) is None
+    assert repo.head() == head
+
+
+def test_start_call_cleans_leftovers(any_repo):
+    repo = any_repo
+    repo.start_call("T1-1-factions")
+    write_text(repo.agent / "factions" / "junk.md", "x")
+    repo.start_call("T1-1-factions")
+    assert not (repo.agent / "factions" / "junk.md").exists()
+
+
+def test_changed_files_returns_unicode_and_space_paths_unquoted(any_repo):
+    path = "Карта мира/Северный берег.md"
+    any_repo.start_call("c1")
+    write_text(any_repo.agent / path, "берег\n")
+    any_repo.commit_call("unicode")
+    assert any_repo.changed_files("c1") == [path]
+    assert any_repo.changed_files("c1", under="Карта мира") == ["Северный берег.md"]
+
+
+def test_changed_outside_lists_paths_beyond_under(any_repo):
+    any_repo.start_call("c1")
+    write_text(any_repo.agent / "factions" / "a.md", "a")
+    write_text(any_repo.agent / "canon" / "c.md", "c")
+    any_repo.commit_call("two")
+    assert any_repo.changed_outside("c1", "factions") == ["canon/c.md"]
+    assert any_repo.changed_outside("c1", "factions/") == ["canon/c.md"]
+
+
+def test_second_instance_sees_call_branches(any_repo):
+    any_repo.start_call("c1")
+    write_text(any_repo.agent / "factions" / "a.md", "a")
+    any_repo.commit_call("one")
+    other = type(any_repo)(any_repo.main, any_repo.agent)
+    assert other.call_branches() == ["c1"]
+    assert other.changed_files("c1") == ["factions/a.md"]
+
+
+def test_is_clean_agent_after_commit_call(any_repo):
+    repo = any_repo
+    repo.start_call("c1")
+    assert repo.is_clean(agent=True)
+    write_text(repo.agent / "factions" / "a.md", "a")
+    assert not repo.is_clean(agent=True)
+    repo.commit_call("one")
+    assert repo.is_clean(agent=True)
+    repo.finish_call("c1")
+    assert repo.is_clean(agent=True)
+    assert not (repo.agent / "factions" / "a.md").exists()
+
+
+def test_history_text_includes_call_refs(any_repo):
+    any_repo.start_call("c1")
+    write_text(any_repo.agent / "factions" / "a.md", "unique-call-line\n")
+    any_repo.commit_call("call subject")
+    text = any_repo.history_text()
+    assert "call subject" in text and "unique-call-line" in text
+
+
+def test_uncommitted_agent_edit_is_invisible_to_changed_files(any_repo):
+    repo = any_repo
+    repo.start_call("c1")
+    write_text(repo.agent / "factions" / "a.md", "a")
+    assert repo.changed_files("c1") == [] and repo.changed_outside("c1", "canon") == []
+    assert repo.merge_call("c1", "s") is None
+    repo.commit_call("one")
+    assert repo.changed_files("c1") == ["factions/a.md"]
+
+
+def test_merge_writes_selected_files_into_main_and_ignores_other_dirty_files(any_repo):
+    repo = any_repo
+    notes = repo.show("P-0001", "world_notes.md")
+    repo.start_call("c1")
+    write_text(repo.agent / "factions" / "new.md", "new\n")
+    repo.commit_call("one")
+    write_text(repo.main / "junk.txt", "junk\n")
+    write_text(repo.main / "world_notes.md", "edited\n")
+    sha = repo.merge_call("c1", "s")
+    assert (repo.main / "factions" / "new.md").read_text(encoding="utf-8") == "new\n"
+    assert repo.show(sha, "factions/new.md") == "new\n"
+    assert repo.show(sha, "junk.txt") is None and repo.show(sha, "world_notes.md") == notes
+    assert (repo.main / "junk.txt").exists()
+    assert (repo.main / "world_notes.md").read_text(encoding="utf-8") == "edited\n"
+    assert not repo.is_clean()

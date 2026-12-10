@@ -8,6 +8,7 @@ from __future__ import annotations
 import difflib
 import hashlib
 import os
+import shutil
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -78,31 +79,30 @@ def _prune_empty_dirs(folder: Path, keep_root: bool = True) -> None:
             p.rmdir()
 
 
+def _write_tree_partial(folder: Path, files: dict[str, bytes]) -> None:
+    """Write `files` into `folder` without touching anything else (a checkout of some paths)."""
+    for path, data in files.items():
+        p = folder / path
+        if p.is_dir():                      # a directory where a file belongs
+            shutil.rmtree(p)
+        elif p.exists() and p.read_bytes() == data:
+            continue
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+
+
 def _write_tree(folder: Path, tree: dict[str, bytes]) -> None:
     """Make `folder` hold exactly `tree` (the top-level .git is left alone)."""
     folder.mkdir(parents=True, exist_ok=True)
     for path in set(_read_tree(folder)) - set(tree):
         (folder / path).unlink()
     _prune_empty_dirs(folder)
-    for path, data in tree.items():
-        p = folder / path
-        if p.is_dir():                      # a directory where a file belongs
-            _remove_dir(p)
-        if p.exists() and p.read_bytes() == data:
-            continue
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(data)
-
-
-def _remove_dir(p: Path) -> None:
-    for root, dirs, files in os.walk(p, topdown=False):
-        for f in files:
-            (Path(root) / f).unlink()
-        Path(root).rmdir()
+    _write_tree_partial(folder, tree)
 
 
 def _text(data: bytes) -> list[str]:
-    return data.decode("utf-8", errors="replace").splitlines(keepends=True)
+    lines = data.decode("utf-8", errors="replace").split("\n")      # only \n ends a line, as in git
+    return [line + "\n" for line in lines[:-1]] + ([lines[-1]] if lines[-1] else [])
 
 
 def _diff_trees(old: dict[str, bytes], new: dict[str, bytes], under: list[str] | None = None) -> str:
@@ -158,12 +158,6 @@ class FakeRepo(Repo):
     def _commit_all(self, cwd, message):
         raise AssertionError("FakeRepo must not run git")
 
-    def _diff(self, name):
-        raise AssertionError("FakeRepo must not run git")
-
-    def _check_agent(self):
-        raise AssertionError("FakeRepo must not run git")
-
     # ---- model helpers ---------------------------------------------------
     def _resolve(self, ref: str | None) -> _Commit:
         m = self._model
@@ -203,9 +197,8 @@ class FakeRepo(Repo):
             return self._head_tree()
         return self._model.commits[sha].tree
 
-    def _new_commit(self, message: str, tree: dict[str, bytes]) -> _Commit:
+    def _new_commit(self, message: str, tree: dict[str, bytes], parent: str | None) -> _Commit:
         m = self._model
-        parent = m.refs.get(self.branch)
         digest = hashlib.sha1(repr(sorted(tree.items())).encode("utf-8")).hexdigest()
         sha = hashlib.sha1(repr((parent, message, digest, len(m.commits))).encode("utf-8")).hexdigest()
         c = _Commit(sha, parent, message, IDENTITY_EMAIL, dict(tree),
@@ -261,7 +254,7 @@ class FakeRepo(Repo):
         tree = _read_tree(self.main)
         if tree == self._head_tree():
             return None
-        c = self._new_commit(subject, tree)
+        c = self._new_commit(subject, tree, self._model.refs.get(self.branch))
         self._model.refs[self.branch] = c.sha
         return c.sha
 
@@ -297,6 +290,84 @@ class FakeRepo(Repo):
         self.agent.mkdir(parents=True, exist_ok=True)
         (self.agent / ".git").write_text("gitdir: fake\n", encoding="utf-8")
         _write_tree(self.agent, self._head_tree())
+
+    # ---- call branches ---------------------------------------------------
+    def _check_agent(self) -> None:
+        if not (self.agent / ".git").exists():
+            raise GitError(f"agent folder {self.agent} is not its own worktree")
+
+    def start_call(self, name: str) -> str:
+        self._check_agent()
+        m = self._model
+        head = self._resolve(self.branch)
+        m.refs[self._call_ref(name)] = head.sha
+        m.agent_call = name
+        _write_tree(self.agent, head.tree)
+        return head.sha
+
+    def commit_call(self, message: str) -> str | None:
+        m = self._model
+        if m.agent_call is None:
+            raise GitError("commit_call while the agent folder is parked")
+        ref = self._call_ref(m.agent_call)
+        tip = m.commits[m.refs[ref]]
+        tree = _read_tree(self.agent)
+        if tree == tip.tree:
+            return None
+        c = self._new_commit(message, tree, tip.sha)
+        m.refs[ref] = c.sha
+        return c.sha
+
+    def _diff(self, name: str) -> list[tuple[str, str]]:
+        """Committed differences between the branch and the call branch; never reads the agent folder."""
+        old = self._resolve(self.branch).tree
+        new = self._resolve(self._call_ref(name)).tree
+        return [("A" if p not in old else "D" if p not in new else "M", p)
+                for p in sorted(set(old) | set(new)) if old.get(p) != new.get(p)]
+
+    def merge_call(self, name: str, subject: str, only: list[str] | None = None,
+                   under: str | None = None) -> str | None:
+        head = self._resolve(self.branch)
+        tip = self._resolve(self._call_ref(name))
+        if head.sha not in {c.sha for c in self._chain(tip)}:
+            raise GitError(f"{self.branch} moved since start_call({name!r})")
+        changes = self._diff(name)
+        if under is not None:
+            pre = self._prefix(under)
+            changes = [(s, p) for s, p in changes if p.startswith(pre)]
+            if only is not None:
+                only = [pre + o for o in only]
+        if only is not None:
+            changes = [(s, p) for s, p in changes if p in set(only)]
+        tree = dict(head.tree)
+        for path in [p for s, p in changes if s == "D"]:   # deletions first: a file may become a directory
+            del tree[path]
+            (self.main / path).unlink(missing_ok=True)
+            for parent in Path(path).parents:               # git rm leaves no empty directory behind
+                d = self.main / parent
+                if parent == Path(".") or any(d.iterdir()):
+                    break
+                d.rmdir()
+        added = {p: tip.tree[p] for s, p in changes if s != "D"}
+        tree.update(added)
+        _write_tree_partial(self.main, added)
+        if tree == head.tree:
+            return None
+        c = self._new_commit(subject, tree, head.sha)
+        self._model.refs[self.branch] = c.sha
+        return c.sha
+
+    def _park_agent(self) -> None:
+        self._check_agent()
+        _write_tree(self.agent, self._head_tree())
+        self._model.agent_call = None
+
+    def finish_call(self, name: str) -> None:
+        self._park_agent()
+        self._model.refs.pop(self._call_ref(name), None)
+
+    def call_branches(self) -> list[str]:
+        return sorted(r[len("call/"):] for r in self._model.refs if r.startswith("call/"))
 
     # ---- tags and remote -------------------------------------------------
     def _tags(self) -> list[str]:
@@ -346,13 +417,3 @@ class FakeRepo(Repo):
             if tag not in m.tags:
                 self._copy_history(tsha, m.remote.commits, m.commits)
                 m.tags[tag] = tsha
-
-
-def _write_tree_partial(folder: Path, files: dict[str, bytes]) -> None:
-    """Write `files` into `folder` without touching anything else (a checkout of some paths)."""
-    for path, data in files.items():
-        p = folder / path
-        if p.is_dir():
-            _remove_dir(p)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(data)
