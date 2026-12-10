@@ -69,3 +69,12 @@ def test_observations_access():
         assert not can_read("continuity", path) and not can_write("continuity", path)
     assert classify("economy", "observations/notes.md") is None
     assert not can_read("economy", "observations/notes.md")
+
+
+def test_reports_access():
+    assert classify("economy", "reports/economy.md") == "reports"
+    assert can_read("economy", "reports/economy.md") and can_read("economy", "reports/factions.md")
+    for role in ("economy", "factions", "continuity"):
+        assert not can_write(role, "reports/economy.md")
+    assert not can_read("continuity", "reports/economy.md")
+    assert classify("economy", "reports/notes.md") is None

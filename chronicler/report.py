@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from jsonschema import Draft202012Validator
 
 from .calendar import Calendar, Period, WorldDate, parse_date
+from .config import Limits
 from .roles import CODE, DOMAIN_ROLES
 
 _STR = {"type": "string"}
@@ -24,6 +25,9 @@ def _arr(item: dict) -> dict:
 
 
 REPORT_SCHEMA: dict = _obj(
+    headline=_STR,
+    report=_STR,
+    entities=_STRS,
     events=_arr(_obj(id=_STR, date=_STR, summary=_STR, caused_by=_STRS, affects=_STRS,
                      importance={"type": "integer", "enum": [1, 2, 3, 4, 5]})),
     inbox_done=_arr(_obj(id=_STR, result={"type": "string", "enum": ["done", "rejected"]}, note=_STR)),
@@ -56,6 +60,9 @@ def parse_report(text: str) -> dict:
 
 @dataclass
 class Report:
+    headline: str = ""
+    report: str = ""
+    entities: list[str] = field(default_factory=list)
     events: list[dict] = field(default_factory=list)
     inbox_done: list[dict] = field(default_factory=list)
     inbox_out: list[dict] = field(default_factory=list)
@@ -83,7 +90,8 @@ def _text(v) -> bool:
 
 def validate_report(data: dict, *, role: str, pass_id: str, mode: str, period: Period | None,
                     cal: Calendar, ran_before: list[str],
-                    pending_ids: set[str]) -> tuple[Report | None, list[str]]:
+                    pending_ids: set[str], limits: Limits,
+                    known_ids: set[str] | None = None) -> tuple[Report | None, list[str]]:
     errors = schema_errors(data)
     if errors:
         return None, errors
@@ -102,6 +110,26 @@ def validate_report(data: dict, *, role: str, pass_id: str, mode: str, period: P
     def need_text(it: dict, name: str, path: str) -> None:
         if not _text(it[name]):
             errors.append(f"{path}.{name}: must be a non-empty string")
+
+    headline = data["headline"]
+    if "\n" in headline or "\r" in headline:
+        errors.append("headline: must be one line")
+    elif len(headline) > limits.headline_chars:
+        errors.append(f"headline: {len(headline)} characters, at most {limits.headline_chars} are allowed")
+    elif mode == "tick" and not _text(headline):
+        errors.append("headline: must be a non-empty string in a tick call")
+    words = len(data["report"].split())
+    if not words:
+        errors.append("report: must be a non-empty string")
+    elif words > limits.report_words:
+        errors.append(f"report: {words} words, at most {limits.report_words} are allowed")
+    seen_entities: set[str] = set()
+    for i, eid in enumerate(data["entities"]):
+        if eid in seen_entities:
+            errors.append(f"entities[{i}]: {eid!r} is listed twice")
+        seen_entities.add(eid)
+        if known_ids is not None and eid not in known_ids:
+            errors.append(f"entities[{i}]: {eid!r} is not an entity of this world")
 
     event_ids: set[str] = set()
     if mode == "explore":
@@ -156,6 +184,7 @@ def validate_report(data: dict, *, role: str, pass_id: str, mode: str, period: P
 
     if errors:
         return None, errors
-    return Report(events=data["events"], inbox_done=data["inbox_done"], inbox_out=data["inbox_out"],
+    return Report(headline=headline, report=data["report"], entities=data["entities"],
+                  events=data["events"], inbox_done=data["inbox_done"], inbox_out=data["inbox_out"],
                   schedule=data["schedule"], shared_proposals=data["shared_proposals"],
                   inquiries=data["inquiries"], log=data["log"]), []

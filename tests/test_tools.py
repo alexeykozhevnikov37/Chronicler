@@ -191,3 +191,7 @@ def test_shared_files_and_minimal_set(world):
     assert m.index("observations/population.md") > m.index("technology/conflicts.yaml")
     assert not any(p.startswith("observations/") for p in minimal_set("continuity", [], [], ["factions"], shared))
     assert shared_files(world / "nowhere") == []
+    write_text(world / "reports" / "economy.md", "x\n")
+    write_text(world / "reports" / "environment.md", "x\n")
+    assert shared_files(world) == ["observations/population.md", "observations/economy.md",
+                                   "reports/environment.md", "reports/economy.md"]

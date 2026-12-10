@@ -6,6 +6,7 @@ from pathlib import Path
 from chronicler.config import Limits
 from chronicler.index import Index
 from chronicler.observations import path_of as observations_path
+from chronicler.reports import report_path
 from chronicler.policy import PathError, can_read, can_write, classify, normalize_path
 from chronicler.roles import CANON_FILE, DOMAIN_ROLES, TECH_FILE, TECH_READ
 from chronicler.textio import dump_yaml, read_text, write_text
@@ -28,12 +29,13 @@ class FailedRead:
 
 
 def shared_files(world: Path) -> list[str]:
-    """The observations files that exist in the world, in pipeline order."""
+    """The observations files, then the report files, that exist in the world, in pipeline order."""
     out = []
-    for role in DOMAIN_ROLES:
-        path = observations_path(role)
-        if (Path(world) / path).is_file():
-            out.append(path)
+    for path_of in (observations_path, report_path):
+        for role in DOMAIN_ROLES:
+            path = path_of(role)
+            if (Path(world) / path).is_file():
+                out.append(path)
     return out
 
 

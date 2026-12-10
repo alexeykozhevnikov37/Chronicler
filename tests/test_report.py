@@ -4,6 +4,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from chronicler.calendar import Calendar, Period, WorldDate
+from chronicler.config import Limits
 from chronicler.report import REPORT_SCHEMA, ReportError, parse_report, validate_report
 from chronicler.roles import DOMAIN_ROLES
 
@@ -11,8 +12,13 @@ CAL = Calendar([(f"M{i:02d}", 30) for i in range(1, 13)], [])
 P = Period(WorldDate(100, 1, 1), WorldDate(110, 1, 1))
 
 
+LIMITS = Limits()
+
+
 def ok():
-    return {"events": [{"id": "evt-T3-fac-1", "date": "105-03-10", "summary": "The council met.",
+    return {"headline": "The council met.", "report": "The council met on 105-03-10.",
+            "entities": ["karth-city"],
+            "events": [{"id": "evt-T3-fac-1", "date": "105-03-10", "summary": "The council met.",
                         "caused_by": [], "affects": ["karth-city"], "importance": 3}],
             "inbox_done": [], "inbox_out": [], "schedule": [], "shared_proposals": [],
             "inquiries": [], "log": "nothing odd"}
@@ -25,10 +31,10 @@ def out(**kw):
     return d
 
 
-def validate(d, mode="tick", period=P):
+def validate(d, mode="tick", period=P, known_ids=None):
     return validate_report(d, role="factions", pass_id="T3", mode=mode, period=period, cal=CAL,
                            ran_before=["environment", "population", "economy", "culture"],
-                           pending_ids={"req-T1-1"})
+                           pending_ids={"req-T1-1"}, limits=LIMITS, known_ids=known_ids)
 
 
 def test_parse_json():
@@ -161,5 +167,36 @@ def test_report_roundtrips_through_json():
 def test_report_pass_id():
     d = ok(); d["events"][0]["id"] = "evt-P4-fac-1"
     r, errs = validate_report(d, role="factions", pass_id="P4", mode="tick", period=P, cal=CAL,
-                              ran_before=[], pending_ids=set())
+                              ran_before=[], pending_ids=set(), limits=LIMITS)
     assert errs == []
+
+
+def _first_error(d, **kw):
+    r, errs = validate(d, **kw)
+    assert r is None
+    return errs[0]
+
+
+def test_report_fields_are_checked():
+    d = ok(); d["report"] = " ".join(["word"] * (LIMITS.report_words + 1))
+    assert "report: " in _first_error(d)
+    d = ok(); d["report"] = " ".join(["word"] * LIMITS.report_words)
+    assert validate(d)[1] == []
+    d = ok(); d["headline"] = "x" * (LIMITS.headline_chars + 1)
+    assert "headline" in _first_error(d)
+    d = ok(); d["headline"] = "two\nlines"
+    assert "headline" in _first_error(d)
+    d = ok(); d["report"] = "  "
+    assert "report" in _first_error(d)
+    d = ok(); d["headline"] = ""
+    assert "headline" in _first_error(d)
+    d = ok(); d["events"] = []; d["headline"] = ""
+    assert validate(d, mode="explore", period=None)[1] == []
+
+
+def test_entities_are_checked():
+    d = ok(); d["entities"] = ["karth-city", "new-one"]
+    assert "'new-one'" in _first_error(d, known_ids={"karth-city"})
+    assert validate(d, known_ids={"karth-city", "new-one"})[1] == []
+    d = ok(); d["entities"] = ["karth-city", "karth-city"]
+    assert "twice" in _first_error(d, known_ids={"karth-city"})

@@ -159,6 +159,9 @@ Each world is its own git repository, kept as a folder `<world>/` inside the wor
   observations/                 environment.md, arcana.md, population.md, economy.md,
                                 culture.md, factions.md, conflicts.md (one per domain; none for Arcana
                                 in a world without magic)
+  reports/                      environment.md, arcana.md, population.md, economy.md,
+                                culture.md, factions.md, conflict.md (the latest report of each agent,
+                                written by the app)
   technology/                   general.yaml, arcana.yaml, population.yaml, economy.yaml,
                                 culture.yaml, factions.yaml, conflicts.yaml
   environment/ arcana/ population/ economy/ culture/ factions/ conflicts/
@@ -417,6 +420,36 @@ The following observations are true on 431-06-30.
 - **Not read:** no Chronicler model call reads these files. Continuity does not read them: they are not in its minimal set or its packet, and its tools refuse them. They are not audited. A change to one is not a change of its domain, so it does not make Continuity read that domain's canon and technology files. A figure reaches the narrative only through a report.
 - **Access:** a domain agent reads all of them and writes its own (§8.4, §12).
 
+### 7.11 Reports
+
+The final message of a domain agent is a report (§8.3). The app keeps the latest report of each domain agent as a file, `reports/<role>.md`, named after the role (`reports/conflict.md` for Conflict). There is no Arcana file in a world without magic, and a role has no file until it has had a tick call.
+
+```
+---
+role: economy
+tick: 37
+period:
+  from: 431-06-01
+  to: 431-06-30
+headline: Grain crisis in Karth.
+entities:
+- karth
+- velm
+---
+The harvest failed in Karth on 431-06-12 ...
+
+## Correction
+
+The levy was 400 men, not 500. This replaces the figure in the first paragraph.
+```
+
+- **Format:** YAML frontmatter with the role, the tick, the period (`from` and `to`), the headline and the entity ids, then the text of the report. Each correction follows under a `## Correction` heading, in the order it was made. The file ends with a newline.
+- **Writing:** only the app writes these files, never an agent. After a tick call the app writes the file with the report as returned (after the lint revisions, the last valid report). A zero-time pass writes no report file, and neither does an explore call or a Genesis call, so the files always describe the last tick that moved time.
+- **Corrections:** a second call of the same role in the same tick (a follow-up, an audit fix, an Inquiry answer) returns a short correction: what changed, and which earlier statement it replaces. The app appends its text to the file under a `## Correction` heading and adds its entity ids to the list, without repeats. The summary and the narrative read the corrections, and a correction wins over the text it replaces. A lint revision continues the same conversation and returns the whole report again, which replaces the first report; it is not a correction. A second call in a later tick starts a new file.
+- **Reading:** every domain agent starts a tick call with all the report files that exist, in pipeline order, its own included. Economy therefore reads this tick's reports of Environment, Arcana and Population, the last tick's reports of Culture, Factions and Conflict, and its own last report.
+- **Not read:** Continuity does not read the files: they are not in its minimal set, and its tools refuse the folder. Continuity gets the reports of the pass in its packet. The index ignores the folder.
+- **Access:** a domain agent reads all of them and writes none (§8.4, §12). The app writes them and they are committed with the next commit of the main folder.
+
 ---
 
 ## 8. Contracts
@@ -454,7 +487,10 @@ The report is the agent's final message: one JSON object. Its JSON schema is fix
 
 | Field | Content |
 |---|---|
-| `events` | Each with `id`, `date`, `summary`, `caused_by`, `affects`, `importance` (1–5) |
+| `headline` | One line of at most `Limits.headline_chars` (120) characters: the most important thing that happened in the domain, or that the period was quiet. It may be empty only in a call that is not a tick call. |
+| `report` | Free text of at most `Limits.report_words` (1000) words: what happened in the domain during the period, the most consequential first, with dates. It carries the figures that moved, and an entity's trait where the trait shaped what happened. It is never empty. In a second call of the tick it is a short correction (§7.11). |
+| `entities` | The ids of the entities the report is about, each listed once. Each must be an active entity, a tombstone or an entity file written in the same call. |
+| `events` | Each with `id`, `date`, `summary`, `caused_by`, `affects`, `importance` (1–5). Stays until the events are removed. |
 | `inbox_done` | Answers to inbox items: `id`, `result` (`done` or `rejected`), `note` |
 | `inbox_out` | Requests: `to`, `kind`, `about`, `when`, `urgent`, `text` |
 | `schedule` | Entries with `date`, `about`, `what` |
@@ -478,15 +514,15 @@ A sub-agent reaches files only through three tools; the last two work on batches
 
 Minimal set:
 
-- **Domain agent:** `world.yaml`, `canon/general.md`, its own canon file (if its domain has one), its technology files (§7.4), all the observations files that exist (§7.10), the files in `dossier.own` and the paths in `dossier.foreign`.
+- **Domain agent:** `world.yaml`, `canon/general.md`, its own canon file (if its domain has one), its technology files (§7.4), all the observations files that exist (§7.10), all the report files that exist (§7.11), the files in `dossier.own` and the paths in `dossier.foreign`.
 - **Continuity:** `world.yaml`, `canon/general.md`, `technology/general.yaml`, and the canon files (of the domains that have one) and technology files of the domains that changed.
 
 Policy:
 
 | Role | May read | May write |
 |---|---|---|
-| Domain agent | Its minimal set, any active entity file of any domain, and every observations file | Its own folder, its own technology file, its own observations file |
-| Continuity | All canon, all technology, any active entity file, `_archive/`; no observations file | `canon/`, `technology/general.yaml` |
+| Domain agent | Its minimal set, any active entity file of any domain, every observations file and every report file | Its own folder, its own technology file, its own observations file; no report file |
+| Continuity | All canon, all technology, any active entity file, `_archive/`; no observations file, no report file | `canon/`, `technology/general.yaml` |
 | No sub-agent | `world_notes.md` (its text is in the brief), `state.yaml`, `inbox.yaml`, `index.yaml`, `ticks/`, `chronicle/`, `genesis/` | Anything else |
 
 Read log:
@@ -616,10 +652,10 @@ Not conflicts: changing the present state of something, defining what an open bo
 5. The app commits everything in the agent folder to the call branch as one commit.
 6. The app checks that `master` has not moved, then lints the difference between `master` and the branch.
 7. On a failed lint the agent gets one revision, continuing the same conversation with the errors, on the same branch. If the lint fails again, only the passing files are merged and the failure is noted.
-8. The app files the report: it stores it in the pass record and merges its requests, answers and schedule entries.
+8. The app files the report: it stores it in the pass record, writes or extends the agent's report file (§7.11; not in a zero-time pass) and merges its requests, answers and schedule entries.
 9. The app squash-merges the branch into `master` as one commit, rebuilds the index, parks the agent folder on `master` and deletes the branch.
 
-Commit subjects start with the world in brackets and take their summary from the call's most important event: `[valdoria] T37 431-06-30 | Economy: Grain crisis in Karth.`
+Commit subjects start with the world in brackets and take their summary from the call's headline, or `quiet period.` when the headline is empty: `[valdoria] T37 431-06-30 | Economy: Grain crisis in Karth.`
 
 A call that fails outright is handled by §10.10.
 
@@ -851,6 +887,7 @@ W = writes, R = always given or in the minimal set, r = may read through `read_f
 | `technology/general.yaml` | Continuity | R (lint) | r (Recall) | R | R/W |
 | `technology/<domain>.yaml` | Owning agent | R (lint) | r (Recall) | R per §7.4 / W (own) | R (changed domains), r (others) |
 | `observations/<domain>.md` (§7.10) | Owning agent | R (lint) | — | R (all) / W (own) | — |
+| `reports/<role>.md` (§7.11) | App | W | R (report text in the input of its calls) | R (all) | — (the reports of the pass are in the packet) |
 | `state.yaml` | App | R/W | R | — | — |
 | `inbox.yaml` | App | R/W | — | — (items in the brief) | — (items in the packet) |
 | `index.yaml` | App | R/W | — (through `find`) | — (slices in the brief) | — (slice in the packet) |

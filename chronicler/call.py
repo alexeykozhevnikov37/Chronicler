@@ -17,7 +17,8 @@ from .logs import log_call
 from .prompts import compose_system, read_prompt, role_prompt_name
 from .record import CallRecord, debug_entry
 from .report import REPORT_SCHEMA, ReportError, parse_report, validate_report
-from .roles import DISPLAY
+from .reports import append_correction, write_report
+from .roles import DISPLAY, owner_of
 from .runner import AgentSession, CallFailed
 from .state import State, save_state
 from .tools import ToolBox, minimal_set, shared_files
@@ -47,18 +48,15 @@ class CallContext:
     progress: Callable[[dict], None] = lambda e: None
     stop: Callable[[], bool] = lambda: False
     call_log: list[dict] = field(default_factory=list)
+    zero_time: bool = False  # a zero-time pass writes no report file
 
     def __post_init__(self):
         if not self.pass_id:
             self.pass_id = f"T{self.tick}"
 
 
-def commit_subject(world: str, pass_id: str, end: str, role: str, events: list[dict]) -> str:
-    best = None
-    for e in events:
-        if best is None or e["importance"] > best["importance"]:
-            best = e
-    summary = best["summary"] if best else "quiet period."
+def commit_subject(world: str, pass_id: str, end: str, role: str, headline: str) -> str:
+    summary = headline.strip() or "quiet period."
     return f"[{world}] {pass_id} {end} | {DISPLAY.get(role, role.capitalize())}: {summary}"
 
 
@@ -203,13 +201,16 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
                 data = parse_report(text)
             except ReportError as e:
                 return None, [str(e)]
+            known = set(ctx.index.active) | set(ctx.index.tombstones)
+            known |= {Path(p).stem for p in box.written if owner_of(p) is not None}
             return validate_report(data, role=role, pass_id=ctx.pass_id, mode=mode, period=ctx.period,
-                                   cal=ctx.cal, ran_before=ctx.ran, pending_ids=pending)
+                                   cal=ctx.cal, ran_before=ctx.ran, pending_ids=pending, limits=limits,
+                                   known_ids=known)
 
         report = _converse(session, render_brief(brief), check, limits, "report")
         report, merged, commit = _lint_revise_merge(
             ctx, name, role, mode, box, session, check, report, dossier_own, notes,
-            lambda r: commit_subject(cfg.world, ctx.pass_id, end, role, r.events), "report")
+            lambda r: commit_subject(cfg.world, ctx.pass_id, end, role, r.headline), "report")
         repo.finish_call(name)
     except Exception as e:
         repo.discard_call(name)
@@ -224,6 +225,9 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
         ctx.inbox.add(ctx.tick, role, it["to"], "effect", it["about"], it["when"],
                       it.get("source") or name, False if ordinary else it["urgent"], it["text"])
     ctx.state.add_schedule(report.schedule, by=role)
+    if not ctx.zero_time:
+        period = {"from": str(ctx.cal.add_days(ctx.period.start, 1)), "to": end}
+        (write_report if mode == "tick" else append_correction)(main_w, role, ctx.tick, period, report)
     save_inbox(main_w, ctx.inbox)
     save_state(main_w, ctx.state)
     ctx.index = build_index(main_w)

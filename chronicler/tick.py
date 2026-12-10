@@ -130,7 +130,7 @@ def make_ctx(app: App, cal: Calendar, ts: TickState) -> CallContext:
                        period=ts.period, index=build_index(world), inbox=load_inbox(world),
                        state=load_state(world), ran=list(ts.ran), call_no=ts.call_no, spent=ts.spent,
                        pass_id=ts.pass_id, progress=app.progress, stop=app.stop.is_set,
-                       call_log=app.call_log)
+                       call_log=app.call_log, zero_time=ts.zero_time)
 
 
 def _sync(ts: TickState, ctx: CallContext) -> None:

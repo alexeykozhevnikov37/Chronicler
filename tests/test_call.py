@@ -9,6 +9,7 @@ from chronicler.index import build_index
 from chronicler.prompts import role_prompt_name
 from chronicler.inbox import Inbox
 from chronicler.report import REPORT_SCHEMA
+from chronicler.reports import load_report
 from chronicler.roles import ROLES
 from chronicler.runner import CallFailed
 from chronicler.state import State
@@ -122,13 +123,6 @@ def test_lint_fails_twice_merges_passing_only(ctx):
     assert ctx.index.active["karth"].as_of == "100-01-01" and ctx.index.active["velm"].as_of == "110-01-01"
 
 
-def test_commit_subject():
-    ev = [{"importance": 2, "summary": "a"}, {"importance": 5, "summary": "Grain crisis in Karth."}]
-    assert commit_subject("valdoria", "T37", "431-06-30", "economy", ev) == \
-        "[valdoria] T37 431-06-30 | Economy: Grain crisis in Karth."
-    assert commit_subject("v", "T1", "1-01-01", "culture", []).endswith("Culture & Religion: quiet period.")
-
-
 def test_call_timings_progress_and_log(ctx):
     events = []
     ctx.progress = events.append
@@ -227,3 +221,44 @@ def test_failed_call_entry_keeps_failed_reads(ctx):
         run_agent_call(ctx, "factions", {"mode": "tick"}, [], [])
     e = ctx.call_log[-1]
     assert e["failed"] == "invalid_report" and e["failed_reads"][0]["path"] == "factions/missing.md"
+
+
+def test_commit_subject_without_a_headline():
+    assert commit_subject("w", "T1", "100-02-01", "economy", "").endswith("Economy: quiet period.")
+    assert commit_subject("v", "T37", "431-06-30", "economy", "Grain crisis in Karth.") == \
+        "[v] T37 431-06-30 | Economy: Grain crisis in Karth."
+
+
+def test_tick_call_writes_its_report_file(ctx):
+    ctx.client = FakeClient(scripted_agent({"factions": quiet_with(
+        headline="Karth raises levies.", report="Karth raised levies on 105-01-01.", entities=["karth"])}))
+    run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
+    rf = load_report(ctx.repo.main / W, "factions")
+    assert rf.headline == "Karth raises levies." and rf.tick == 1 and rf.entities == ["karth"]
+    assert rf.period == {"from": "100-01-02", "to": "110-01-01"}
+    assert ctx.repo._m("log", "-1", "--format=%s").strip().endswith("Factions: Karth raises levies.")
+
+
+def test_second_call_appends_a_correction(ctx):
+    ctx.client = FakeClient(scripted_agent({"factions": quiet_with()}))
+    run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
+    ctx.client = FakeClient(scripted_agent({"factions": quiet_with(
+        headline="", report="The levy was 400 men, not 500.", entities=["karth"])}))
+    run_agent_call(ctx, "factions", {"mode": "revision"}, [], [], mode="revision")
+    rf = load_report(ctx.repo.main / W, "factions")
+    assert rf.headline == "Quiet." and rf.text == "Nothing of note."
+    assert rf.corrections == ["The levy was 400 men, not 500."] and rf.entities == ["karth"]
+
+
+def test_zero_time_call_writes_no_report_file(ctx):
+    ctx.zero_time = True
+    ctx.client = FakeClient(scripted_agent({"factions": quiet_with()}))
+    run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
+    assert not (ctx.repo.main / W / "reports").exists()
+
+
+def test_later_agent_starts_with_earlier_reports(ctx):
+    ctx.client = FakeClient(scripted_agent({"factions": quiet_with(), "economy": quiet_with()}))
+    run_agent_call(ctx, "factions", {"mode": "tick"}, [], [])
+    rec = run_agent_call(ctx, "economy", {"mode": "tick"}, [], [])
+    assert "reports/factions.md" in rec.minimal

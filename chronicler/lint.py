@@ -394,7 +394,7 @@ def passing_files(changed: list[str], errors: list[LintError]) -> list[str]:
 # --- the whole world (Genesis) ------------------------------------------
 
 _TOP_FILES = frozenset({"world.yaml", "world_notes.md", "state.yaml", "inbox.yaml", "index.yaml"})
-_FLAT_DIRS = {"chronicle": ".md", "ticks": ".md"}
+_FLAT_DIRS = {"chronicle": ".md", "ticks": ".md", "reports": ".md"}
 
 
 def _world_kind(path: str) -> str | None:

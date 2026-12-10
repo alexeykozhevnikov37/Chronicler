@@ -103,7 +103,8 @@ def bump_as_of(files, paths, end):
 
 
 def report_text(**fields) -> str:
-    data = {"events": [], "inbox_done": [], "inbox_out": [], "schedule": [],
+    data = {"headline": "Quiet.", "report": "Nothing of note.", "entities": [],
+            "events": [], "inbox_done": [], "inbox_out": [], "schedule": [],
             "shared_proposals": [], "inquiries": [], "log": ""}
     data.update(fields)
     data["inbox_out"] = [{"source": "", **it} for it in data["inbox_out"]]

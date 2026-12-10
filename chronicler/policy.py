@@ -73,6 +73,13 @@ def _observations(path: str) -> str | None:
     return None
 
 
+def _reports(path: str) -> str | None:
+    parts = path.split("/")
+    if len(parts) == 2 and parts[0] == "reports" and parts[1].endswith(".md") and parts[1][:-3] in DOMAIN_ROLES:
+        return parts[1][:-3]
+    return None
+
+
 def _tech(path: str) -> str | None:
     parts = path.split("/")
     if len(parts) == 2 and parts[0] == "technology" and parts[1].endswith(".yaml") and len(parts[1]) > 5:
@@ -92,6 +99,8 @@ def classify(role: str, path: str) -> str | None:
         return "canon"
     if _observations(path) is not None:
         return "observations"
+    if _reports(path) is not None:
+        return "reports"
     if _tech(path) is not None:
         return "technology"
     return None
@@ -103,7 +112,7 @@ def can_read(role: str, path: str) -> bool:
         return False
     if cls in ("own", "foreign", "world"):
         return True
-    if cls == "observations":
+    if cls in ("observations", "reports"):
         return role in DOMAIN_ROLES
     if role == "continuity":
         return True

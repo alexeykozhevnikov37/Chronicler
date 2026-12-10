@@ -196,6 +196,9 @@ Return only one JSON object, with no text before or after it. Every key below is
 
 ```json
 {
+  "headline": "The most important thing that happened in the domain, or that the period was quiet.",
+  "report": "What happened in the domain during the period, the most consequential first, with dates.",
+  "entities": ["karth-city"],
   "events": [
     {
       "id": "evt-T37-cul-1",
