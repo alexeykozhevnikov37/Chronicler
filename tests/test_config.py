@@ -115,6 +115,16 @@ def test_chronicler_model_can_be_set_per_kind(tmp_path):
     assert m["chronicler_span"] == "claude-haiku-5-5"
 
 
+def test_a_genesis_kind_can_have_its_own_model(tmp_path):
+    from chronicler.config import chronicler_model_key, load_settings
+    from chronicler.prompts import genesis_kind
+    f = tmp_path / "c.toml"
+    f.write_text('[models]\nchronicler_genesis-world = "some-model"\n', encoding="utf-8")
+    m = load_settings(f).models
+    assert genesis_kind("world") == "genesis-world"
+    assert m[chronicler_model_key(genesis_kind("world"))] == "some-model"
+
+
 def test_unknown_chronicler_kind_in_models_is_rejected(tmp_path):
     import pytest
     from chronicler.config import load_settings

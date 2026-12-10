@@ -6,7 +6,10 @@ from .roles import DOMAIN_ROLES, ROLES
 
 CHRONICLER_KINDS = ("intake", "span", "inquiry_block", "confirm_block", "end_of_tick", "chronicle",
                     "explore_route", "recall", "genesis_turn", "genesis_world", "genesis_entities",
-                    "genesis_fix")
+                    "genesis_fix",
+                    "genesis-world", "genesis-environment", "genesis-arcana", "genesis-population",
+                    "genesis-economy", "genesis-culture", "genesis-factions", "genesis-conflict",
+                    "genesis-general-canon")
 EXPLORE_PROMPT = "Domain-explore-prompt.md"
 PREFLIGHT_PROMPT = "Continuity-preflight-prompt.md"
 
@@ -17,6 +20,11 @@ def role_prompt_name(role: str, mode: str = "tick") -> str:
     if role == "continuity":
         return PREFLIGHT_PROMPT if mode == "preflight" else "Continuity-audit-prompt.md"
     return f"{role.capitalize()}-system-prompt.md"
+
+
+def genesis_kind(role: str) -> str:
+    """The kind of the Genesis call that writes the files of one domain."""
+    return f"genesis-{role}"
 
 
 def chronicler_prompt_name(kind: str) -> str:

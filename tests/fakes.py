@@ -60,7 +60,7 @@ class FakeClient:
 
 DEFAULT_END = "110-01-01"
 _ROLE = re.compile(r"ROLE=(\w+)")
-_KIND = re.compile(r"KIND=(\w+)")
+_KIND = re.compile(r"KIND=([\w-]+)")
 _FILE = re.compile(r"^=== (.*) ===\n", re.MULTILINE)
 _FENCE = re.compile(r"```yaml\n(.*?)```", re.DOTALL)
 
@@ -235,6 +235,9 @@ def chron_defaults() -> dict:
         "genesis_entities": {"entities": []},
         "genesis_fix": {},
     }
+    for kind in ("world", "environment", "arcana", "population", "economy", "culture", "factions",
+                 "conflict", "general-canon"):
+        answers[f"genesis-{kind}"] = {"files": []}
     return {f"chronicler:{k}": (lambda kw, a=a: [chron_json(a)]) for k, a in answers.items()}
 
 

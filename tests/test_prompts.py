@@ -349,3 +349,42 @@ def test_missing_tone_file_fails_fast_and_names_the_file(tmp_path):
         (tmp_path / f"Tone-{n}.md").write_text("x\n", encoding="utf-8")
     with pytest.raises(FileNotFoundError, match="Tone-intrigue.md"):
         verify_tones(tmp_path)
+
+
+# --- Genesis prompts: one for the world files, one per domain, one for the general canon ----------
+
+GENESIS_DOMAIN_FILES = {r: f"Chronicler-genesis-{r}-prompt.md" for r in CODES}
+
+
+@pytest.mark.parametrize("role", DOMAIN_PARAMS)
+def test_genesis_domain_prompts_state_the_caps(role):
+    text, lim = read(GENESIS_DOMAIN_FILES[role]), Limits()
+    assert f"at most {lim.genesis_entities} entity files" in text
+    assert f"observations/{FOLDER[role]}.md" in text
+    assert f"{lim.observations_max} lines" in text and f"{lim.observation_chars} characters" in text
+    canon = f"canon/{FOLDER[role]}"
+    if role in ("population", "conflict"):
+        assert canon not in text
+    else:
+        assert f"{canon}.md" in text
+        assert f"{lim.canon_line_chars} characters" in text
+
+
+def test_general_canon_prompt_states_the_caps():
+    text, lim = read("Chronicler-genesis-general-canon-prompt.md"), Limits()
+    assert f"at most {lim.canon_world}" in text
+    assert f"at most {lim.canon_boundaries}" in text
+    assert f"{lim.canon_line_chars} characters" in text
+    assert "canon/general.md" in text
+
+
+def test_genesis_prompts_state_only_limits_values():
+    lim = Limits()
+    allowed = {lim.genesis_entities, lim.observations_max, lim.observation_chars, lim.canon_line_chars,
+               lim.canon_world, lim.canon_boundaries, lim.canon_domain, lim.tech_entries, lim.summary_chars,
+               lim.body_words, lim.traits_max}
+    for name in GENESIS_DOMAIN_FILES.values():
+        text = read(name)
+        for pat in (r"at most (\d+)", r"(\d+) (?:lines|characters|words|entries|entity files)"):
+            for n in re.findall(pat, text):
+                assert int(n) in allowed, (name, pat, n)
