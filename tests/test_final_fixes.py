@@ -1,6 +1,5 @@
 """Hardening from the whole-branch review of Plan 1."""
 import os
-import subprocess
 
 import pytest
 
@@ -67,9 +66,8 @@ def test_merge_call_under(repo):
 
 
 # 3. lock
-def test_lock_error_names_file_pid_and_remedy(repo):
-    from chronicler.gitops import Repo
-    other = Repo(repo.main, repo.agent)
+def test_lock_error_names_file_pid_and_remedy(repo, repo_cls):
+    other = repo_cls(repo.main, repo.agent)
     with repo.lock():
         with pytest.raises(LockError) as ei:
             with other.lock():
@@ -97,19 +95,16 @@ def test_parse_span_trailing_newline_is_not_part_of_the_span_digits():
 
 
 # 5. guard
-def test_guard_blocks_when_fetch_fails(repo, tmp_path):
-    subprocess.run(["git", "remote", "set-url", "origin", str(tmp_path / "nowhere.git")],
-                   cwd=repo.main, check=True)
+def test_guard_blocks_when_fetch_fails(repo, tamper):
+    tamper.break_remote()
     head = repo.head()
     r = repo.guard()
     assert r.ok is False and r.abandoned is None and r.blocked.startswith("fetch failed:")
     assert repo.head() == head
 
 
-def test_guard_blocks_when_remote_branch_missing(repo, tmp_path):
-    empty = tmp_path / "empty.git"
-    subprocess.run(["git", "init", "-q", "--bare", "-b", "master", str(empty)], check=True)
-    subprocess.run(["git", "remote", "set-url", "origin", str(empty)], cwd=repo.main, check=True)
+def test_guard_blocks_when_remote_branch_missing(repo, tamper):
+    tamper.empty_remote()
     r = repo.guard()
     assert r == GuardResult(False, None, "remote branch origin/master not found; "
                                          "push the first prompt before running")
@@ -169,6 +164,7 @@ def test_minimal_set_skips_non_domain_roles():
 
 
 # 8. git env
+@pytest.mark.git
 def test_git_scrubs_inherited_repo_env(repo, monkeypatch, tmp_path):
     other = tmp_path / "elsewhere"
     other.mkdir()

@@ -4,7 +4,6 @@ from pathlib import Path
 import pytest
 
 from chronicler.config import Settings
-from chronicler.gitops import Repo
 from chronicler.worlds import GENESIS_MARKER, WorldEntry, clean_unfinished, list_worlds, world_id
 
 
@@ -19,12 +18,12 @@ def test_world_id_needs_letters():
         world_id("???")
 
 
-def test_list_and_clean(tmp_path, world, git_env):
+def test_list_and_clean(tmp_path, world, git_env, repo_cls):
     s = Settings(worlds_home=tmp_path)
-    done = Repo.init(tmp_path / "testia", tmp_path / ".agents/testia")
+    done = repo_cls.init(tmp_path / "testia", tmp_path / ".agents/testia")
     shutil.copytree(world, done.main, dirs_exist_ok=True)
     done.commit_main("genesis"); done.tag_prompt(1)
-    half = Repo.init(tmp_path / "half", tmp_path / ".agents/half")
+    half = repo_cls.init(tmp_path / "half", tmp_path / ".agents/half")
     (half.local_dir / GENESIS_MARKER).write_text("", encoding="utf-8")
     (tmp_path / "notes").mkdir()
     (tmp_path / ".agents/half").mkdir(parents=True, exist_ok=True)

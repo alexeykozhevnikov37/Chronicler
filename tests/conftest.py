@@ -2,9 +2,12 @@ import pytest
 
 from chronicler.chron import KINDS, prompt_path
 from chronicler.config import DEFAULT_MODELS, AppConfig
+from chronicler.gitops import Repo
 from chronicler.prompts import role_prompt_name
 from chronicler.roles import ROLES
 from chronicler.textio import dump_yaml, write_text
+from tests.fake_repo import FakeRepo
+from tests.repo_builders import Tamper, build_genesis_repo
 
 
 def _entity(fm: dict, body: str) -> str:
@@ -73,6 +76,37 @@ def world(tmp_path):
     return w
 
 
+def pytest_addoption(parser):
+    parser.addoption("--real-git", action="store_true", default=False,
+                     help="run the tests on real git instead of FakeRepo")
+
+
+def pytest_collection_modifyitems(config, items):
+    if config.getoption("--real-git") or config.getoption("-m"):
+        return
+    skip = pytest.mark.skip(reason="real git; run with --real-git or -m git")
+    for item in items:
+        if "git" in item.keywords:
+            item.add_marker(skip)
+
+
+@pytest.fixture
+def repo_cls(request):
+    """The Repo class this test runs on: real git for `git`-marked tests and under --real-git, else FakeRepo."""
+    if request.config.getoption("--real-git") or request.node.get_closest_marker("git"):
+        return Repo
+    return FakeRepo
+
+
+@pytest.fixture(autouse=True)
+def repo_backend(repo_cls, monkeypatch):
+    """Every module that builds a Repo builds the test's backend. Contract tests choose their own class."""
+    for mod in ("gitops", "session", "genesis", "worlds"):
+        monkeypatch.setattr(f"chronicler.{mod}.Repo", repo_cls)
+    yield
+    FakeRepo.reset_all()
+
+
 @pytest.fixture
 def git_env(tmp_path, monkeypatch):
     empty = tmp_path / "empty.gitconfig"
@@ -93,23 +127,13 @@ def git_env(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def repo(tmp_path, world, git_env):
-    import shutil
-    import subprocess
+def repo(world, tmp_path, git_env, repo_cls):
+    return build_genesis_repo(repo_cls, world, tmp_path)
 
-    from chronicler.gitops import Repo
 
-    remote, main, agent = tmp_path / "remote.git", tmp_path / "main", tmp_path / "agent"
-    subprocess.run(["git", "init", "-q", "--bare", "-b", "master", str(remote)], check=True)
-    subprocess.run(["git", "clone", "-q", str(remote), str(main)], check=True)
-    subprocess.run(["git", "config", "core.autocrlf", "false"], cwd=main, check=True)
-    shutil.copytree(world, main, dirs_exist_ok=True)
-    r = Repo(main, agent)
-    r.commit_main("genesis")
-    r.tag_prompt(1)
-    r.push_prompt(1)
-    r.setup_agent_folder()
-    return r
+@pytest.fixture
+def tamper(repo, tmp_path):
+    return Tamper(repo, tmp_path)
 
 
 @pytest.fixture

@@ -7,7 +7,6 @@ import pytest
 
 from chronicler.chron import ChronEnv
 from chronicler.genesis import GenesisFailed, GenesisFlow, Premise, Question, Sheet
-from chronicler.gitops import Repo
 from chronicler.observations import render_observations
 from chronicler.roles import DOMAIN_ROLES, FOLDER, owner_of
 from chronicler.runner import CallFailed, Stopped
@@ -103,10 +102,10 @@ def client_for():
 
 
 @pytest.fixture
-def existing_world(settings, world):
+def existing_world(settings, world, repo_cls):
     import shutil
     home = settings.worlds_home
-    r = Repo.init(home / "testia", home / ".agents" / "testia")
+    r = repo_cls.init(home / "testia", home / ".agents" / "testia")
     shutil.copytree(world, r.main, dirs_exist_ok=True)
     r.commit_main("genesis")
     r.tag_prompt(1)
@@ -180,10 +179,10 @@ def test_blank_input_refused(settings, client_for):
     assert len(flow.client.calls) == 1
 
 
-def test_confirm_creates_world(settings, client_for):
+def test_confirm_creates_world(settings, client_for, repo_cls):
     flow = flow_of(settings, client_for, full_script(), ("image/png", b"\x89PNG"))
     wid = flow.confirm()
-    r = Repo(settings.worlds_home / wid, settings.worlds_home / ".agents" / wid)
+    r = repo_cls(settings.worlds_home / wid, settings.worlds_home / ".agents" / wid)
     w = r.main
     assert r.live_prompts() == [1] and (w / "genesis/map.png").exists() and (w / "ticks/P-0001-genesis.md").exists()
     assert read_text(next((w / "chronicle").glob("P-0001-*.md"))).endswith(SHEET["prolog"] + "\n")
@@ -372,8 +371,8 @@ def test_notes_lines():
     assert notes_lines([]) == ""
 
 
-def test_start_cleans_an_unfinished_folder_of_the_same_name(settings, client_for):
-    half = Repo.init(settings.worlds_home / "valdoria", settings.worlds_home / ".agents" / "valdoria")
+def test_start_cleans_an_unfinished_folder_of_the_same_name(settings, client_for, repo_cls):
+    half = repo_cls.init(settings.worlds_home / "valdoria", settings.worlds_home / ".agents" / "valdoria")
     (half.local_dir / GENESIS_MARKER).write_text("", encoding="utf-8")
     flow = GenesisFlow(settings, client_for({"chronicler:genesis-turn": seq({"question": None, "sheet": SHEET})}),
                        print, threading.Event())
@@ -413,10 +412,10 @@ def test_genesis_writes_the_world_at_the_repository_root(settings, client_for):
     assert (root / "world.yaml").is_file() and not (root / "worlds").exists()
 
 
-def test_confirm_saves_the_call_log(settings, client_for):
+def test_confirm_saves_the_call_log(settings, client_for, repo_cls):
     from chronicler.worlds import read_genesis_debug
     wid = flow_of(settings, client_for, full_script()).confirm()
-    entries = read_genesis_debug(Repo(settings.worlds_home / wid, settings.worlds_home / ".agents" / wid).local_dir)
+    entries = read_genesis_debug(repo_cls(settings.worlds_home / wid, settings.worlds_home / ".agents" / wid).local_dir)
     calls = {e["call"] for e in entries if e["kind"] == "chronicler"}
     assert {"genesis-world", "genesis-economy", "genesis-general-canon"} <= calls
     assert [e["role"] for e in entries if e["kind"] == "agent"] == ["continuity"]

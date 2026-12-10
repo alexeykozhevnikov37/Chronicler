@@ -129,10 +129,7 @@ def test_end_of_tick_is_not_called_for_a_zero_pass(app):
     assert called == []
 
 
-def test_blocked_guard_raises_step_error_with_its_message(app):
-    (app.main_world / "stray.txt").write_text("x\n", encoding="utf-8")
-    import subprocess
-    subprocess.run(["git", "add", "-A"], cwd=app.repo.main, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "stray"], cwd=app.repo.main, check=True)
+def test_blocked_guard_raises_step_error_with_its_message(app, tamper):
+    tamper.add_foreign_commit("stray.txt", "x\n")
     with pytest.raises(StepError, match="commits not made by the Chronicler"):
         run_step(app, Span(years=1))

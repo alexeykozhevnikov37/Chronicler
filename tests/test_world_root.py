@@ -5,14 +5,13 @@ from pathlib import Path
 import pytest
 
 from chronicler.config import Settings, world_config
-from chronicler.gitops import Repo
 from chronicler.textio import write_text
 from chronicler.worlds import list_worlds
 
 
 @pytest.fixture
-def root_repo(tmp_path, world, git_env):
-    r = Repo.init(tmp_path / "testia", tmp_path / ".agents" / "testia")
+def root_repo(tmp_path, world, git_env, repo_cls):
+    r = repo_cls.init(tmp_path / "testia", tmp_path / ".agents" / "testia")
     shutil.copytree(world, r.main, dirs_exist_ok=True)
     r.commit_main("genesis")
     r.tag_prompt(1)
@@ -55,8 +54,8 @@ def test_list_worlds_reads_the_root_layout(root_repo, tmp_path):
     assert [(w.id, w.name, w.date) for w in got] == [("testia", "Testia", "100-01-01")]
 
 
-def test_old_layout_world_is_left_out(tmp_path, world, git_env):
-    old = Repo.init(tmp_path / "old", tmp_path / ".agents" / "old")
+def test_old_layout_world_is_left_out(tmp_path, world, git_env, repo_cls):
+    old = repo_cls.init(tmp_path / "old", tmp_path / ".agents" / "old")
     shutil.copytree(world, old.main / "worlds" / "old")
     old.commit_main("genesis")
     old.tag_prompt(1)

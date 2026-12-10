@@ -2,32 +2,24 @@ import json
 import re
 from dataclasses import replace
 import shutil
-import subprocess
 
 import pytest
 
 from chronicler.blocks import Choice
 from chronicler.calendar import Span
-from chronicler.gitops import Repo
 from chronicler.messages import ABANDONED
 from chronicler.runner import Stopped
 from chronicler.session import Rejected, SessionError, WorldSession, status_line
+from tests.repo_builders import build_genesis_repo
 from tests.test_explore import routes
 from tests.fakes import (response, DECREE, Asker, FakeClient, chron_defaults, chron_json, intakes, kind_of, narrating,
                          preflights, quiet_all, quiet_with, raise_once, scripted_agent)
 
 
 @pytest.fixture
-def session(tmp_path, world, settings):
-    remote, main = tmp_path / "remote.git", settings.worlds_home / "testia"
-    subprocess.run(["git", "init", "-q", "--bare", "-b", "master", str(remote)], check=True)
-    subprocess.run(["git", "clone", "-q", str(remote), str(main)], check=True)
-    subprocess.run(["git", "config", "core.autocrlf", "false"], cwd=main, check=True)
-    shutil.copytree(world, main, dirs_exist_ok=True)
-    r = Repo(main, settings.worlds_home / ".agents" / "testia")
-    r.commit_main("genesis")
-    r.tag_prompt(1)
-    r.push_prompt(1)
+def session(tmp_path, world, settings, repo_cls):
+    build_genesis_repo(repo_cls, world, tmp_path, main=settings.worlds_home / "testia",
+                       agent=settings.worlds_home / ".agents" / "testia")
     s = WorldSession.open(settings, "testia", FakeClient([]), lambda e: None)
     yield s
     s.close()
@@ -232,10 +224,10 @@ def test_answer_after_explore_while_paused(session):
     assert m is paused and m.state == "done" and not session.status().paused
 
 
-def test_genesis_message_carries_the_debug_entries(tmp_path, world, settings):
+def test_genesis_message_carries_the_debug_entries(tmp_path, world, settings, repo_cls):
     from chronicler.worlds import GENESIS_DEBUG
     main = settings.worlds_home / "testia"
-    r = Repo.init(main, settings.worlds_home / ".agents" / "testia")
+    r = repo_cls.init(main, settings.worlds_home / ".agents" / "testia")
     shutil.copytree(world, main, dirs_exist_ok=True)
     r.commit_main("genesis")
     r.tag_prompt(1)

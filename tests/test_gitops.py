@@ -10,8 +10,8 @@ def _git_out(repo, *a):
     return subprocess.run(["git", *a], cwd=repo.main, check=True, capture_output=True, text=True).stdout.strip()
 
 
-def test_lock_reentrant(repo):
-    other = Repo(repo.main, repo.agent)
+def test_lock_reentrant(repo, repo_cls):
+    other = repo_cls(repo.main, repo.agent)
     with repo.lock():
         with repo.lock():
             pass
