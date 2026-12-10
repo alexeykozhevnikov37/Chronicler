@@ -87,18 +87,18 @@ Body text.
 - `name` is required. No name or alias of one entity may equal the id, name or alias of another, compared without regard to case, and that includes the entities in `entities`. `aliases` may be `[]`.
 - `type` is a short free word for the kind of thing (`source`, `artifact`, `creature`, `phenomenon`).
 - `status` is `active`. Write no ended entities, no `fate`.
-- `region` is where it is. For a state, the lands it holds now. Required.
+- `region` is where it is found. Required.
 - `summary` states the present condition in words, at most 200 characters. No current figures: no strength, count, range or rate; give scale in words ("a faint source", "a few practitioners"). Figures go to your observations file.
-- `traits` is what sets this entity apart from its like: what an ordinary person here does, believes or eats that their neighbour does not. Give each new entity one trait, with `what` (one line of at most 200 characters), `because` (the cause that exists in the files: a source, a rule of canon, a prohibition) and `since` (a date on or before the start date). Never more than 3. A trait that rests on no cause in the files is not allowed. Do not use `"` or `\` in them.
+- `traits` is what sets this entity apart from its like: what a source, a place, an artifact or a creature does that its neighbour does not. Give each new entity one trait, with `what` (one line of at most 200 characters), `because` (the cause that exists in the files: a source, a rule of canon, a prohibition) and `since` (a date on or before the start date). Never more than 3. A trait that rests on no cause in the files is not allowed. Do not use `"` or `\` in them.
 - `links` are live relationships (a creature bound to a place, an artifact tied to a source). Each has `to`, `rel` and `since`. `to` is the id of an entity that an earlier call wrote (it is in `entities`) or that this answer writes; never another. `since` is a date on or before the start date, or `0-01-01` when it is older than anyone knows. Add a link only when it is true and matters; a link in one file needs no mirror in the other. `refs` is `[]`.
-- `ongoing` lists temporary conditions still running, each with `what` and `since`. Every unresolved tension, war or siege the prolog or the files state carries one item on its entity; otherwise `[]`. Never invent one.
+- `ongoing` lists temporary conditions still running, each with `what` and `since`. Every unresolved condition the prolog or the files state (such as a failing source or a restless creature) carries one item on its entity; otherwise `[]`. Never invent one.
 - `as_of` is the start date, exactly.
 - Body: at most 450 words, the current state in plain prose, with no figure that measures it. A dated statement about the past may carry a figure ("in 428 the plague killed a third of the town"). No `## Recent` section: nothing has happened yet.
 - Write every string in the frontmatter as a double-quoted YAML scalar; an empty one is `""`, never blank. Lists are `[]` when empty. A date is always quoted. Keep each frontmatter string on one line and free of `"` and `\`; the body is plain text and may contain quotes.
 
 ## The canon file
 
-`canon/arcana.md` holds only lines, at most 40, and may be empty. Arcana canon is large: it holds how magic works, what it costs, what it cannot do and what it does to those who use it. Write the rules the other agents must obey when magic touches their work. One line per fact, on one line:
+`canon/arcana.md` holds only lines, at most 40, and may be empty. Arcana canon is large: it holds the mechanics, costs and limits of magic that the Arcana agent rules by. One line per fact, on one line:
 
 ```
 - [arc-1] (about: ember-well) The well gives its power only to a worker who gives up a night's sleep for it. (source: genesis)
@@ -110,7 +110,7 @@ Body text.
 - `about` lists comma-separated ids of entities the line is about, or is empty: `(about: )`. Name only an entity that is in `entities` or that you write in this answer; spell its id exactly as its file is spelled. Rules usually have an empty `about`.
 - The source tag is `(source: genesis)` for the user's words and for what you chose; `(source: imagined)` only for a line that comes from an item of the sheet's `imagined`. An `imagined` line is weaker than a user decree, which is why the tag matters.
 - The test for a line: a canon line states how the world works, or a fact that no event of the simulation is expected to change; only a decree of the user changes it. The present state of things is not canon. Counts, shares, rates, rankings and who holds something now are not canon; they belong in your observations. A fixed measure is allowed, such as the depth of a well or the lifespan of a creature.
-- Placement test: would an agent of another domain contradict this if it did not know it? If yes, the line is a world-wide rule and a later call writes it, so leave it out. If no, and the arcana owns the subject, it is a line here. No line appears twice.
+- Placement test: would an agent of another domain contradict this if it did not know it? If yes, the line is a world-wide rule: it goes to the general canon, which a later call writes, so leave it out. If no, and the subject belongs to this domain, it is a line here: a rule that only the Arcana agent applies. A line that stays: a working at the Ember Well costs the worker a night's sleep, which only the Arcana agent applies. A line left for the general canon: no one can bring the dead back to life, which agents of other domains would contradict if they did not know it. No line appears twice.
 - Canon does not repeat `world.yaml`: a line that restates the sheet's `magic`, `magic_notes`, the calendar or the start date, in the same or other words, is left out. A line may state a consequence or a rule that `world.yaml` does not, and then only that new part.
 - Canon holds nothing that happens after the start date, and no plot.
 - Imagined details of the sheet that belong to the arcana are carried out here: an item about magic that states a rule or a standing fact becomes a canon line tagged `(source: imagined)`; an item that states a thing that exists becomes an entity file. An item that states a rule for several domains, or for another domain, is left to the call that owns it. Never tag a line `imagined` unless it comes from `imagined`.

@@ -383,7 +383,7 @@ def test_genesis_prompts_state_only_limits_values():
     allowed = {lim.genesis_entities, lim.observations_max, lim.observation_chars, lim.canon_line_chars,
                lim.canon_world, lim.canon_boundaries, lim.canon_domain, lim.tech_entries, lim.summary_chars,
                lim.body_words, lim.traits_max}
-    for name in GENESIS_DOMAIN_FILES.values():
+    for name in [*GENESIS_DOMAIN_FILES.values(), "Chronicler-genesis-general-canon-prompt.md"]:
         text = read(name)
         for pat in (r"at most (\d+)", r"(\d+) (?:lines|characters|words|entries|entity files)"):
             for n in re.findall(pat, text):
