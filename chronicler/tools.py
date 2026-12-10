@@ -8,7 +8,8 @@ from chronicler.index import Index
 from chronicler.observations import path_of as observations_path
 from chronicler.policy import PathError, can_read, can_write, classify, normalize_path
 from chronicler.reports import report_path
-from chronicler.roles import CANON_FILE, DOMAIN_ROLES, TECH_FILE, TECH_READ
+from chronicler.entity import EntityError, parse_entity
+from chronicler.roles import CANON_FILE, DOMAIN_ROLES, FOLDER, TECH_FILE, TECH_READ
 from chronicler.textio import dump_yaml, read_text, write_text
 
 
@@ -128,6 +129,25 @@ class ToolBox:
                 errors[path] = str(e)
                 self.failed_reads.append(FailedRead(path, str(e)))
         return {"files": files, "errors": errors}
+
+    def list_files(self, folder: str) -> str:
+        """One line `<path> | <name> | <type>` per entity file of a domain folder, read from the agent folder.
+
+        A listing is not a read: nothing goes to the read log."""
+        folders = {FOLDER[r] for r in DOMAIN_ROLES}
+        if not isinstance(folder, str) or folder not in folders:
+            raise ToolError(f"list_files needs one of the domain folders: {', '.join(sorted(folders))}.")
+        lines = []
+        for file in sorted((self.world / folder).glob("*.md")):
+            if not file.is_file():
+                continue
+            path = f"{folder}/{file.name}"
+            try:
+                e = parse_entity(read_text(file), path)
+                lines.append(f"{path} | {e.name} | {e.type}")
+            except (EntityError, OSError, UnicodeDecodeError):
+                lines.append(path)
+        return "\n".join(lines) if lines else "(no files)"
 
     def write_files(self, files: list[dict]) -> list[str]:
         """Write a batch of files, all or none. The error names every bad entry."""
@@ -296,6 +316,28 @@ TOOL_SCHEMAS: list[dict] = [
         },
     },
 ]
+
+LIST_FILES_TOOL_SCHEMA: dict = {
+    "name": "list_files",
+    "description": "List the entity files of one domain folder, one line per file as "
+                   "`path | name | type`, sorted by path. Use it to find a file outside the ones you were "
+                   "given and to check that a thing does not exist before you create it. A listing is "
+                   "not a read.",
+    "strict": True,
+    "input_schema": {
+        "type": "object",
+        "properties": {"folder": {"type": "string", "enum": [FOLDER[r] for r in DOMAIN_ROLES],
+                                  "description": "A domain folder, for example factions."}},
+        "required": ["folder"],
+        "additionalProperties": False,
+    },
+}
+
+
+def tool_schemas(role: str) -> list[dict]:
+    """The tools of a sub-agent role: the three file tools, and `list_files` for a domain role."""
+    return TOOL_SCHEMAS + ([LIST_FILES_TOOL_SCHEMA] if role in DOMAIN_ROLES else [])
+
 
 ROLL_TOOL_SCHEMA: dict = {
     "name": "roll_rnd",

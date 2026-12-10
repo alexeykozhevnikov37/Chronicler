@@ -8,9 +8,10 @@ from datetime import datetime, timezone
 import anthropic
 
 from .config import Limits
+from .roles import DOMAIN_ROLES
 from .schemas import api_schema
-from .tools import (RECALL_TOOL_SCHEMAS, ROLL_TOOL_SCHEMA, TOOL_SCHEMAS, RecallTools, RollTool, ToolBox,
-                    ToolError, render_minimal)
+from .tools import (RECALL_TOOL_SCHEMAS, ROLL_TOOL_SCHEMA, RecallTools, RollTool, ToolBox,
+                    ToolError, render_minimal, tool_schemas)
 
 CUT_OFF_TOOL = ("Your output was cut off before this call was complete. Nothing was run. "
                 "Repeat it, writing fewer files per turn.")
@@ -153,7 +154,7 @@ class AgentSession(_Session):
         self.inline_minimal = inline_minimal
 
     def _tool_schemas(self) -> list[dict] | None:
-        return TOOL_SCHEMAS
+        return tool_schemas(self.box.role)
 
     def start(self, brief_text: str) -> str:
         self.started = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -183,6 +184,8 @@ class AgentSession(_Session):
             if not isinstance(files, list) or not all(isinstance(f, dict) for f in files):
                 raise ToolError("write_files needs a list 'files' of objects with 'path' and 'content'.")
             return "written " + ", ".join(self.box.write_files(files))
+        if name == "list_files" and self.box.role in DOMAIN_ROLES:
+            return self.box.list_files(args.get("folder"))
         raise ToolError(f"Unknown tool: {name}")
 
 

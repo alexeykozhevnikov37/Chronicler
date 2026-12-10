@@ -500,12 +500,13 @@ There is no `needs` field. What an agent lacked is known from its read log.
 
 ### 8.4 Tools and file access
 
-A sub-agent reaches files only through three tools; the last two work on batches. All paths resolve inside the world folder in the agent folder, so an agent sees its own writes. A path outside the role's policy is refused with an error result the agent can react to. The tool schemas are strict, so every tool input matches its schema.
+A sub-agent reaches files only through three tools, and a domain agent has a fourth, `list_files`; `read_files` and `write_files` work on batches. All paths resolve inside the world folder in the agent folder, so an agent sees its own writes. A path outside the role's policy is refused with an error result the agent can react to. The tool schemas are strict, so every tool input matches its schema.
 
 | Tool | Behaviour |
 |---|---|
 | `read_necessary_files` | Returns the role's minimal set in one result. The app inserts this call and its result into the conversation at the start of every call; the agent does not choose whether to call it. |
 | `read_files(paths)` | Returns `{files: {path: text}, errors: {path: reason}}` for the paths given. Each path passes the role's policy and the world-folder check on its own: a path that fails appears in `errors` only and the others are returned. At most `Limits.tool_batch_files` paths per call; there is no limit on the number of calls. |
+| `list_files(folder)` | Domain agents only; Continuity does not have it. `folder` is one of the seven domain folders; any other value is an error result. Returns one line per active entity file of that folder, `<path> | <name> | <type>`, sorted by path, or `(no files)` for an empty folder. A file whose frontmatter cannot be parsed is listed by its path alone. The folder is read from the agent folder, so a file the agent wrote in the same call is listed. Archived files are not listed. A listing is not a read: it is not written to the read log and does not make a file a seed (§10.4). |
 | `write_files(files)` | Writes a batch of whole files, each `{path, content}`, inside the role's write area. The batch is all or nothing: the app checks every entry first (path, write area, content is a string, no path twice, the distinct-file cap of a revision or Explore call counted over the whole batch, no writes in a preflight call) and writes nothing if any entry fails; the error names every bad entry. At most `Limits.tool_batch_files` files per call. |
 
 Minimal set:
@@ -944,7 +945,7 @@ At Genesis the Chronicler model also writes the first version of `world.yaml`, c
 - PySide6 for the desktop application (§17). The application's own configuration (worlds home, models, limits, remote name) lives in a file beside the application, not in any world.
 - The application reads and writes only inside the open world's repository, its agent folder and the worlds home listing (§6).
 - The agent folder is created once at setup as a second worktree outside the main folder.
-- Sub-agents have no credentials, no shell and no git. Their only reach is the three tools of §8.4.
+- Sub-agents have no credentials, no shell and no git. Their only reach is the tools of §8.4.
 - A model per role, set in configuration. The design does not depend on forcing a tool call, which several current models reject.
 - Every sub-agent output is JSON checked against a schema: tool inputs through strict tool schemas, and the final report or verdict through a JSON schema sent as the required output format. The chosen models must support structured outputs.
 - Requests to the model are streamed: the application opens every request as a stream and takes the final message when it ends. The SDK refuses a long request that is not streamed, and a request with a large token limit (such as the one of Genesis, `Limits.genesis_max_tokens`) is long.

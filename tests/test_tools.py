@@ -1,4 +1,6 @@
 import os
+from pathlib import Path
+
 import pytest
 from chronicler.tools import *
 from chronicler.config import Limits
@@ -174,7 +176,7 @@ def test_agent_session_offers_read_necessary_files_and_the_chronicler_does_not()
     from chronicler.config import Limits
     from chronicler.runner import AgentSession, ChronSession
     from chronicler.tools import RecallTools
-    agent = AgentSession(None, "m", "S", None, Limits())
+    agent = AgentSession(None, "m", "S", ToolBox("factions", Path("."), [], "tick", Limits()), Limits())
     assert "read_necessary_files" in [t["name"] for t in agent._tool_schemas()]
     chron = ChronSession(None, "m", "S", Limits(), tools=RecallTools.__new__(RecallTools))
     assert "read_necessary_files" not in [t["name"] for t in chron._tool_schemas()]
@@ -195,3 +197,34 @@ def test_shared_files_and_minimal_set(world):
     write_text(world / "reports" / "environment.md", "x\n")
     assert shared_files(world) == ["observations/population.md", "observations/economy.md",
                                    "reports/environment.md", "reports/economy.md"]
+
+
+def test_list_files_lists_active_entity_files(world):
+    from chronicler.textio import write_text
+    write_text(world / "_archive" / "factions" / "old.md", "---\nid: old\nname: Old\ntype: state\n---\n")
+    b = box(world)
+    assert "factions/karth.md | Karth | state" in b.list_files("factions").splitlines()
+    assert "old" not in b.list_files("factions")
+    b.write_files(files("factions/aaa.md", content="---\nid: aaa\nname: Aaa\ntype: guild\n---\n"))
+    b.write_files(files("factions/broken.md", content="no frontmatter\n"))
+    lines = b.list_files("factions").splitlines()
+    assert lines == ["factions/aaa.md | Aaa | guild", "factions/broken.md",
+                     "factions/karth.md | Karth | state", "factions/velm.md | Velm | state"]
+    assert b.read_log == []
+
+
+def test_list_files_empty_folder(world):
+    assert box(world).list_files("culture") == "(no files)"
+
+
+def test_list_files_refuses_other_folders(world):
+    b = box(world)
+    for bad in ("canon", "_archive/factions", "ticks", "../x"):
+        with pytest.raises(ToolError):
+            b.list_files(bad)
+
+
+def test_tool_schemas_by_role():
+    assert "list_files" not in [t["name"] for t in tool_schemas("continuity")]
+    assert [t["name"] for t in tool_schemas("economy")][-1] == "list_files"
+    assert len(tool_schemas("economy")) == len(tool_schemas("continuity")) + 1

@@ -60,6 +60,19 @@ def test_parallel_tools_one_result_message_and_errors(world):
     assert not results[0].get("is_error") and results[1]["is_error"]
 
 
+def test_list_files_is_dispatched_and_not_logged(world):
+    c = FakeClient([response(tool("list_files", {"folder": "factions"}, "a"),
+                             tool("list_files", {"folder": "canon"}, "b"),
+                             tool("list_files", {}, "c"), stop="tool_use"),
+                    response(text("log: ok"))])
+    b = box(world); AgentSession(c, "m", "S", b, Limits()).start("B")
+    r = c.calls[1]["messages"][-1]["content"]
+    assert "factions/karth.md | Karth | state" in r[0]["content"] and not r[0].get("is_error")
+    assert r[1]["is_error"] and r[2]["is_error"]
+    assert "list_files" in [t["name"] for t in c.calls[0]["tools"]]
+    assert b.read_log == []
+
+
 def test_write_result_unknown_tool_and_bad_input(world):
     c = FakeClient([response(tool("write_files", {"files": [{"path": "factions/new.md", "content": "x"}]}, "a"),
                              tool("nope", {}, "b"),
