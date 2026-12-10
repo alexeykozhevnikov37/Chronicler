@@ -24,7 +24,7 @@ from .lint import lint_world
 from .policy import PathError, normalize_path
 from .record import PassRecord, write_record
 from .report import _STR, _arr, _obj
-from .roles import DOMAIN_ROLES, owner_of
+from .roles import CANON_STEMS, DOMAIN_ROLES, owner_of
 from .runner import CallFailed, Stopped
 from .state import load_state
 from .technology import parse_tech, validate_tech
@@ -32,9 +32,8 @@ from .textio import dump_yaml, load_yaml, read_text, write_text
 from .world import SHEET_SCHEMA, check_sheet, notes_lines, validate_world_yaml
 from .worlds import AGENTS_DIR, GENESIS_DEBUG, GENESIS_MARKER, remove_tree, clean_unfinished, world_id
 
-CANON_FILES = ("general", "environment", "arcana", "population", "economy", "culture", "factions", "conflicts")
 TECH_FILES = ("general", "arcana", "population", "economy", "culture", "factions", "conflicts")
-WORLD_PATHS = ("world.yaml", "state.yaml", *(f"canon/{n}.md" for n in CANON_FILES),
+WORLD_PATHS = ("world.yaml", "state.yaml", *(f"canon/{n}.md" for n in CANON_STEMS),
                *(f"technology/{n}.yaml" for n in TECH_FILES))
 IMAGE_EXT = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
 

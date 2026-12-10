@@ -36,6 +36,13 @@ TECH_READ: dict[str, tuple[str, ...]] = {
     "continuity": ("general",),
 }
 
+# The six canon files (design §1): population and conflict have none; they read general only.
+CANON_STEMS: tuple[str, ...] = ("general", "environment", "arcana", "economy", "culture", "factions")
+CANON_FILE: dict[str, str | None] = {r: r for r in DOMAIN_ROLES}
+CANON_FILE["population"] = None
+CANON_FILE["conflict"] = None
+CANON_FILE["continuity"] = "general"
+
 _BY_FOLDER = {v: k for k, v in FOLDER.items()}
 
 

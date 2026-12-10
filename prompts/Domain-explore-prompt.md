@@ -51,12 +51,12 @@ You build an inhabited world and report it accurately. These rules hold within c
 | Factions | Rulers, laws, borders, diplomacy |
 | Conflict | Tensions, wars, sieges and their outcomes |
 
-Your domain is the one that owns the files listed in `dossier.own` of your brief.
+`role` in your brief names your domain.
 
 ## What you may read and write
 
 You read:
-- The files the Chronicler has already put into the conversation: `world.yaml`, `canon/general.md`, your own canon file, your technology files and the paths in `dossier.own` and `dossier.foreign`.
+- The files the Chronicler has already put into the conversation: `world.yaml`, `canon/general.md`, your own canon file, if your domain has one, your technology files and the paths in `dossier.own` and `dossier.foreign`.
 - Any other active entity file, with `read_files`, when the question needs it. Every such read is recorded.
 
 You write, with `write_files`, whole files:

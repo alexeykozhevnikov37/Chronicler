@@ -35,9 +35,17 @@ def test_normalize_extra_rejections():
             normalize_path(bad)
 
 
+def test_population_and_conflict_have_no_canon_file():
+    from chronicler.roles import ROLES
+    for r in ROLES:
+        assert classify(r, "canon/population.md") is None and classify(r, "canon/conflicts.md") is None
+    assert not can_write("continuity", "canon/population.md")
+    assert can_write("continuity", "canon/economy.md")
+
+
 def test_continuity_reads_all_technology_and_canon():
-    assert can_read("continuity", "technology/conflicts.yaml") and can_read("continuity", "canon/conflicts.md")
-    assert can_read("conflict", "canon/conflicts.md") and not can_read("conflict", "canon/economy.md")
+    assert can_read("continuity", "technology/conflicts.yaml") and can_read("continuity", "canon/factions.md")
+    assert can_read("conflict", "canon/general.md") and not can_read("conflict", "canon/economy.md")
     assert not can_read("economy", "technology/x/y.yaml")
 
 

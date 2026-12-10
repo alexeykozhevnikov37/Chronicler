@@ -8,7 +8,7 @@ CAL = Calendar([(f"M{i:02d}", 30) for i in range(1, 13)], [])
 
 
 def _brief(**kw):
-    args = dict(mode="tick", cal=CAL, period=Period(WorldDate(100, 1, 1), WorldDate(110, 1, 1)),
+    args = dict(role="factions", mode="tick", cal=CAL, period=Period(WorldDate(100, 1, 1), WorldDate(110, 1, 1)),
                 mandatory=[], inbox=[], state=State(date="100-01-01"), world_notes="",
                 upstream=[{"id": "evt-T1-env-1", "date": "101-02-03", "importance": 4,
                            "summary": "Floods."}],
@@ -20,11 +20,15 @@ def _brief(**kw):
 
 def test_brief_keys_and_period(world):
     b = _brief()
-    assert list(b) == ["mode", "period", "mandatory", "inbox", "open_threads", "last_tick_digest",
+    assert list(b) == ["role", "mode", "period", "mandatory", "inbox", "open_threads", "last_tick_digest",
                        "world_notes", "upstream_events", "dossier", "recently_ended"]
     assert b["period"] == {"from": "100-01-02", "to": "110-01-01"}
     assert b["upstream_events"] == ["evt-T1-env-1 (101-02-03, importance 4) Floods."]
     assert b["dossier"]["own"] == [{"path": "factions/karth.md", "reason": "ongoing"}]
+
+
+def test_brief_names_the_role(world):
+    assert _brief(role="economy")["role"] == "economy"
 
 
 def test_revision_key_only_when_given(world):

@@ -24,7 +24,7 @@ SHEET = {"name": "Valdoria", "magic": "low", "magic_notes": "Rare and costly.",
          "world_notes": ["Name places plainly."], "imagined": [],
          "calendar": {"months": MONTHS, "seasons": SEASONS, "start_date": "100-01-01"}}
 
-CANON_NAMES = ("general", "environment", "arcana", "population", "economy", "culture", "factions", "conflicts")
+CANON_NAMES = ("general", "environment", "arcana", "economy", "culture", "factions")
 TECH_NAMES = ("general", "arcana", "population", "economy", "culture", "factions", "conflicts")
 
 

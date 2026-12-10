@@ -16,6 +16,13 @@ def test_minimal_set(world):
     assert minimal_set("continuity", [], [], ["factions"]) == [
         "world.yaml", "canon/general.md", "technology/general.yaml", "canon/factions.md", "technology/factions.yaml"]
 
+def test_minimal_set_without_own_canon():
+    m = minimal_set("population", [], [])
+    assert "canon/general.md" in m and [p for p in m if p.startswith("canon/")] == ["canon/general.md"]
+    c = minimal_set("continuity", [], [], ["population", "economy"])
+    assert "canon/economy.md" in c and "canon/population.md" not in c
+
+
 def test_reads_are_logged_once_beyond_minimal(world):
     b = box(world)
     out = b.read_necessary_files()

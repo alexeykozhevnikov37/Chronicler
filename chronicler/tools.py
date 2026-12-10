@@ -6,7 +6,7 @@ from pathlib import Path
 from chronicler.config import Limits
 from chronicler.index import Index
 from chronicler.policy import PathError, can_read, can_write, classify, normalize_path
-from chronicler.roles import DOMAIN_ROLES, FOLDER, TECH_FILE, TECH_READ
+from chronicler.roles import CANON_FILE, DOMAIN_ROLES, TECH_FILE, TECH_READ
 from chronicler.textio import dump_yaml, read_text, write_text
 
 
@@ -33,12 +33,15 @@ def minimal_set(role: str, dossier_own: list[str], dossier_foreign: list[str],
         for d in changed_domains:
             if d not in DOMAIN_ROLES:
                 continue
-            out.append(f"canon/{FOLDER[d]}.md")
+            if CANON_FILE[d] is not None:
+                out.append(f"canon/{CANON_FILE[d]}.md")
             stem = TECH_FILE[d]
             if stem is not None:
                 out.append(f"technology/{stem}.yaml")
     else:
-        out = ["world.yaml", "canon/general.md", f"canon/{FOLDER[role]}.md"]
+        out = ["world.yaml", "canon/general.md"]
+        if CANON_FILE[role] is not None:
+            out.append(f"canon/{CANON_FILE[role]}.md")
         out += [f"technology/{s}.yaml" for s in TECH_READ[role]]
         out += list(dossier_own) + list(dossier_foreign)
     return list(dict.fromkeys(out))

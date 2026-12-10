@@ -1,7 +1,7 @@
 """Read/write policy for agent file access (spec 8.4)."""
 import re
 
-from chronicler.roles import DOMAIN_ROLES, FOLDER, TECH_FILE, TECH_READ
+from chronicler.roles import CANON_FILE, CANON_STEMS, DOMAIN_ROLES, FOLDER, TECH_FILE, TECH_READ
 
 _FOLDERS = frozenset(FOLDER.values())
 _BAD_CHARS = frozenset('<>:"|?*')
@@ -61,7 +61,7 @@ def _archive(path: str) -> bool:
 
 def _canon(path: str) -> str | None:
     parts = path.split("/")
-    if len(parts) == 2 and parts[0] == "canon" and parts[1].endswith(".md") and len(parts[1]) > 3:
+    if len(parts) == 2 and parts[0] == "canon" and parts[1].endswith(".md") and parts[1][:-3] in CANON_STEMS:
         return parts[1][:-3]
     return None
 
@@ -99,7 +99,7 @@ def can_read(role: str, path: str) -> bool:
     if cls == "archive":
         return False
     if cls == "canon":
-        return _canon(path) in ("general", FOLDER.get(role))
+        return _canon(path) in ("general", CANON_FILE.get(role))
     return _tech(path) in TECH_READ.get(role, ())
 
 

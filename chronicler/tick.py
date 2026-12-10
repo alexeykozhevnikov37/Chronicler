@@ -214,7 +214,7 @@ def _brief_and_dossier(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
         ctx.index, ids_in(recent, "ended", limits.recently_ended_ticks), role,
         set(seeds) | set(upstream_ids))
     brief = build_brief(
-        mode=ts.mode, question=ts.question, cal=cal, period=None if ts.zero_time else ts.period,
+        role=role, mode=ts.mode, question=ts.question, cal=cal, period=None if ts.zero_time else ts.period,
         mandatory=ts.mandatory, inbox=pending, state=ctx.state, world_notes=world_notes, upstream=upstream,
         dossier=dossier, recently_ended=recently_ended, revision=revision,
         date=str(ts.period.end) if ts.zero_time else None)

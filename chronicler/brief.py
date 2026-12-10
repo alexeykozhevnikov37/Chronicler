@@ -7,11 +7,12 @@ from .state import State
 from .textio import dump_yaml
 
 
-def build_brief(*, mode: str, cal: Calendar, period: Period | None, mandatory: list[dict],
+def build_brief(*, role: str, mode: str, cal: Calendar, period: Period | None, mandatory: list[dict],
                 inbox: list[InboxItem], state: State, world_notes: str, upstream: list[dict],
                 dossier: Dossier, recently_ended: list[dict], revision: list[str] | None = None,
                 question: str | None = None, date: str | None = None) -> dict:
     brief = {
+        "role": role,
         "mode": mode,
         # Period.start is exclusive; the brief shows the first day inside the period.
         "period": (None if period is None else

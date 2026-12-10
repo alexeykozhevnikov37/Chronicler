@@ -59,6 +59,8 @@ Each is a model call with a tool loop (§8.4). They are called one at a time, in
 | 7 | Conflict | `conflicts/` | `conflicts.yaml` | Tensions, wars, sieges and their outcomes |
 | 8 | Continuity | `canon/` | `general.yaml` | Nothing in the world. It audits and keeps canon. |
 
+Canon is kept in six files (§7.3). Population and Conflict have no canon file of their own; they read `canon/general.md` only.
+
 - Arcana is skipped when `magic` is `none`.
 - The model for each role is configuration. Defaults: domain agents (1–7) on Claude Haiku 5.5 (`claude-haiku-5-5`); Continuity and the Chronicler model on Claude Sonnet 5.5 (`claude-sonnet-5-5`). The simple Chronicler calls (intake, span, recall) default to Haiku 5.5; any kind of Chronicler call can be given its own model (`chronicler_<kind>`). Every system prompt file is checked when the application starts, and a missing one stops it.
 - A sub-agent never calls another agent and never runs git.
@@ -150,8 +152,8 @@ Each world is its own git repository, kept as a folder `<world>/` inside the wor
   inbox.yaml                    Genesis writes it empty; a missing file reads as empty
   index.yaml                    generated
   genesis/                      premise.md, the premise image if any, questions.md
-  canon/                        general.md, environment.md, arcana.md, population.md,
-                                economy.md, culture.md, factions.md, conflicts.md
+  canon/                        general.md, environment.md, arcana.md,
+                                economy.md, culture.md, factions.md
   technology/                   general.yaml, arcana.yaml, population.yaml, economy.yaml,
                                 culture.yaml, factions.yaml, conflicts.yaml
   environment/ arcana/ population/ economy/ culture/ factions/ conflicts/
@@ -240,13 +242,16 @@ Line format:
 ```
 
 - **`canon/general.md`** has three parts: world-level facts, open boundaries (each with `TRIPWIRE:` text), and decrees that touch more than one domain.
+- **Six files:** `canon/general.md`, `environment.md`, `arcana.md`, `economy.md`, `culture.md` and `factions.md`. `canon/population.md` and `canon/conflicts.md` do not exist; the policy treats such a path as no file at all. Continuity is the only writer of every canon file, and it may write only these six.
+- **The test for a line:** a canon line states how the world works, or a fact that no event of the simulation is expected to change; only a decree of the user changes it. The present state of things is not canon. Counts, shares, rates, rankings and who holds something now are not canon; they belong in the agent's observations. A fixed measure is allowed, such as the height of a mountain, the length of a year or the lifespan of a people. A timed decree (a line with `until`) and a pinned line are the exceptions and stay. Continuity applies the test to every canon proposal and rejects a moving fact with the reason that it belongs in the agent's observations. At the Genesis audit a line that fails the test is a violation; the fix deletes the line or moves its figure to that domain's observations.
 - **Placement test:** would an agent of another domain contradict this if it did not know it? If yes, the line goes in `general.md`; otherwise in the owner's domain file. No line appears twice.
+- **Population and Conflict:** they start from `general.md` only. A line that would have gone to their files (a pin, a decree about their domain alone, an Inquiry answer, an accepted proposal) goes to `general.md`.
 - **No copy of `world.yaml`:** canon does not restate what `world.yaml` already says (magic level and notes, calendar, start date). A canon line adds a rule or consequence that `world.yaml` does not state. Continuity writes no such line, and at the Genesis audit it deletes one it finds.
-- **Reading:** a domain agent starts with `general.md` and its own file. Continuity starts with `general.md` and the files of domains that changed. The Chronicler model is given `general.md`.
+- **Reading:** a domain agent starts with `general.md` and its own file, if its domain has one. Continuity starts with `general.md` and the files of domains that changed. The Chronicler model is given `general.md`.
 - **Sources `genesis` and `imagined`:** at Genesis, a line that restates the user's own words or a Genesis default carries `(source: genesis)`; a line that comes from the sheet's Imagined details (§10.8) carries `(source: imagined)`. An `imagined` line is weaker than a decree: a decree that contradicts only `imagined` lines passes preflight (§9.2) with no confirmation block, and Continuity replaces the line in the audit by the rule that a later decree replaces a line. No agent overrides an `imagined` line; only the user can. No code reads the source tag; Continuity reads it from the line.
 - **Decrees:** a timed decree has a line with `until`, a permanent decree a line without. An instant decree has no line.
 - **Deletion:** a line goes when its `until` date has passed, when every entity in its `about` has ended, when a later decree replaces it, or when its boundary is resolved.
-- **Pinned lines:** when a violation carried over from the last tick is still open, Continuity writes the version that stands into the losing agent's domain file. Pins are reviewed in every audit and deleted once the file agrees.
+- **Pinned lines:** when a violation carried over from the last tick is still open, Continuity writes the version that stands into the losing agent's domain file, or into `general.md` when that domain has none. Pins are reviewed in every audit and deleted once the file agrees.
 
 Caps, enforced by the lint on Continuity's branch:
 
@@ -393,6 +398,7 @@ Notes that pin aspects the user has told the Chronicler: how new things are to b
 
 | Field | Content |
 |---|---|
+| `role` | The id of the agent's domain (`environment`, `arcana`, `population`, `economy`, `culture`, `factions` or `conflict`); the first key of the brief. The shared Explore prompt reads the domain from it |
 | `mode` | `tick` or `explore` |
 | `period` | Date range, or none for a zero-time call |
 | `mandatory` | Items the agent must apply, each with id, text, `about`, and the canon lines it replaces |
@@ -445,8 +451,8 @@ A sub-agent reaches files only through three tools; the last two work on batches
 
 Minimal set:
 
-- **Domain agent:** `world.yaml`, `canon/general.md`, its own canon file, its technology files (§7.4), the files in `dossier.own` and the paths in `dossier.foreign`.
-- **Continuity:** `world.yaml`, `canon/general.md`, `technology/general.yaml`, and the canon and technology files of the domains that changed.
+- **Domain agent:** `world.yaml`, `canon/general.md`, its own canon file (if its domain has one), its technology files (§7.4), the files in `dossier.own` and the paths in `dossier.foreign`.
+- **Continuity:** `world.yaml`, `canon/general.md`, `technology/general.yaml`, and the canon files (of the domains that have one) and technology files of the domains that changed.
 
 Policy:
 
@@ -810,7 +816,7 @@ W = writes, R = always given or in the minimal set, r = may read through `read_f
 | `prompts/` | Maintainer | R | — | — | — |
 | `tone/` (in the application, not in a world) | Maintainer | R | — | — | — |
 | `canon/general.md` | Continuity | R (lint) | R | R | R/W |
-| `canon/<domain>.md` | Continuity | R (lint) | r (Recall) | R (own) | R (changed domains), r (others) / W |
+| `canon/<domain>.md` (five files; none for Population and Conflict) | Continuity | R (lint) | r (Recall) | R (own, if any) | R (changed domains), r (others) / W |
 | `technology/general.yaml` | Continuity | R (lint) | r (Recall) | R | R/W |
 | `technology/<domain>.yaml` | Owning agent | R (lint) | r (Recall) | R per §7.4 / W (own) | R (changed domains), r (others) |
 | `state.yaml` | App | R/W | R | — | — |

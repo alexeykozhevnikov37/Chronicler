@@ -4,7 +4,7 @@ import re
 from types import SimpleNamespace
 
 from chronicler.entity import dump_entity, parse_entity
-from chronicler.roles import DOMAIN_ROLES, FOLDER, owner_of
+from chronicler.roles import DOMAIN_ROLES, owner_of
 from chronicler.textio import load_yaml
 
 
@@ -127,9 +127,8 @@ def quiet_with(**fields):
 
 def role_of(kwargs) -> str:
     role = _ROLE.search(kwargs["system"][0]["text"]).group(1)
-    if role == "domain":  # the explore prompt is shared by the seven domain roles: read it off the files
-        files = parse_minimal(kwargs["messages"][2]["content"][0]["content"])
-        role = next(r for r in DOMAIN_ROLES if f"canon/{FOLDER[r]}.md" in files)
+    if role == "domain":  # the explore prompt is shared by the seven domain roles: the brief names the role
+        role = brief_of(kwargs)["role"]
     return role
 
 

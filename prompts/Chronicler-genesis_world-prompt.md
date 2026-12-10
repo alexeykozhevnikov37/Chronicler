@@ -21,7 +21,7 @@ For every characteristic take the first that applies: what the user said (sheet,
 
 ## What you write
 
-Exactly 17 files: `world.yaml`, `state.yaml`, eight canon files and seven technology files. Paths are POSIX, relative to the world folder, exactly as written below (no `./`). Do not put the prolog in `world.yaml`. Do not write `world_notes.md`, entity files or anything under `chronicle/`, `ticks/` or `genesis/`.
+Exactly 15 files: `world.yaml`, `state.yaml`, six canon files and seven technology files. Paths are POSIX, relative to the world folder, exactly as written below (no `./`). Do not put the prolog in `world.yaml`. Do not write `world_notes.md`, entity files or anything under `chronicle/`, `ticks/` or `genesis/`.
 
 ### `world.yaml`
 
@@ -38,7 +38,7 @@ Fields: `date` (equal to `start_date`), `open_threads`, `last_tick_digest: ""`, 
 
 ### Canon: `canon/<name>.md`
 
-Eight files: `general`, `environment`, `arcana`, `population`, `economy`, `culture`, `factions`, `conflicts`. Canon holds settled facts and rules. The present state of things (who rules, how many people, what is happening) belongs in entity files.
+Six files: `general`, `environment`, `arcana`, `economy`, `culture` and `factions`. Population and Conflict have no canon file; a line about them that passes the test below goes in `general`. Canon holds settled facts and rules. The present state of things (who rules, how many people, what is happening) belongs in entity files.
 
 One line per fact, on one line:
 
@@ -50,7 +50,7 @@ One line per fact, on one line:
 Use `(source: imagined)` only for a line that comes from the sheet's `imagined`; every other line uses `(source: genesis)`.
 
 - The whole line, including `- [id] (about: ...)` and `(source: genesis)` or `(source: imagined)`, is at most 700 characters.
-- `id` is unique across all eight files. To avoid clashes, give each file a prefix and number from 1: `gen-`, `env-`, `arc-`, `pop-`, `eco-`, `cul-`, `fac-`, `con-`.
+- `id` is unique across all six files. To avoid clashes, give each file a prefix and number from 1: `gen-`, `env-`, `arc-`, `eco-`, `cul-`, `fac-`.
 - `about` lists comma-separated ids of entities the line is about, or is empty: `(about: )`. Name an entity only if it exists as a file at the start date. The entity files are written from your files, so use ids of lowercase letters, digits and hyphens, and the same id for the same thing in every file, `known_by` included. Rules and boundaries usually have an empty `about`.
 - Placement test: would an agent of another domain contradict this if it did not know it? If yes, `general.md`; otherwise the file of the domain that owns the subject. No line appears twice.
 - Canon does not repeat `world.yaml`. Every agent already reads `world.yaml`, so a line that restates the sheet's `magic`, `magic_notes`, the calendar or the start date, in the same or other words, is left out. A line may state a consequence or a rule that `world.yaml` does not, and then only that new part.
@@ -92,7 +92,7 @@ Placement, first yes decides: supernatural → `arcana`; a material, energy sour
 
 ## Output
 
-Return one JSON object, nothing else. `content` is the whole file text; an empty canon file is `""`. The answer has all 17 files.
+Return one JSON object, nothing else. `content` is the whole file text; an empty canon file is `""`. The answer has all 15 files.
 
 ```json
 {
