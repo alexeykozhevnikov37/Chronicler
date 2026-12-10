@@ -8,11 +8,6 @@ DOMAIN_ROLES: tuple[str, ...] = ROLES[:7]
 FOLDER: dict[str, str] = {r: r for r in DOMAIN_ROLES}
 FOLDER["conflict"] = "conflicts"
 
-CODE: dict[str, str] = {
-    "environment": "env", "arcana": "arc", "population": "pop", "economy": "eco",
-    "culture": "cul", "factions": "fac", "conflict": "con",
-}
-
 DISPLAY: dict[str, str] = {
     "environment": "Environment", "arcana": "Arcana", "population": "Population",
     "economy": "Economy", "culture": "Culture & Religion", "factions": "Factions",

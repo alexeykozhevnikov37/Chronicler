@@ -106,7 +106,7 @@ def test_invalid_report_after_lint_revision_keeps_earlier_report(ctx):
     ctx.client = FakeClient(scripted_agent({"factions": script}))
     rec = run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
     assert rec.notes == [NOTE_REVISION_INVALID]
-    assert rec.report["events"] == [] and rec.merged == ["factions/karth.md", OBS]
+    assert rec.report["report"] == "Nothing of note." and rec.merged == ["factions/karth.md", OBS]
     assert ctx.index.active["karth"].summary == "A grain kingdom."
 
 

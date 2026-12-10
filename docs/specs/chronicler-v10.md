@@ -27,7 +27,7 @@ The Chronicler is a Python desktop application. On each user action it moves the
 5. **Code first.** Everything mechanical is done by the application. A model is called only where judgment is needed (§15).
 6. **Fix forward.** A violation gets one revision from its owner. Later agents are not re-run.
 7. **Git is the ledger.** Only the Chronicler writes `master`. Each agent call lives on a short-lived local call branch. Every state-changing prompt ends in a tag, and in a push when a remote is configured.
-8. **Events flow down the pipeline; requests flow up.** Later agents receive earlier agents' events. An agent changes an earlier agent's domain only by sending it a request.
+8. **Reports flow down the pipeline; requests flow up.** Every domain agent starts a call with the latest report of every agent, its own included: the reports of the agents that ran before it are of this tick, the others are of the last tick. An agent changes an earlier agent's domain only by sending it a request.
 9. **Rules are enforced in code where they can be.** What a role may read and write is checked by its tools, not only stated in its prompt.
 
 ---
@@ -100,8 +100,7 @@ Domain boundaries:
 | Dossier | The list of entity files an agent starts from and must leave current, inside the brief. |
 | Minimal set | The files every call of a role starts with: its fixed files plus its dossier (§8.4). |
 | Read log | The record of every file an agent read beyond its minimal set (§8.4). |
-| Report | The structured output of one agent call. |
-| Event | Something that happened, stated in a report. Later agents receive the relevant ones. |
+| Report | The final answer of one agent call: a one-line headline, a free text of what happened in its domain in the period, the ids of the entities the text is about, and the agent's requests, answers and questions (§8.3). The app keeps the latest report of each agent as a file (§7.11). |
 | Request | An inbox item asking another owner to change its files. |
 | Follow-up | A short second call of an agent in the same tick, to apply requests the Chronicler model chose. |
 | Main folder | The app's checkout of the repository, always on `master`. |
@@ -129,7 +128,7 @@ The world's `name` cannot be changed after Genesis. The world's id, used for its
 
 There is `world_notes.md` file.
 
-**Dates.** Every stored date has the form `Y-MM-DD`, for example `431-06-12`, where `MM` is the month's position in `calendar.months`. This holds for `state.yaml`, `as_of`, `since`, `until`, `when`, schedule entries, event dates and periods. The lint rejects any other form in those fields. Seasons are labels only; they appear in narrative text.
+**Dates.** Every stored date has the form `Y-MM-DD`, for example `431-06-12`, where `MM` is the month's position in `calendar.months`. This holds for `state.yaml`, `as_of`, `since`, `until`, `when`, schedule entries and periods. The lint rejects any other form in those fields. Seasons are labels only; they appear in narrative text.
 
 **Date arithmetic.** A year is the sum of the months' days; there is no leap rule unless the world's calendar defines one. Adding years or months keeps the day of the month, clamped to the month's length. Adding days counts days.
 
@@ -217,14 +216,14 @@ Frontmatter:
 
 An entity file holds no current figure (headcount, price, output, army size, share, rate) in `summary`, `traits` or the body. Scale is given in words, and the figures live in the observations file of the domain (§7.10). A dated statement about the past may carry a figure ("in 429 the plague took about a tenth").
 
-Body, at most about 400 words: the current state, then `## Recent` with the last three changes, one line each, ending with the event id.
+Body, at most about 400 words: the current state, then `## Recent` with the last three changes, one line each, ending with the date of the change (`Y-MM-DD`). No code reads these lines.
 
 Rules:
 
 - **`as_of`.** The owner sets it to the last day of the period on every file in its dossier, even when nothing else changed. A file with an older `as_of` is out of date, not wrong.
 - **`ongoing`.** A file with a non-empty list always returns to its owner's dossier. An entity cannot end while the list is non-empty. Every unresolved tension, war and siege carries an item.
 - **Rulers** carry a birth year and the year their reign began.
-- **A single battle** is an event, not an entity.
+- **A single battle** is told in a report, not kept as an entity.
 
 Lifecycle:
 
@@ -248,7 +247,7 @@ Canon holds settled facts and rules. The present state of things belongs in enti
 Line format:
 
 ```
-- [id] (about: entity-ids) text (source: genesis, imagined, or an event, decree or Inquiry id) [until: date]
+- [id] (about: entity-ids) text (source: genesis, imagined, a decree id, an Inquiry id, or the name of the call whose report it comes from, such as `T37-4-economy`) [until: date]
 ```
 
 - **`canon/general.md`** has three parts: world-level facts, open boundaries (each with `TRIPWIRE:` text), and decrees that touch more than one domain.
@@ -381,7 +380,7 @@ Rules:
 - a read table for the pass: per agent, the size of the minimal set and the list of extra reads;
 - the Chronicler's notes and Continuity's verdict.
 
-It is written before the audit. Nothing reads old records by default; Recall searches them by event id on request.
+It is written before the audit. Nothing reads old records by default; Recall searches them on request.
 
 ### 7.8 Chronicle
 
@@ -486,15 +485,14 @@ The report is the agent's final message: one JSON object. Its JSON schema is fix
 | `headline` | One line of at most `Limits.headline_chars` (120) characters: the most important thing that happened in the domain, or that the period was quiet. It may be empty only in a call that is not a tick call. |
 | `report` | Free text of at most `Limits.report_words` (1000) words: what happened in the domain during the period, the most consequential first, with dates. It carries the figures that moved, and an entity's trait where the trait shaped what happened. It is never empty. In a second call of the tick it is a short correction (§7.11). |
 | `entities` | The ids of the entities the report is about, each listed once. Each must be an active entity, a tombstone or an entity file written in the same call. |
-| `events` | Each with `id`, `date`, `summary`, `caused_by`, `affects`, `importance` (1–5). Stays until the events are removed. |
 | `inbox_done` | Answers to inbox items: `id`, `result` (`done` or `rejected`), `note` |
 | `inbox_out` | Requests: `to`, `kind`, `about`, `when`, `text` |
 | `schedule` | Entries with `date`, `about`, `what` |
 | `shared_proposals` | Entries with `target` (`canon` or `technology`), `text`, `reason`. Also used to ask for a revival. |
-| `inquiries` | A question and the boundary it touches |
+| `inquiries` | Entries with the `question` and the `boundary` id it touches |
 | `log` | Every assumption and problem. Tags: `[contradiction]`, `[high]`. |
 
-Event ids are built from tick and agent, such as `evt-T37-eco-2`, so no counter is needed. The agent codes are env, arc, pop, eco, cul, fac and con. An event's `summary` must be understandable alone, because other agents see only that line.
+There are no events, no event ids and no importance. The `headline` and the `report` must be understandable alone, because other agents, the Continuity agent and the Chronicler model see nothing else of the call's account of the period. A request in `inbox_out` has no `urgent` mark and no `source`; the app fills the source (§7.6).
 
 There is no `needs` field. What an agent lacked is known from its read log.
 
@@ -539,11 +537,11 @@ Limits enforced by the tools:
 - Start from the minimal set. Read further only when the task needs it; every read is recorded.
 - Write only through `write_files`. The app makes the commit.
 - Follow the world notes in the brief wherever they apply, such as when naming something new.
-- Treat mandatory items and upstream events as fixed. If an event contradicts the agent's files, follow the event and log `[contradiction]`.
+- Treat mandatory items and the reports of earlier agents of this tick as fixed. If such a report contradicts the agent's files, follow the report and log `[contradiction]`.
 - State only facts of its own domain. Take foreign facts from their owner's file; a foreign figure comes from the owner's observations file (§7.10), never from a summary.
 - Write no current figure into an entity file (§7.1). Rewrite the agent's own observations file in every tick call (§7.10).
 - Use only technology that is listed.
-- Scale change to the length of the period. A quiet period is a valid result; for a span of days it is the usual one. Date every event in the fixed form and spread events through the period.
+- Scale change to the length of the period. A quiet period is a valid result; for a span of days it is the usual one. Date everything in a report in the fixed form and spread what happens through the period.
 - Leave every file in `dossier.own` current.
 - Raise an Inquiry only for a fact that only the user can give. Decide everything else. Leave out what `world.yaml` forbids.
 
@@ -553,7 +551,7 @@ Limits enforced by the tools:
 |---|---|---|
 | `tick` | Normal simulation of a period | — |
 | `tick` with `revision` | Fixing lint errors, applying an audit correction, a second call for the requests the Chronicler model chose, applying an Inquiry answer. The period is already simulated. | At most 3 files |
-| `explore` | Adding description of the present state so a question can be answered | At most 5 files. No events, status changes or technology changes, no new entity files, and no change to `links`, `ongoing` or `as_of`. In the agent's observations file it may change one line and not the header (§7.10); the file counts as one of the 5. |
+| `explore` | Adding description of the present state so a question can be answered | At most 5 files. No status changes or technology changes, no new entity files, and no change to `links`, `ongoing` or `as_of`. In the agent's observations file it may change one line and not the header (§7.10); the file counts as one of the 5. |
 | `audit` | Continuity, at the end of every pass | — |
 | `preflight` | Continuity, before a decree or Inquiry answer reaches the agents | No write tool |
 
@@ -566,7 +564,7 @@ When two sources disagree, precedence is: `world.yaml`, then canon and decrees, 
 | Two agents write one file | Cannot occur: `write_files` refuses paths outside the role's write area | — |
 | Two agents create the same thing | Duplicate guard in the lint | The second agent links to the existing entity |
 | Two files state one fact differently | Continuity | The owner's version stands; the other agent revises |
-| A later agent disputes an earlier event | Its `[contradiction]` log line | The event stands for the tick; Continuity rules |
+| A later agent disputes a statement of an earlier report | Its `[contradiction]` log line | The report stands for the tick; Continuity rules |
 | An agent breaks canon, a decree or `world.yaml` | Lint or Continuity | The agent revises |
 
 ---
@@ -616,6 +614,8 @@ Writes in an audit:
 - accepted canon proposals and foundations;
 - deletions of expired and orphaned lines, and pins;
 - merges that keep each file within its cap.
+
+A claim in a report that the files or canon contradict, with no file at fault, is not a violation; Continuity writes it into the verdict's `notes`, and the end-of-tick call reads the notes.
 
 Verdict fields: `result`, `violations` (agent, file, rule, version that stands, fix), `mandatory`, `proposals`, `revivals`, `canon_changes`, `inquiries` (each with the `agent` whose call crossed the boundary, and the `boundary`), `pending`, `notes`.
 
@@ -689,7 +689,7 @@ The tick:
 
 1. **Start.** Open the pass record. Rebuild the index, which archives ended entities and restores approved revivals. Move due schedule entries to the inbox. Commit.
 2. **Agents 1–7 in order.** For each: build the dossier and the brief, run the call (§10.1), and pause if the report lists an Inquiry (§10.9).
-3. **Second calls.** An agent that runs later may write a request to an agent that ran earlier. When this tick's agents wrote any such request, one Chronicler model call gets those requests (`id`, `from`, `to`, `about`, `when`, `text`), the headlines of this tick's reports and the limit, and returns the ids of the requests that must be applied in this tick: those without which the earlier agent's files would be wrong about what exists or who is in charge when the tick ends. The model may return only offered ids, each once; an answer that breaks this is sent back once. The app calls each earlier agent that has a chosen request once, in pipeline order, as a `revision` call with the chosen requests in its brief, for at most `Limits.followups_per_tick` (3) agents and within the ceiling. A request written during a second call, a request not chosen and a request beyond the limit stay pending until the next tick, where they appear in the earlier agent's brief and their entities enter its dossier. With no request, there is no call.
+3. **Second calls.** An agent that runs later may write a request to an agent that ran earlier. When this tick's agents wrote any such request, one Chronicler model call gets those requests (`id`, `from`, `to`, `about`, `when`, `text`), the headlines of this tick's reports and the limit, and returns the ids of the requests that must be applied in this tick: those without which the earlier agent's files would be wrong about what exists or who is in charge when the tick ends. The model may return only offered ids, each once; an answer that breaks this is sent back once. The app calls each earlier agent that has a chosen request once, in pipeline order, as a `revision` call with the chosen requests in its brief, for at most `Limits.followups_per_tick` (3) agents and within the ceiling. A request is offered to this choice once per tick, unless the agent that wrote it runs again in the tick (the app keeps the offered ids in `TickState.offered`). A request written during a second call, a request not chosen and a request beyond the limit stay pending until the next tick, where they appear in the earlier agent's brief and their entities enter its dossier. With no request, there is no call.
 4. **Audit.** Build the packet, call Continuity, merge its branch, record the verdict and apply it (§9.1).
 5. **End.** The Chronicler model reads this tick's reports with their corrections and the verdict notes, writes the tick digest and open threads and copies texture lines from the reports; the app advances `date`, ages the texture pool and commits.
 
@@ -813,14 +813,14 @@ Genesis runs from the New world screen (§17.2). Nothing is written to disk unti
 
 An Inquiry is raised only when the simulation needs a fact that only the user can give: the world leaves it undefined on purpose, and no rule lets an agent decide it. Large events that the rules allow are decided by the agents.
 
-1. **Detection.** An agent lists the question in `inquiries` and leaves the event out. Continuity reports late trips.
+1. **Detection.** An agent lists the question in `inquiries` and leaves the matter out of its files and its report. Continuity reports late trips.
 2. **Pause.** The app writes `paused`: prompt, tick, agent reached, the step's span, the question, its lead-up (the headline of each report of this tick so far, with the agent's name), the raising agent, deferred Inquiries and any pending instant decree. It commits, tags and, with a remote, pushes.
 3. **Inquiry block.** The Chronicler model writes a brief of at most 3 sentences, ending with the question, and three answers of at most 200 characters each, worded in world terms like the brief:
    - option 1: the user's own text, which cannot be empty;
    - options 2 and 3: two different definitions of what is true;
-   - option 4: the event does not happen and the matter stays undefined, said as a statement about the world, not as "veto".
+   - option 4: what was about to happen does not happen and the matter stays undefined, said as a statement about the world, not as "veto".
    The brief and the options are stored only in the message log (§17.4).
-4. **Answer.** While the answer is weighed, the World screen shows "The Chronicler thinks about Fate". Options 1–3 are a definition: it is preflighted (§9.2). `unclear`, `declined` or `needs_confirmation` returns to the same Inquiry block, with the same brief and options, and Continuity's `notes` as the error; `needs_confirmation` here does not open a confirmation block, the user rewrites or picks another option. Option 4 is a veto: the event does not happen and the boundary stays open; it is not preflighted.
+4. **Answer.** While the answer is weighed, the World screen shows "The Chronicler thinks about Fate". Options 1–3 are a definition: it is preflighted (§9.2). `unclear`, `declined` or `needs_confirmation` returns to the same Inquiry block, with the same brief and options, and Continuity's `notes` as the error; `needs_confirmation` here does not open a confirmation block, the user rewrites or picks another option. Option 4 is a veto: what was about to happen does not happen and the boundary stays open; it is not preflighted.
 5. **Resume.** The answer becomes a mandatory item. For a definition, the raising agent applies it in a `revision` call; for a veto, no call is made. The tick continues with the agents after it. The audit records the answer and, for a definition, resolves the boundary.
 5. **Late trip.** Continuity names the `agent` whose call crossed the boundary and the `boundary`. After the answer, the tick is reset to the commit before that agent's call, which takes that agent's report file back with it, and re-run from there. [Open]
 
@@ -915,7 +915,7 @@ At Genesis the Chronicler model also writes the first version of `world.yaml`, c
 | Traits per entity | 3 |
 | Observations file | 40 lines of 200 characters; an explore call changes 1 line |
 | Imagined details on a sheet | 40 items, at most 700 characters each |
-| `upstream_events` | 12 lines |
+| Report | Headline 120 characters; text 1000 words |
 | Tick digest / open threads | About 150 / 80 words |
 | Canon | See §7.3 |
 | Technology file | About 20 entries |
@@ -965,7 +965,7 @@ Model calls. This list is closed: anything not on it is code.
 | Brief and generated options of an Inquiry block, a confirmation block or a decree-cap block | Chronicler model | §10.9, §10.5 |
 | Explore clarifying question | Chronicler model | §10.6 |
 | Choice of the requests applied in the same tick | Chronicler model | §10.3 step 3 |
-| Tick digest, open threads, texture picks, the ongoing conditions shown in the status line | Chronicler model | End of each tick |
+| Tick digest, open threads, texture lines, the ongoing conditions shown in the status line | Chronicler model | End of each tick |
 | Chronicle entry and narrative | Chronicler model | End of a step |
 | Recall; choice of Explore path and of the owner for Detail | Chronicler model | §10.6 |
 | Wording of an Inquiry | Chronicler model | §10.9 |

@@ -15,7 +15,6 @@ class Limits:
     dossier_own: int = 25
     dossier_reserved_oldest: int = 4
     dossier_foreign_paths: int = 4
-    upstream_events: int = 12
     summary_chars: int = 200
     body_words: int = 450
     canon_world: int = 40

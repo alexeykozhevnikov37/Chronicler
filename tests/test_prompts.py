@@ -78,11 +78,11 @@ def test_domain_report_example_matches_schema(role):
 
 
 @pytest.mark.parametrize("role", DOMAIN_PARAMS)
-def test_domain_report_example_uses_the_role_code(role):
+def test_domain_report_example_is_a_free_text_report(role):
     ex = report_example(read(DOMAIN_FILES[role]))
-    assert ex["events"], "the example shows one event"
-    for ev in ex["events"]:
-        assert f"-{CODES[role]}-" in ev["id"]
+    assert ex["headline"].strip() and ex["report"].strip()
+    assert isinstance(ex["entities"], list)
+    assert "events" not in ex
     for out in ex["inbox_out"]:
         assert out["to"] in DOMAIN_ROLES
 
@@ -90,14 +90,18 @@ def test_domain_report_example_uses_the_role_code(role):
 @pytest.mark.parametrize("role", DOMAIN_PARAMS)
 def test_domain_prompt_caps_match_limits(role):
     text, lim = read(DOMAIN_FILES[role]), Limits()
-    for pat, want in ((r"(\d+) words", lim.body_words), (r"(\d+) characters", lim.summary_chars),
-                      (r"about (\d+) entries", lim.tech_entries),
+    for pat, want in ((r"about (\d+) entries", lim.tech_entries),
                       (r"(\d+) lines", lim.observations_max)):
         for n in re.findall(pat, text):
             assert int(n) == want, (pat, n)
+    for n in re.findall(r"(\d+) words", text):
+        assert int(n) in (lim.body_words, lim.report_words), n
+    for n in re.findall(r"(\d+) characters", text):
+        assert int(n) in (lim.summary_chars, lim.observation_chars, lim.headline_chars), n
     for n in re.findall(r"at most (\d+) files", text):
         assert int(n) in (lim.revision_files, lim.explore_files)
-    assert re.search(r"(\d+) words", text), "the body cap is stated"
+    assert re.search(rf"{lim.body_words} words", text), "the body cap is stated"
+    assert re.search(rf"{lim.report_words} words", text), "the report cap is stated"
 
 
 @pytest.mark.parametrize("role", DOMAIN_PARAMS)
@@ -120,10 +124,10 @@ def test_domain_prompt_dates_are_full(role):
 @pytest.mark.parametrize("role", DOMAIN_PARAMS)
 def test_domain_prompt_names_every_tool(role):
     text = read(DOMAIN_FILES[role])
-    for tool in ("read_necessary_files", "read_files", "write_files"):
+    for tool in ("read_necessary_files", "read_files", "write_files", "list_files"):
         assert f"`{tool}`" in text
     para = next(p for p in text.split("\n\n") if "`read_necessary_files`" in p)
-    assert "`read_files`" in para and "`write_files`" in para
+    assert "`read_files`" in para and "`write_files`" in para and "`list_files`" in para
     assert re.search(r"(app|Chronicler) calls `read_necessary_files` for you at the start", para)
 
 
@@ -164,7 +168,7 @@ def test_continuity_prompt_covers_genesis_audit():
     assert "genesis" in text.lower()
     assert "`genesis: true`" in text
     assert "their absence is never a violation" in text
-    assert "Events, a period, mandatory items and requests do not exist yet" in text
+    assert "Reports, a period, mandatory items and requests do not exist yet" in text
     assert "the Chronicler makes the one correction" in text
     assert "the owner of the file is the agent who would correct it" not in text
 
@@ -245,6 +249,13 @@ def test_prompts_never_mention_each_other(name):
 @pytest.mark.parametrize("role", DOMAIN_PARAMS)
 def test_role_prompts_describe_only_their_own_calls(role):
     assert not re.search(r"explore|preflight", read(DOMAIN_FILES[role]), re.I)
+
+
+def test_no_prompt_speaks_of_events_as_a_field():
+    for name in ALL_FILES:
+        text = read(name)
+        for word in ("`events`", "upstream_events", "caused_by", "importance"):
+            assert word not in text, (name, word)
 
 
 def test_continuity_prompt_names_no_other_call_kind():

@@ -100,10 +100,9 @@ Return only one JSON object, with no text before or after it. Every key below is
 
 ```json
 {
-  "headline": "The most important thing that happened in the domain, or that the period was quiet.",
-  "report": "What happened in the domain during the period, the most consequential first, with dates.",
-  "entities": ["karth-city"],
-  "events": [],
+  "headline": "The market hall of Karth has a single door.",
+  "report": "I added to the body of economy/karth.md that the market hall has a single door, on its east side.",
+  "entities": ["karth-market"],
   "inbox_done": [],
   "inbox_out": [],
   "schedule": [],
@@ -113,7 +112,7 @@ Return only one JSON object, with no text before or after it. Every key below is
 }
 ```
 
-- `events`, `inbox_done`, `inbox_out`, `schedule`, `shared_proposals` and `inquiries` are always empty in this call.
+- `inbox_done`, `inbox_out`, `schedule`, `shared_proposals` and `inquiries` are always empty in this call.
 - `log` is one string. It lists each detail you added with its file, and every part of the question you left out and why. "No changes." if you changed nothing, with the reason.
 
 ## Mistakes to avoid

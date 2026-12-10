@@ -104,7 +104,7 @@ def bump_as_of(files, paths, end):
 
 def report_text(**fields) -> str:
     data = {"headline": "Quiet.", "report": "Nothing of note.", "entities": [],
-            "events": [], "inbox_done": [], "inbox_out": [], "schedule": [],
+            "inbox_done": [], "inbox_out": [], "schedule": [],
             "shared_proposals": [], "inquiries": [], "log": ""}
     data.update(fields)
     return json.dumps(data)

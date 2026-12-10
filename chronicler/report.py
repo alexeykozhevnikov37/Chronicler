@@ -2,14 +2,13 @@
 from __future__ import annotations
 
 import json
-import re
 from dataclasses import dataclass, field
 
 from jsonschema import Draft202012Validator
 
 from .calendar import Calendar, Period, WorldDate, parse_date
 from .config import Limits
-from .roles import CODE, DOMAIN_ROLES
+from .roles import DOMAIN_ROLES
 
 _STR = {"type": "string"}
 _STRS = {"type": "array", "items": _STR}
@@ -28,8 +27,6 @@ REPORT_SCHEMA: dict = _obj(
     headline=_STR,
     report=_STR,
     entities=_STRS,
-    events=_arr(_obj(id=_STR, date=_STR, summary=_STR, caused_by=_STRS, affects=_STRS,
-                     importance={"type": "integer", "enum": [1, 2, 3, 4, 5]})),
     inbox_done=_arr(_obj(id=_STR, result={"type": "string", "enum": ["done", "rejected"]}, note=_STR)),
     inbox_out=_arr(_obj(to={"type": "string", "enum": list(DOMAIN_ROLES)},
                         kind={"type": "string", "const": "effect"}, about=_STRS, when=_STR,
@@ -63,7 +60,6 @@ class Report:
     headline: str = ""
     report: str = ""
     entities: list[str] = field(default_factory=list)
-    events: list[dict] = field(default_factory=list)
     inbox_done: list[dict] = field(default_factory=list)
     inbox_out: list[dict] = field(default_factory=list)
     schedule: list[dict] = field(default_factory=list)
@@ -131,26 +127,6 @@ def validate_report(data: dict, *, role: str, pass_id: str, mode: str, period: P
         if known_ids is not None and eid not in known_ids:
             errors.append(f"entities[{i}]: {eid!r} is not an entity of this world")
 
-    event_ids: set[str] = set()
-    if mode == "explore":
-        if data["events"]:
-            errors.append("events: must be empty in explore mode")
-    else:
-        pattern = re.compile(rf"evt-{pass_id}-{CODE[role]}-\d+")
-        for i, ev in enumerate(data["events"]):
-            p = f"events[{i}]"
-            if not pattern.fullmatch(ev["id"]):
-                errors.append(f"{p}.id: must match evt-{pass_id}-{CODE[role]}-<n>")
-            elif ev["id"] in event_ids:
-                errors.append(f"{p}.id: duplicate id {ev['id']}")
-            else:
-                event_ids.add(ev["id"])
-            d = date_of(ev, "date", p)
-            if d is not None and period is not None and not period.contains(d):
-                errors.append(f"{p}.date: {d} is outside the period "
-                              f"({period.start} exclusive to {period.end} inclusive)")
-            need_text(ev, "summary", p)
-
     for i, it in enumerate(data["inbox_done"]):
         p = f"inbox_done[{i}]"
         if it["id"] not in pending_ids:
@@ -183,6 +159,6 @@ def validate_report(data: dict, *, role: str, pass_id: str, mode: str, period: P
     if errors:
         return None, errors
     return Report(headline=headline, report=data["report"], entities=data["entities"],
-                  events=data["events"], inbox_done=data["inbox_done"], inbox_out=data["inbox_out"],
+                  inbox_done=data["inbox_done"], inbox_out=data["inbox_out"],
                   schedule=data["schedule"], shared_proposals=data["shared_proposals"],
                   inquiries=data["inquiries"], log=data["log"]), []

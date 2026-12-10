@@ -14,14 +14,11 @@ from chronicler.textio import load_yaml, read_text
 from tests.fakes import (FakeClient, brief_of, chron_defaults, chron_json, payload_of, quiet_all, quiet_with,
                          raise_once, scripted_agent)
 
-EVT_ECO = {"id": "evt-T1-eco-1", "date": "103-01-01", "summary": "The grain fails.",
-           "caused_by": [], "affects": ["karth"], "importance": 2}
-
 
 def test_end_of_tick_state(app):
     wire(app)
     app.client = FakeClient(scripted_agent({**quiet_all(), **chron_defaults(),
-        "economy": quiet_with(events=[EVT_ECO]),
+        "economy": quiet_with(headline="The grain fails.", report="The grain fails in Karth."),
         "chronicler:end_of_tick": lambda kw: [chron_json({"digest": "A calm decade.", "open_threads": "Grain.",
             "texture": ["Grain fell by 3 percent."], "used_texture": [], "ongoing_shown": []})]}))
     run_step(app, Span(years=10))
@@ -56,7 +53,7 @@ def test_end_of_tick_gets_the_reports_with_corrections(app):
 def test_chronicle_entry_and_facts(app):
     wire(app)
     app.client = FakeClient(scripted_agent({**quiet_all(), **chron_defaults(),
-        "economy": quiet_with(events=[EVT_ECO]),
+        "economy": quiet_with(headline="The grain fails.", report="The grain fails in Karth."),
         "chronicler:chronicle": lambda kw: [chron_json({"title": "t", "narrative": "N.", "facts_used": ["ghost"]}),
                                             chron_json({"title": "t", "narrative": "The grain failed.",
                                                         "facts_used": ["karth", "c-1"]})]}))
@@ -156,7 +153,7 @@ def test_chronicle_input_has_reports_and_no_traits(app):
 def test_facts_used_resolves_entities_and_canon_only(app, bad):
     wire(app)
     app.client = FakeClient(scripted_agent({**quiet_all(), **chron_defaults(),
-        "economy": quiet_with(events=[EVT_ECO]),
+        "economy": quiet_with(headline="The grain fails.", report="The grain fails in Karth."),
         "chronicler:chronicle": lambda kw: [chron_json({"title": "t", "narrative": "N.", "facts_used": ["karth", bad]}),
                                             chron_json({"title": "t", "narrative": "N.", "facts_used": ["karth", "c-1"]})]}))
     r = run_step(app, Span(years=10))
@@ -170,7 +167,7 @@ def _chronicle_first_message(app, tone, guideline, note=""):
     (app.cfg.tone_dir / f"Tone-{tone}.md").write_text(guideline, encoding="utf-8")
     wire(app)
     app.client = FakeClient(scripted_agent({**quiet_all(), **chron_defaults(),
-        "economy": quiet_with(events=[EVT_ECO])}))
+        "economy": quiet_with(headline="The grain fails.", report="The grain fails in Karth.")}))
     run_step(app, Span(years=10))
     call = next(c for c in app.client.calls if "KIND=chronicle" in c["system"][0]["text"])
     content = call["messages"][0]["content"]
