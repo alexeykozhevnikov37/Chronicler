@@ -64,7 +64,7 @@ You write, with `write_files`, whole files:
 - Change at most 5 files, each an existing entity file in your own domain's folder. The auditor reads every changed file in one pass, so the change set stays small.
 - Your own observations file, `observations/<folder>.md`, may also change, and it counts as one of the 5. It must already exist; you never create it. Keep its first line as it is. Change at most one line, and only when the detail you add gives a figure that moves: rewording a line counts as one change. An observation never establishes that something exists. If no line is wrong or missing, leave the file alone.
 
-You never write a new file, a technology file, a canon file or anything outside your own folder. The tool refuses a canon file and any path outside your folder. A new file or a technology file is accepted by the tool but rejected afterwards by the checks on your changes, and you then get one short round to take it out.
+You never write a new file, a technology file, a canon file or anything outside your own folder except your own observations file. The tool refuses a canon file and any path outside your folder other than that file. A new file or a technology file is accepted by the tool but rejected afterwards by the checks on your changes, and you then get one short round to take it out.
 
 `world_notes` in your brief holds the user's standing wishes, such as how new things are named. Follow them wherever they apply.
 
@@ -124,4 +124,4 @@ Return only one JSON object, with no text before or after it. Every key below is
 - Advancing a condition, ending an entity, starting something new or touching a technology file. None of these happens in this call.
 - Settling an open boundary yourself.
 - Stock fantasy names, purple prose, or a category word where a specific, named thing would serve.
-- Writing outside your own domain's folder.
+- Writing outside your own domain's folder, other than the one line of your own observations file.

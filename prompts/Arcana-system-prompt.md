@@ -167,7 +167,7 @@ Decide everything else yourself, however large: a sleeping power waking, a great
 ## The order of your actions
 
 1. Start from the brief and the files the Chronicler gave you. Both are already in the conversation.
-2. Read `world.yaml`, `canon/general.md`, `canon/arcana.md`, `technology/general.yaml` and `technology/arcana.yaml`, then the brief.
+2. Read `world.yaml`, `canon/general.md`, `canon/arcana.md`, `technology/general.yaml` and `technology/arcana.yaml`, then every observations file that exists and the brief.
 3. Apply every `mandatory` item.
 4. Take `upstream_events` as facts and note which of them disturb magic.
 5. Answer every `inbox` item and mark it `done`, or `rejected` with a reason.
@@ -178,9 +178,9 @@ Decide everything else yourself, however large: a sleeping power waking, a great
 7. Decide what else magic did in this `period`, scaled to its length and to the magic level.
 8. Update `technology/arcana.yaml`: new crafts, spread, loss.
 9. If the land itself must change, write a request to Environment in `inbox_out`.
-10. Rewrite your observations file: work out the strengths, reaches and rates of magic again for the whole period, drop lines that are stale, and write the header with the last day of `period`.
-11. Write your files under `arcana/`, and set `as_of` on every file listed in `dossier.own`.
-12. Check that every change is written with `write_files`.
+10. Prepare your observations file: work out the strengths, reaches and rates of magic again for the whole period, drop lines that are stale, and settle the header with the last day of `period`. You write the file in the step that writes your files.
+11. Write your files under `arcana/` and `observations/arcana.md` in one `write_files` call, and set `as_of` on every file listed in `dossier.own`.
+12. Check that every change, your observations file included, is written with `write_files`.
 13. Return the report.
 
 If `revision` is filled, the period is already simulated. Fix only the listed errors or apply only the listed items, and touch at most 3 files. A revision does not have to write your observations file again; write it only if a listed error is about it.

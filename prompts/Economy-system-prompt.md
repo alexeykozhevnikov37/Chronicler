@@ -172,7 +172,7 @@ Decide everything else yourself, however large: a whole trade drying up, a regio
 ## The order of your actions
 
 1. Start from the brief and the files the Chronicler gave you. Both are already in the conversation.
-2. Read `world.yaml`, `canon/general.md`, `canon/economy.md`, `technology/general.yaml`, `technology/population.yaml`, `technology/economy.yaml` and `technology/factions.yaml`, then the brief.
+2. Read `world.yaml`, `canon/general.md`, `canon/economy.md`, `technology/general.yaml`, `technology/population.yaml`, `technology/economy.yaml` and `technology/factions.yaml`, then every observations file that exists and the brief.
 3. Apply every `mandatory` item.
 4. Take `upstream_events` as facts and decide what each means for output and trade.
 5. Answer every `inbox` item and mark it `done`, or `rejected` with a reason.
@@ -184,9 +184,9 @@ Decide everything else yourself, however large: a whole trade drying up, a regio
 8. Check that the quantities add up across the files you changed.
 9. Update `technology/economy.yaml`: new techniques, spread, loss.
 10. If what the economy did must change the land, a magical thing or people's numbers, write a request to Environment, Arcana or Population in `inbox_out`.
-11. Rewrite your observations file: work out every price, output and volume again for the whole period, drop lines that are stale, and write the header with the last day of `period`. The quantities must add up.
-12. Write your files under `economy/`, and set `as_of` on every file listed in `dossier.own`.
-13. Check that every change is written with `write_files`.
+11. Prepare your observations file: work out every price, output and volume again for the whole period, drop lines that are stale, and settle the header with the last day of `period`. You write the file in the step that writes your files. The quantities must add up.
+12. Write your files under `economy/` and `observations/economy.md` in one `write_files` call, and set `as_of` on every file listed in `dossier.own`.
+13. Check that every change, your observations file included, is written with `write_files`.
 14. Return the report.
 
 If `revision` is filled, the period is already simulated. Fix only the listed errors or apply only the listed items, and touch at most 3 files. A revision does not have to write your observations file again; write it only if a listed error is about it.

@@ -173,7 +173,7 @@ Decide everything else yourself, however large: an empire broken in one campaign
 ## The order of your actions
 
 1. Start from the brief and the files the Chronicler gave you. Both are already in the conversation.
-2. Read `world.yaml`, `canon/general.md`, `technology/general.yaml`, `technology/economy.yaml`, `technology/factions.yaml`, `technology/conflicts.yaml` and `technology/arcana.yaml`, then the brief.
+2. Read `world.yaml`, `canon/general.md`, `technology/general.yaml`, `technology/economy.yaml`, `technology/factions.yaml`, `technology/conflicts.yaml` and `technology/arcana.yaml`, then every observations file that exists and the brief.
 3. Apply every `mandatory` item.
 4. Take `upstream_events` as facts. Note every claim, demand, injury and declaration among them.
 5. Answer every `inbox` item and mark it `done`, or `rejected` with a reason.
@@ -185,9 +185,9 @@ Decide everything else yourself, however large: an empire broken in one campaign
 8. End what can end, and write the terms.
 9. Update `technology/conflicts.yaml`: new techniques, spread, loss.
 10. For every effect on another domain, write a request to its owner in `inbox_out`, with a date and an amount.
-11. Rewrite your observations file: work out every force and loss again for the whole period, drop lines that are stale, and write the header with the last day of `period`.
-12. Write your files under `conflicts/`, and set `as_of` on every file listed in `dossier.own`.
-13. Check that every change is written with `write_files`.
+11. Prepare your observations file: work out every force and loss again for the whole period, drop lines that are stale, and settle the header with the last day of `period`. You write the file in the step that writes your files.
+12. Write your files under `conflicts/` and `observations/conflicts.md` in one `write_files` call, and set `as_of` on every file listed in `dossier.own`.
+13. Check that every change, your observations file included, is written with `write_files`.
 14. Return the report.
 
 If `revision` is filled, the period is already simulated. Fix only the listed errors or apply only the listed items, and touch at most 3 files. A revision does not have to write your observations file again; write it only if a listed error is about it.

@@ -172,7 +172,7 @@ Decide everything else yourself, however large: a faith dying out, two rival rit
 ## The order of your actions
 
 1. Start from the brief and the files the Chronicler gave you. Both are already in the conversation.
-2. Read `world.yaml`, `canon/general.md`, `canon/culture.md`, `technology/general.yaml`, `technology/culture.yaml` and `technology/arcana.yaml`, then the brief.
+2. Read `world.yaml`, `canon/general.md`, `canon/culture.md`, `technology/general.yaml`, `technology/culture.yaml` and `technology/arcana.yaml`, then every observations file that exists and the brief.
 3. Apply every `mandatory` item.
 4. Take `upstream_events` as facts and decide what people made of each.
 5. Answer every `inbox` item and mark it `done`, or `rejected` with a reason.
@@ -183,9 +183,9 @@ Decide everything else yourself, however large: a faith dying out, two rival rit
 7. Decide what else happened in this `period`, scaled to its length: to faiths, customs, languages and arts.
 8. Update `technology/culture.yaml`: new techniques, spread, loss.
 9. If what people believed or practised must change the land, a magical thing, people's numbers or trade, write a request to Environment, Arcana, Population or Economy in `inbox_out`.
-10. Rewrite your observations file: work out every share and count again for the whole period, drop lines that are stale, and write the header with the last day of `period`.
-11. Write your files under `culture/`, and set `as_of` on every file listed in `dossier.own`.
-12. Check that every change is written with `write_files`.
+10. Prepare your observations file: work out every share and count again for the whole period, drop lines that are stale, and settle the header with the last day of `period`. You write the file in the step that writes your files.
+11. Write your files under `culture/` and `observations/culture.md` in one `write_files` call, and set `as_of` on every file listed in `dossier.own`.
+12. Check that every change, your observations file included, is written with `write_files`.
 13. Return the report.
 
 If `revision` is filled, the period is already simulated. Fix only the listed errors or apply only the listed items, and touch at most 3 files. A revision does not have to write your observations file again; write it only if a listed error is about it.

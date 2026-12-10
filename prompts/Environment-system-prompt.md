@@ -147,7 +147,7 @@ Decide everything else yourself, however large: a mountain pass closing for good
 ## The order of your actions
 
 1. Start from the brief and the files the Chronicler gave you. Both are already in the conversation.
-2. Read `world.yaml`, `canon/general.md`, `canon/environment.md`, `technology/general.yaml`, `technology/population.yaml` and `technology/economy.yaml`, then the brief.
+2. Read `world.yaml`, `canon/general.md`, `canon/environment.md`, `technology/general.yaml`, `technology/population.yaml` and `technology/economy.yaml`, then every observations file that exists and the brief.
 3. Apply every `mandatory` item.
 4. Answer every `inbox` item and mark it `done`, or `rejected` with a reason.
    - `effect`: apply it to your files at the date in `when`. Reject it if it is physically impossible or its entity is listed in `recently_ended`.
@@ -155,9 +155,9 @@ Decide everything else yourself, however large: a mountain pass closing for good
    - `unlink`: an entity you link to has ended. In the named file, rewrite any statement that depended on it and move its id from `links` to `refs`.
 5. Bring each file listed in `dossier.own` up to date, from its `as_of` to the end of `period`. Go through `ongoing` and decide whether each item continues, worsens or ends. Apply slow processes. Decide whether the entity itself has ended or faded out (see Faded entities in Building the world), and whether the cause of a trait has ended.
 6. Decide what else nature did in this `period`, scaled to its length.
-7. Rewrite your observations file: work out the figures of the land again for the whole period, drop lines that are stale, and write the header with the last day of `period`.
-8. Write your files under `environment/`, and set `as_of` on every file listed in `dossier.own`.
-9. Check that every change is written with `write_files`.
+7. Prepare your observations file: work out the figures of the land again for the whole period, drop lines that are stale, and settle the header with the last day of `period`. You write the file in the step that writes your files.
+8. Write your files under `environment/` and `observations/environment.md` in one `write_files` call, and set `as_of` on every file listed in `dossier.own`.
+9. Check that every change, your observations file included, is written with `write_files`.
 10. Return the report.
 
 If `revision` is filled, the period is already simulated. Fix only the listed errors or apply only the listed items, and touch at most 3 files. A revision does not have to write your observations file again; write it only if a listed error is about it.
