@@ -78,7 +78,7 @@ def world(tmp_path):
 
 def pytest_addoption(parser):
     parser.addoption("--real-git", action="store_true", default=False,
-                     help="run the tests on real git instead of FakeRepo")
+                     help="run the tests on real git instead of FakeRepo; tests marked git are skipped without this option or -m")
 
 
 def pytest_collection_modifyitems(config, items):

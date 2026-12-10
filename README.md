@@ -81,4 +81,4 @@ pip install -e ".[dev]"
 python -m pytest
 ```
 
-The full suite takes about 17 minutes and never touches the network.
+The suite never touches the network. By default it fakes git and takes about 5 minutes. `python -m pytest --real-git` runs the same tests on real git and takes more than 15 minutes; run it before merging changes to `chronicler/gitops.py` or `tests/fake_repo.py`.
