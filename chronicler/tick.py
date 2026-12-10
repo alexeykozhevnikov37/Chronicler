@@ -88,8 +88,8 @@ class TickState:
     agents_done: bool = False
     spent: int = 0   # call attempts, the ceiling budget; `call_no` only names calls
     moves: dict = field(default_factory=lambda: {"archived": [], "revived": [], "restored": []})
-    mode: str = "tick"   # "explore" for a Detail pass
-    question: str | None = None   # the user's question of a Detail pass
+    mode: str = "tick"   # "explore" for an Explore pass
+    question: str | None = None   # the user's question of an Explore pass
     offered: list[dict] = field(default_factory=list)   # requests the Chronicler already chose among: `id`, `from`
     read_only: bool = False   # runtime only, not stored: an Explore pass while a step is paused
     answers: list[dict] = field(default_factory=list)   # runtime only, not stored: `role`, `answer` of the Explore agents so far

@@ -3,7 +3,7 @@
 A Python desktop application that advances an imaginary world through time with the help of language models, stores it in a git repository and reports it to the user as narrative history.
 Items marked [Open] are collected in §16. All numbers are starting values to tune and live in configuration.
 
-Changes from v9 in brief: a step is always one tick, however long its span; the Chronicler is a desktop application (§17) in which the user picks an action (Observe, Intervene, Explore, Undo) instead of typing commands; each world is its own git repository and the remote is optional; a span of zero is never allowed, so there is no zero-time decree; an Inquiry offers the user's own answer and three generated ones, and an unclear answer is sent back; a decree that needs confirmation is settled the same way; Explore may ask one clarifying question; Genesis ends with a confirmation sheet and a prolog; call timings are recorded. `docs/specs/UI-spec.txt` is the source of these changes; where it and v9 disagreed, it won.
+Changes from v9 in brief: a step is always one tick, however long its span; the Chronicler is a desktop application (§17) in which the user picks an action (Observe, Intervene, Explore, Undo) instead of typing commands; each world is its own git repository and the remote is optional; a span of zero is never allowed, so there is no zero-time decree; an Inquiry offers the user's own answer and three generated ones, and an unclear answer is sent back; a decree that needs confirmation is settled the same way; Explore may ask one clarifying question; Genesis ends with a confirmation sheet and a prolog; call timings are recorded. Plan 9 changed how the world is kept and told: canon is kept in six files and holds only what stays true; the moving figures of each domain live in observations files; an agent's account of a period is a free-text report with a headline and the ids of the entities it is about, and the app keeps the latest report of each agent as a file, so there are no events; the requests that must be applied in the same tick are chosen by the Chronicler model; Genesis writes the world in nine calls; and Explore is answered by one or two domain agents, with no separate recall call. `docs/specs/UI-spec.txt` is the source of these changes; where it and v9 disagreed, it won.
 
 ---
 
@@ -64,7 +64,7 @@ Canon is kept in six files (§7.3). Population and Conflict have no canon file o
 The moving figures of a domain (headcounts, prices, output, rates, shares, the sizes of forces) live in that domain's observations file (§7.10). Population is the only source of headcounts, through `observations/population.md`; every other agent copies a headcount from there.
 
 - Arcana is skipped when `magic` is `none`.
-- The model for each role is configuration. Defaults: domain agents (1–7) on Claude Haiku 5.5 (`claude-haiku-5-5`); Continuity and the Chronicler model on Claude Sonnet 5.5 (`claude-sonnet-5-5`). The simple Chronicler calls (intake, span, recall) default to Haiku 5.5; the choice of requests for second calls (§10.3 step 3) uses the Chronicler model's main model; any kind of Chronicler call can be given its own model (`chronicler_<kind>`). Every system prompt file is checked when the application starts, and a missing one stops it.
+- The model for each role is configuration. Defaults: domain agents (1–7) on Claude Haiku 5.5 (`claude-haiku-5-5`); Continuity and the Chronicler model on Claude Sonnet 5.5 (`claude-sonnet-5-5`). The simple Chronicler calls (intake, span and the reply of Explore) default to Haiku 5.5; the choice of requests for second calls (§10.3 step 3) uses the Chronicler model's own model, the same as the other Chronicler calls without a setting of their own; any kind of Chronicler call can be given its own model (`chronicler_<kind>`). Every system prompt file is checked when the application starts, and a missing one stops it.
 - A sub-agent never calls another agent and never runs git.
 
 Domain boundaries:
@@ -468,6 +468,8 @@ The levy was 400 men, not 500. This replaces the figure in the first paragraph.
 | `recently_ended` | Relevant tombstones from the last 5 ticks |
 | `revision` | Filled in a narrow call: errors to fix or items to apply |
 | `question`, `date` | Explore only |
+| `answers` | Explore only, when an agent was asked before this one: the answers of those agents, each with its `role` and its `answer` |
+| `paused` | Explore only: `true` when the call may not write, because a step is paused (§10.6) |
 
 ### 8.2 Brief for Continuity
 
@@ -693,7 +695,7 @@ The tick:
 
 1. **Start.** Open the pass record. Rebuild the index, which archives ended entities and restores approved revivals. Move due schedule entries to the inbox. Commit.
 2. **Agents 1–7 in order.** For each: build the dossier and the brief, run the call (§10.1), and pause if the report lists an Inquiry (§10.9).
-3. **Second calls.** An agent that runs later may write a request to an agent that ran earlier. When this tick's agents wrote any such request, one Chronicler model call gets those requests (`id`, `from`, `to`, `about`, `when`, `text`), the headlines of this tick's reports and the limit, and returns the ids of the requests that must be applied in this tick: those without which the earlier agent's files would be wrong about what exists or who is in charge when the tick ends. The model may return only offered ids, each once; an answer that breaks this is sent back once. The app calls each earlier agent that has a chosen request once, in pipeline order, as a `revision` call with the chosen requests in its brief, for at most `Limits.followups_per_tick` (3) agents and within the ceiling. A request is offered to this choice once per tick, unless the agent that wrote it runs again in the tick (the app keeps the offered ids in `TickState.offered`). A request written during a second call, a request not chosen and a request beyond the limit stay pending until the next tick, where they appear in the earlier agent's brief and their entities enter its dossier. With no request, there is no call.
+3. **Second calls.** An agent that runs later may write a request to an agent that ran earlier. When this tick's agents wrote any such request, one Chronicler model call gets those requests (`id`, `from`, `to`, `about`, `when`, `text`), the headlines of this tick's reports and the limit, and returns the ids of the requests that must be applied in this tick: those without which the earlier agent's files would be wrong about what exists or who is in charge when the tick ends. The model may return only offered ids, each once; an answer that breaks this is sent back once. The app calls each earlier agent that has a chosen request once, in pipeline order, as a `revision` call with the chosen requests in its brief, for at most `Limits.followups_per_tick` (3) agents and within the ceiling. A request is offered to this choice once per tick, unless the agent that wrote it runs again in the tick (the app keeps the offered ids in `TickState.offered`). A request that was chosen but whose second call did not happen, because the call failed or the tick paused, waits for the next tick like one that was not chosen. A request written during a second call, a request not chosen and a request beyond the limit stay pending until the next tick, where they appear in the earlier agent's brief and their entities enter its dossier. With no request, there is no call.
 4. **Audit.** Build the packet, call Continuity, merge its branch, record the verdict and apply it (§9.1).
 5. **End.** The Chronicler model reads this tick's reports with their corrections and the verdict notes, writes the tick digest and open threads and copies texture lines from the reports; the app advances `date`, ages the texture pool and commits.
 
@@ -719,7 +721,7 @@ Candidates for an agent's own files, in order, up to 40:
 3. One hop of links from the seeds.
 4. Own entities in the regions of the entities listed in this tick's earlier reports.
 5. Entities changed in the last 3 ticks.
-6. Own entities listed in the latest report of any agent, its own included.
+6. Own entities listed in the latest report of any agent, its own included. This rule matters mostly across ticks: within one tick, rule 4 usually picks the same entities first, because they lie in the regions of the entities of this tick's reports.
 7. Own entities with the oldest `as_of`, to fill the remaining slots.
 
 The first 25 candidates are delivered as `dossier.own`; 4 of those slots are reserved for rule 7. When more qualify than fit, the files left unattended longest go first. Each file comes with its reason; for rule 7 the reason states how long ago the file was current, and the agent applies change for that whole gap.
@@ -911,7 +913,7 @@ At Genesis the Chronicler model also writes the first version of `world.yaml`, c
 |---|---|
 | Step span | 1 day to 1,000,000 years; never zero |
 | Tick length | The whole span of the step |
-| Entity body | About 400 words |
+| Entity body | About 400 words; the lint stops a body over `Limits.body_words` (450) |
 | Summary | 200 characters |
 | Dossier | 40 candidates, 25 own files delivered, 4 of them reserved for the oldest files, 4 foreign paths |
 | Reads beyond the minimal set | Unlimited, all logged |
@@ -921,6 +923,8 @@ At Genesis the Chronicler model also writes the first version of `world.yaml`, c
 | Observations file | 40 lines of 200 characters; an explore call changes 1 line |
 | Imagined details on a sheet | 40 items, at most 700 characters each |
 | Report | Headline 120 characters; text 1000 words |
+| Answer cut off at the token limit | 2 repeats, then the call fails (§8.4) |
+| Genesis answer length | `Limits.genesis_max_tokens` (32000) tokens |
 | Tick digest / open threads | About 150 / 80 words |
 | Canon | See §7.3 |
 | Technology file | About 20 entries |
@@ -1002,7 +1006,7 @@ The user's replies to the system's own questions are choices in a choice block (
 14. **Message log outside git.** The Chronicle panel's messages live in `.git/chronicler/messages.jsonl`, not in the repository, so Explore answers and generated options leave no trace in the ledger. Copying a world repository elsewhere loses the panel's history except what the chronicle entries hold (§17.4).
 15. **"Ongoing events".** When more than 7 conditions are ongoing, the Chronicler model picks the most important in its end-of-tick call (§7.5 `ongoing_shown`). With 7 or fewer, the app lists them all without asking.
 
-Settled since v9: the Inquiry answers (§10.9), the confirmation of a conflicting decree (§10.5), one repository per world with an optional remote (§6), the removal of zero-time decrees (§10.5), the existing prompts (Plan 5: the eight system prompts are revised to v10 with no git instructions, tools instead of clones, full dates, no `needs`, v10's caps and the `unclear` preflight status; the skills are gone, and an explore call and a preflight call have system prompts of their own; the Chronicler prompts of §15 are written).
+Settled since v9: the Inquiry answers (§10.9), the confirmation of a conflicting decree (§10.5), one repository per world with an optional remote (§6), the removal of zero-time decrees (§10.5), canon in six files, observations files, reports instead of events, second calls chosen by the Chronicler model, and Explore answered by domain agents with no Recall (Plan 9: §7.3, §7.10, §7.11, §8.3, §10.3, §10.6, §10.8), the existing prompts (Plan 5: the eight system prompts are revised to v10 with no git instructions, tools instead of clones, full dates, no `needs`, v10's caps and the `unclear` preflight status; the skills are gone, and an explore call and a preflight call have system prompts of their own; the Chronicler prompts of §15 are written).
 
 ---
 

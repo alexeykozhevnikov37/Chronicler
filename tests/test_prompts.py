@@ -205,8 +205,9 @@ SELF_REFERENCES = {
     "Chronicler-end_of_tick-prompt.md": ["as described above"],
     "Chronicler-genesis-fix-prompt.md": ["a number above the highest", "the format below"],
     "Chronicler-explore_answer-prompt.md": ["The examples below"],
+    "Chronicler-genesis-turn-prompt.md": ["the prolog above all", "below the level of"],
     "Chronicler-span-prompt.md": ["on the scale below", "(see above)"],
-    "Continuity-preflight-prompt.md": ["cases below", "four sources above", "Every key below"],
+    "Continuity-preflight-prompt.md": ["cases below", "a case below", "four sources above", "Every key below"],
     "Continuity-audit-prompt.md": ["the Genesis audit, below", "listed above", "Genesis audit above",
                                     "nowhere above", "Every key below"],
 }
@@ -251,12 +252,12 @@ def test_prompts_never_mention_each_other(name):
         assert other not in text and other[:-3] not in text
     for stem in ("-system-prompt", "-audit-prompt", "-explore-prompt", "-preflight-prompt"):
         assert stem not in text
-    assert not re.search(r"Chronicler-(%s)" % "|".join(KINDS), text)
-    assert not re.search(r"skills?", text, re.I)
+    assert not re.search(r"Chronicler-(%s)\b" % "|".join(KINDS), text)
+    assert not re.search(r"\bskills?\b", text, re.I)
     rest = text
     for phrase in SELF_REFERENCES.get(name, []):
         rest = rest.replace(phrase, "")
-    assert not re.search(r"(above|below)", rest, re.I), "a new above/below: read it, then list it"
+    assert not re.search(r"\b(above|below)\b", rest, re.I), "a new above/below: read it, then list it"
 
 
 @pytest.mark.parametrize("role", DOMAIN_PARAMS)

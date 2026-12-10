@@ -1,6 +1,6 @@
 # Canon, observations, reports and Explore: design
 
-Status: draft for the user's approval. Source: the brainstorm of 2026-12-10 (`docs/conversatio.txt` and the conversation that followed it).
+Status: implemented by plan 9. Source: the brainstorm of 2026-12-10 (`docs/conversatio.txt` and the conversation that followed it).
 
 ## Intent
 
