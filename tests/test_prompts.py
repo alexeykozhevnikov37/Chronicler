@@ -193,9 +193,7 @@ ALL_FILES = sorted(p.name for p in PROMPTS.glob("*.md"))
 # fails the test until a human reads it and lists it here.
 SELF_REFERENCES = {
     "Chronicler-end_of_tick-prompt.md": ["as described above"],
-    "Chronicler-genesis_entities-prompt.md": ["one of the seven below"],
-    "Chronicler-genesis_fix-prompt.md": ["a number above the highest", "the format below"],
-    "Chronicler-genesis_world-prompt.md": ["exactly as written below"],
+    "Chronicler-genesis-fix-prompt.md": ["a number above the highest", "the format below"],
     "Chronicler-recall-prompt.md": ['"Questions about a pass" below', "(see above)", "The examples below"],
     "Chronicler-span-prompt.md": ["on the scale below", "(see above)"],
     "Continuity-preflight-prompt.md": ["cases below", "four sources above", "Every key below"],

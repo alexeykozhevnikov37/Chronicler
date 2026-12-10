@@ -233,11 +233,11 @@ def test_genesis_message_carries_the_debug_entries(tmp_path, world, settings):
     shutil.copytree(world, main, dirs_exist_ok=True)
     r.commit_main("genesis")
     r.tag_prompt(1)
-    (r.local_dir / GENESIS_DEBUG).write_text('[{"kind": "chronicler", "call": "genesis_world"}]', encoding="utf-8")
+    (r.local_dir / GENESIS_DEBUG).write_text('[{"kind": "chronicler", "call": "genesis-world"}]', encoding="utf-8")
     s = WorldSession.open(settings, "testia", FakeClient([]), lambda e: None)
     try:
         assert s.messages.items[0].kind == "genesis"
-        assert s.messages.items[0].debug == [{"kind": "chronicler", "call": "genesis_world"}]
+        assert s.messages.items[0].debug == [{"kind": "chronicler", "call": "genesis-world"}]
     finally:
         s.close()
 

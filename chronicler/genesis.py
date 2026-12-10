@@ -20,11 +20,13 @@ from .entity import EntityError, parse_entity, validate_entity
 from .gitops import Repo
 from .inbox import Inbox, save_inbox
 from .index import build_index, write_index
-from .lint import lint_world
+from .lint import lint_world, unresolved_ids
+from .observations import parse_observations, path_of, validate_observations
 from .policy import PathError, normalize_path
+from .prompts import genesis_kind
 from .record import PassRecord, write_record
 from .report import _STR, _arr, _obj
-from .roles import CANON_STEMS, DOMAIN_ROLES, owner_of
+from .roles import CANON_FILE, DOMAIN_ROLES, owner_of
 from .runner import CallFailed, Stopped
 from .state import load_state
 from .technology import parse_tech, validate_tech
@@ -33,8 +35,8 @@ from .world import SHEET_SCHEMA, check_sheet, notes_lines, validate_world_yaml
 from .worlds import AGENTS_DIR, GENESIS_DEBUG, GENESIS_MARKER, remove_tree, clean_unfinished, world_id
 
 TECH_FILES = ("general", "arcana", "population", "economy", "culture", "factions", "conflicts")
-WORLD_PATHS = ("world.yaml", "state.yaml", *(f"canon/{n}.md" for n in CANON_STEMS),
-               *(f"technology/{n}.yaml" for n in TECH_FILES))
+WORLD_PATHS = ("world.yaml", "state.yaml", *(f"technology/{n}.yaml" for n in TECH_FILES))
+GENERAL_CANON = "canon/general.md"
 IMAGE_EXT = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
 
 _YAML_ERRORS = (yaml.YAMLError, ValueError, TypeError, AttributeError)
@@ -191,7 +193,7 @@ class GenesisFlow:
                 return ["question: no more questions may be asked; give the sheet"]
             return [] if q.strip() else ["question: must not be empty"]
 
-        data = chron.ask(self.env, "genesis_turn", payload, _TURN_SCHEMA, check=check,
+        data = chron.ask(self.env, "genesis-turn", payload, _TURN_SCHEMA, check=check,
                          images=self._images(), guideline=chron.guideline(self.env))
         if data["sheet"] is not None:
             self._pending, self.sheet = None, Sheet(data["sheet"])
@@ -212,6 +214,13 @@ class GenesisFlow:
                 if date != sheet["calendar"]["start_date"]:
                     return ["state.yaml: date must be the start date"]
                 return []
+            if path.startswith("observations/"):
+                o = parse_observations(content)
+                errors = [f"{path}: {m}" for m in validate_observations(o, limits)]
+                start = sheet["calendar"]["start_date"]
+                if o.date is not None and o.date != start:
+                    errors.append(f"{path}: the header date must be the start date {start}, not {o.date}")
+                return errors
             if path.startswith("canon/"):
                 general = path == "canon/general.md"
                 canon = parse_canon(content, general)
@@ -251,6 +260,37 @@ class GenesisFlow:
         errors, seen = self._check_files(data["files"], lambda p: p in WORLD_PATHS)
         missing = [p for p in WORLD_PATHS if p not in seen]
         return errors + ([f"missing files: {', '.join(missing)}"] if missing else [])
+
+    def _check_call(self, data: dict, allowed: list[str], required: list[str], role: str | None = None,
+                    known: set[str] = frozenset()) -> list[str]:
+        """The errors of one Genesis answer: `allowed` paths (and, for a domain call, the entity files of
+        its own folder), every `required` path present, at most `genesis_entities` entity files, and every
+        link pointing to an entity of `known` or of the answer itself."""
+        files = data["files"]
+        errors, seen = self._check_files(
+            files, lambda p: p in allowed or (role is not None and owner_of(p) == role))
+        missing = [p for p in required if p not in seen]
+        errors += [f"missing files: {', '.join(missing)}"] if missing else []
+        if role is None:
+            return errors
+        limit = self.settings.limits.genesis_entities
+        mine = [f for f in files if owner_of(f["path"]) == role]
+        if len(mine) > limit:
+            errors.append(f"{len(mine)} entity files, at most {limit} are allowed")
+        parsed = []
+        for f in mine:
+            try:
+                parsed.append((f["path"], parse_entity(f["content"], f["path"])))
+            except (EntityError, *_YAML_ERRORS):
+                pass    # reported by the file check
+        ids = set(known) | {e.id for _, e in parsed}
+        for path, e in parsed:
+            for i, link in enumerate(e.links):
+                to = link.get("to") if isinstance(link, dict) else None
+                if isinstance(to, str) and to and to not in ids:
+                    errors.append(f"{path}: link {i} points to '{to}', which no earlier call and no file of "
+                                  f"this answer wrote")
+        return errors
 
     # ---- confirm ---------------------------------------------------------
     def confirm(self) -> str:
@@ -296,24 +336,58 @@ class GenesisFlow:
         return GenesisFailed("The world files still fail the checks after one correction:\n"
                              + "\n".join(f"- {e.message}" for e in errors))
 
+    def _ask_files(self, kind: str, payload: dict, check, *, role: str | None = None,
+                   images: list[tuple[str, bytes]] = ()) -> list[dict]:
+        """One Genesis call: the Genesis token limit, and once more after a failed call."""
+        limits = self.settings.limits
+        for attempt in range(limits.call_retries + 1):
+            try:
+                return chron.ask(self.env, kind, payload, _FILES_SCHEMA, check=check, images=images,
+                                 role=role, max_tokens=limits.genesis_max_tokens)["files"]
+            except CallFailed:
+                if attempt == limits.call_retries:
+                    raise
+        raise AssertionError("unreachable")
+
+    @staticmethod
+    def _observations_of(path: str) -> str | None:
+        """The observations file of the domain that owns a canon or entity file."""
+        role = owner_of(path)
+        if role is None and path.startswith("canon/") and path.endswith(".md"):
+            stem = path[len("canon/"):-len(".md")]
+            role = next((r for r in DOMAIN_ROLES if CANON_FILE[r] == stem), None)
+        return path_of(role) if role else None
+
     def _fix(self, world: Path, errors: list[str], paths: list[str]) -> None:
         named = list(dict.fromkeys(paths))
+        # A figure moved out of a canon or entity file goes to the observations of its domain.
+        named += [o for o in dict.fromkeys(self._observations_of(p) for p in named)
+                  if o and o not in named and (world / o).is_file()]
         # A named file that does not exist (a violation may name one) is skipped; the fix may create it.
         current = [{"path": p, "content": read_text(world / p)} for p in named
                    if (world / p).is_file()]
-        data = chron.ask(self.env, "genesis_fix", {"errors": errors, "files": current}, _FILES_SCHEMA,
-                         check=lambda d: self._check_files(d["files"], lambda p: p in named)[0])
-        self._write(world, data["files"])
+        files = self._ask_files("genesis-fix", {"errors": errors, "files": current},
+                                lambda d: self._check_files(d["files"], lambda p: p in named)[0])
+        self._write(world, files)
+
+    @staticmethod
+    def _problems(world: Path, limits) -> list:
+        return lint_world(world, limits) + unresolved_ids(world)
 
     def _lint_and_fix(self, world: Path) -> None:
         limits = self.settings.limits
-        errors = lint_world(world, limits)
+        errors = self._problems(world, limits)
         if not errors:
             return
         self._fix(world, [e.message for e in errors], [e.path for e in errors])
-        errors = lint_world(world, limits)
+        errors = self._problems(world, limits)
         if errors:
             raise self._lint_failure(errors)
+
+    def _domain_roles(self) -> list[str]:
+        """The domains Genesis writes, in pipeline order; no Arcana call in a world without magic."""
+        none = self.sheet.data["magic"] == "none"
+        return [r for r in DOMAIN_ROLES if not (r == "arcana" and none)]
 
     def _build(self, wid: str, main: Path, agent: Path) -> str:
         s, sheet = self.settings, self.sheet.data
@@ -323,19 +397,41 @@ class GenesisFlow:
         (repo.local_dir / GENESIS_MARKER).write_text("", encoding="utf-8")
         world = main
         premise = {"name": self.premise.name, "description": self.premise.description}
+        base = {"premise": premise, "qa": self._qa(), "changes": self._changes(), "sheet": sheet}
 
-        world_files = chron.ask(
-            self.env, "genesis_world",
-            {"premise": premise, "qa": self._qa(), "changes": self._changes(), "sheet": sheet},
-            _FILES_SCHEMA, check=self._check_world_files, images=self._images())["files"]
+        world_files = self._ask_files("genesis-world", base, self._check_world_files, images=self._images())
         self._write(world, world_files)
         write_text(world / "world_notes.md", notes_lines(sheet["world_notes"]))
         save_inbox(world, Inbox())
 
-        entities = chron.ask(
-            self.env, "genesis_entities", {"sheet": sheet, "files": world_files}, _FILES_SCHEMA,
-            check=lambda d: self._check_files(d["files"], lambda p: owner_of(p) is not None)[0])["files"]
-        self._write(world, entities)
+        # What the later calls are given: world.yaml, the technology files, every canon and observations
+        # file so far in full, and one row per entity so far.
+        shared = [{"path": f["path"], "content": _text(f["content"])} for f in world_files
+                  if f["path"] != "state.yaml"]
+        rows: list[dict] = []
+        active = self._domain_roles()
+        for role in DOMAIN_ROLES:
+            canon = f"canon/{CANON_FILE[role]}.md" if CANON_FILE[role] else None
+            if role not in active:
+                write_text(world / canon, "")    # a world without magic holds an empty arcana canon
+                continue
+            required = ([canon] if canon else []) + [path_of(role)]
+            files = self._ask_files(
+                genesis_kind(role), {**base, "files": list(shared), "entities": list(rows)},
+                lambda d, role=role, required=required: self._check_call(
+                    d, required, required, role, {r["id"] for r in rows}), role=role)
+            self._write(world, files)
+            by_path = {f["path"]: f["content"] for f in files}
+            shared += [{"path": p, "content": _text(by_path[p])} for p in required]
+            for f in files:
+                if owner_of(f["path"]) is not None:
+                    e = parse_entity(f["content"], f["path"])
+                    rows.append({"id": e.id, "name": e.name, "type": e.type, "folder": f["path"].split("/")[0],
+                                 "region": e.region, "summary": e.summary})
+        general = self._ask_files(
+            genesis_kind("general-canon"), {**base, "files": list(shared), "entities": list(rows)},
+            lambda d: self._check_call(d, [GENERAL_CANON], [GENERAL_CANON]))
+        self._write(world, general)
         self._lint_and_fix(world)
 
         repo.commit_main(f"[{wid}] P1 {start} | genesis files")
@@ -346,7 +442,7 @@ class GenesisFlow:
             self._fix(world, [f"{v['file']}: {v['rule']}. The version that stands: {v['stands']}. "
                               f"Fix: {v['fix']}" for v in verdict.violations],
                       [v["file"] for v in verdict.violations])
-            errors = lint_world(world, s.limits)
+            errors = self._problems(world, s.limits)
             if errors:
                 raise self._lint_failure(errors)
 

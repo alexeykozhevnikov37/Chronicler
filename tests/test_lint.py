@@ -207,6 +207,19 @@ def test_world_lint_checks_observations(world):
     assert {(e.path, e.rule) for e in lint_world(world, Limits())} == {("observations/economy.md", "observations")}
 
 
+def test_unresolved_ids_names_the_file_of_every_missing_id(world):
+    assert unresolved_ids(world) == []
+    write_text(world / "technology" / "economy.yaml", "- {id: t-x, name: X, status: common, since: 1-01-01, "
+                                                       "known_by: [karth, ghost-a, ghost-b]}\n")
+    write_text(world / "canon" / "economy.md", "- [e-1] (about: velm, ghost-c) A line. (source: genesis)\n")
+    errs = unresolved_ids(world)
+    assert {(e.path, e.rule) for e in errs} == {("technology/economy.yaml", "ids"), ("canon/economy.md", "ids")}
+    assert len(errs) == 3
+    for ghost, path in (("ghost-a", "technology/economy.yaml"), ("ghost-b", "technology/economy.yaml"),
+                        ("ghost-c", "canon/economy.md")):
+        assert any(e.path == path and ghost in e.message for e in errs)
+
+
 def test_explore_may_not_create_an_observations_file(world, tmp_path):
     after = setup(world, tmp_path)
     p = _obs(after, "economy")

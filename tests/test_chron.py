@@ -36,6 +36,14 @@ def test_ask_passes_max_tokens(app):
     assert [c["max_tokens"] for c in app.client.calls] == [32000, Limits().max_tokens]
 
 
+def test_ask_with_a_role_shows_that_agent_as_working(app):
+    app.client = FakeClient(scripted_agent({"chronicler:genesis-economy": lambda kw: [chron_json({"x": 1})]}))
+    events = []
+    app.progress = events.append
+    ask(app.env, "genesis-economy", {}, SCHEMA, role="economy")
+    assert events == [{"kind": "agent", "role": "economy", "mode": "genesis"}]
+
+
 def test_stopped_passes_through_and_is_logged(app):
     from chronicler.runner import Stopped
 
@@ -54,8 +62,8 @@ def test_ask_fails_after_correction(app):
 
 
 def test_image_block(app):
-    app.client = FakeClient(scripted_agent({"chronicler:genesis_turn": lambda kw: [chron_json({"x": 1})]}))
-    ask(app.env, "genesis_turn", {}, SCHEMA, images=[("image/png", b"\x89PNG")])
+    app.client = FakeClient(scripted_agent({"chronicler:genesis-turn": lambda kw: [chron_json({"x": 1})]}))
+    ask(app.env, "genesis-turn", {}, SCHEMA, images=[("image/png", b"\x89PNG")])
     blocks = app.client.calls[0]["messages"][0]["content"]
     assert blocks[1]["type"] == "image" and blocks[1]["source"]["media_type"] == "image/png"
 

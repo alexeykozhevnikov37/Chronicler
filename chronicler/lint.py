@@ -13,7 +13,7 @@ from .entity import Entity, EntityError, parse_entity, validate_entity
 from .index import Index
 from .observations import Observations, changed_rows, parse_observations, path_of, validate_observations
 from .policy import PathError, can_write, classify, normalize_path
-from .roles import DOMAIN_ROLES, owner_of
+from .roles import DOMAIN_ROLES, FOLDER, owner_of
 from .technology import TechEntry, parse_tech, validate_tech
 from .textio import load_yaml, read_text
 
@@ -470,3 +470,32 @@ def lint_world(world: Path, limits: Limits) -> list[LintError]:
                  _rule_tech, _rule_canon_caps, _rule_world_observations):
         errors += rule(ctx)
     return errors
+
+
+def unresolved_ids(world: Path) -> list[LintError]:
+    """One `ids` error for every technology `known_by` id and every canon `about` id that has no entity file."""
+    world = Path(world)
+    have = {f.stem for folder in set(FOLDER.values()) for base in (world, world / "_archive")
+            if (base / folder).is_dir() for f in (base / folder).glob("*.md")}
+    out: list[LintError] = []
+    tech = world / "technology"
+    for f in sorted(tech.glob("*.yaml")) if tech.is_dir() else []:
+        path = f"technology/{f.name}"
+        try:
+            entries = parse_tech(read_text(f))
+        except _READ_ERRORS:
+            continue    # the parse rule of the world lint reports it
+        for e in entries:
+            out += [LintError(path, "ids", f"{path}: technology '{e.id}' is known_by '{i}', which has no entity file")
+                    for i in dict.fromkeys(str(x) for x in e.known_by) if i not in have]
+    canon = world / "canon"
+    for f in sorted(canon.glob("*.md")) if canon.is_dir() else []:
+        path = f"canon/{f.name}"
+        try:
+            cf = parse_canon(read_text(f), path == "canon/general.md")
+        except _READ_ERRORS:
+            continue
+        for line in cf.all_lines():
+            out += [LintError(path, "ids", f"{path}: canon line '{line.id}' is about '{i}', which has no entity file")
+                    for i in dict.fromkeys(line.about) if i not in have]
+    return out

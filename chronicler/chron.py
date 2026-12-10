@@ -61,8 +61,10 @@ def ask(env: ChronEnv, kind: str, payload: dict, schema: dict, *,
         check: Callable[[dict], list[str]] | None = None,
         images: list[tuple[str, bytes]] = (), tools: RecallTools | None = None,
         roll: RollTool | None = None, guideline: str = "",
-        max_tokens: int | None = None) -> dict:
-    env.progress({"kind": "chronicler", "call": kind})
+        max_tokens: int | None = None, role: str | None = None) -> dict:
+    # With a role the waiting text is that of the domain being written (spec §17.2).
+    env.progress({"kind": "chronicler", "call": kind} if role is None
+                 else {"kind": "agent", "role": role, "mode": "genesis"})
     text = f"Your input:\n\n```yaml\n{dump_yaml(payload)}```\n"
     if guideline:
         text = "Tone guideline:\n\n" + guideline.rstrip("\n") + "\n\n" + text

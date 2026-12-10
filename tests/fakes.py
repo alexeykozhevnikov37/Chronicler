@@ -230,10 +230,8 @@ def chron_defaults() -> dict:
         "chronicle": {"title": "", "narrative": "", "facts_used": []},
         "explore_route": {"path": "recall", "question": "", "owners": [], "answer": "", "records": False},
         "recall": {"answer": ""},
-        "genesis_turn": {"questions": []},
-        "genesis_world": {},
-        "genesis_entities": {"entities": []},
-        "genesis_fix": {},
+        "genesis-turn": {"questions": []},
+        "genesis-fix": {"files": []},
     }
     for kind in ("world", "environment", "arcana", "population", "economy", "culture", "factions",
                  "conflict", "general-canon"):
