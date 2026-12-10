@@ -384,7 +384,7 @@ It is written before the audit. An Explore pass that changes no file writes none
 
 ### 7.8 Chronicle
 
-One entry per step, named by the prompt that completed it. Its frontmatter lists the prompts and the tick covered and `facts_used`; the app checks that every id resolves: `facts_used` holds entity ids (active or tombstoned) and canon ids, and no others. The Chronicler model is given the last two entries and the reports of the tick (§7.11), with their corrections.
+One entry per step, named by the prompt that completed it. Its frontmatter lists the prompts and the tick covered and `facts_used`; the app checks that every id resolves: `facts_used` holds entity ids (active or tombstoned) and canon ids, and no others. The Chronicler model is given the last two entries and the reports of the tick (§7.11), each with its role, headline, text, entity ids and corrections.
 
 Entry 0, `chronicle/P-0001-<start date>.md`, is written at Genesis and holds the prolog from the confirmed sheet. `world.yaml` does not carry it, so it is not loaded into every agent's context.
 
@@ -701,7 +701,7 @@ The tick:
    - Offered again. A request is offered to the choice once per tick. After a late boundary trip (§10.9) the tick is reset to before the named agent, which undoes every second call, so the choice is made again for every pending request.
    - What waits. A request that was chosen but whose second call did not happen, because the call failed or the tick paused, waits for the next tick like one that was not chosen. So do a request written during a second call, a request not chosen and a request beyond the limit: they stay pending, and in the next tick they appear in the earlier agent's brief and their entities enter its dossier. With no request, there is no call.
 4. **Audit.** Build the packet, call Continuity, merge its branch, record the verdict and apply it (§9.1).
-5. **End.** The Chronicler model reads this tick's reports with their corrections and the verdict notes, writes the tick digest and open threads and copies texture lines from the reports; the app advances `date`, ages the texture pool and commits.
+5. **End.** The Chronicler model reads this tick's reports (each with its entity ids and its corrections) and the verdict notes, writes the tick digest and open threads and copies texture lines from the reports; the app advances `date`, ages the texture pool and commits.
 
 After the tick: the Chronicler model writes the chronicle entry; the app checks `facts_used`, tags `P-NNNN`, pushes when there is a remote, and shows the narrative as the message's response.
 

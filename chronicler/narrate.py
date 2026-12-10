@@ -41,7 +41,8 @@ def _ongoing(world: Path) -> list[dict]:
 
 
 def _report_items(world: Path, tick: int) -> list[dict]:
-    return [{"role": r.role, "headline": r.headline, "report": r.text, "corrections": r.corrections}
+    return [{"role": r.role, "headline": r.headline, "report": r.text, "entities": r.entities,
+             "corrections": r.corrections}
             for r in reports_of_tick(world, tick)]
 
 

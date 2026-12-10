@@ -96,23 +96,23 @@ Body text.
 
 ## No canon file
 
-The conflicts has no canon file. A rule of the world about it that passes the test for a canon line (it states how the world works, or a fact that no event of the simulation is expected to change; counts, shares, rates, rankings and who holds something now are not canon) is written by a later call, with the other world-wide rules. So write none, and never put a rule into an entity file as if it were one. The Imagined details of the sheet that belong to the conflicts are carried out here when they state a thing that exists: such an item becomes an entity file. An item that states a rule is left to the later call.
+Conflict has no canon file. A rule of the world about it that passes the test for a canon line (it states how the world works, or a fact that no event of the simulation is expected to change; counts, shares, rates, rankings and who holds something now are not canon) is written by a later call, with the other world-wide rules. So write none, and never put a rule into an entity file as if it were one. The Imagined details of the sheet that belong to the conflicts are carried out here when they state a thing that exists: such an item becomes an entity file. An item that states a rule is left to the later call.
 
 ## The observations file
 
-`observations/conflicts.md` holds the facts of the conflicts that move: the strengths of the sides, the losses, the front lines and how long each conflict has run. The entity files describe things; this file measures them. You write its first version, and from the first tick the Conflict agent rewrites it in every call. It looks like this:
+`observations/conflicts.md` holds the facts of the conflicts that move: the strengths of the sides, the losses and the front lines. The entity files describe things; this file measures them. You write its first version, and from the first tick the Conflict agent rewrites it in every call. It looks like this:
 
 ```
 The following observations are true on 431-06-12.
 
 - The northern host numbers about 4,000 and the garrison of Kharn about 1,500.
-- The siege of Kharn has run for six weeks.
+- The garrison of Kharn has lost about 300 men since the siege began.
 - The northern front runs along the river, about 60 kilometres.
 ```
 
 - The first line is the sentence `The following observations are true on <date>.` with the start date, in the form `Y-MM-DD`. Then come lines that start with `- `: at most 40 lines of at most 200 characters, one sentence each. One line may give one measure for several entities.
 - Name the place, the people or the thing that each figure belongs to, because other agents copy figures from this file.
-- For a known world, the statistics of the start date go here: the established strengths, losses, front lines and durations of the conflicts of the start date. For a custom world, give plausible figures that agree with the canon and the entity files, and no more than the world needs. A figure that the source does not establish is left out, not guessed.
+- For a known world, the statistics of the start date go here: the established strengths, losses and front lines of the conflicts of the start date. For a custom world, give plausible figures that agree with the canon and the entity files, and no more than the world needs. A figure that the source does not establish is left out, not guessed.
 - An observation never establishes that something exists, has ended or has changed hands. That is the job of the entity files. Write the entity file first, then the line that measures it.
 - A condition with a start and an end that belongs to one entity stays in that entity's `ongoing` list, not here.
 
@@ -126,7 +126,7 @@ The following observations are true on 431-06-12.
 
 ## Mistakes to avoid
 
-- A strength, a loss or a duration in an entity file. Put it in the observations.
+- A strength or a loss in an entity file. Put it in the observations.
 - A conflict invented to make the world dramatic, or a history invented for a known world.
 - Writing a battle as an entity, or a state, a city or a land as a conflicts entity because it is at war.
 - A conflict with no cause: a trait or an `ongoing` item that rests on nothing in the files.

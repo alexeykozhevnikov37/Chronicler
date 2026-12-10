@@ -71,8 +71,8 @@ traits:
     because: "the floods that cover the low fields each spring"
     since: "402-03-01"
 links:
-  - to: "reach-league"
-    rel: "official faith of"
+  - to: "kharn"
+    rel: "kept in"
     since: "380-04-02"
 refs: []
 ongoing:
@@ -102,7 +102,7 @@ Body text.
 
 ```
 - [cul-1] (about: marsh-rite) A burial is held within three days of the death, on the night side of the feast. (source: genesis)
-- [cul-2] (about: ) The marsh rite forbids the eating of eels. (source: imagined)
+- [cul-2] (about: marsh-rite) The marsh rite forbids the eating of eels. (source: imagined)
 ```
 
 - The whole line, including `- [id] (about: ...)` and its source tag, is at most 700 characters.

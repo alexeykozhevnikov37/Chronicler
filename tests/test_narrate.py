@@ -46,7 +46,7 @@ def test_end_of_tick_gets_the_reports_with_corrections(app):
     assert "events" not in payload
     item = next(i for i in payload["reports"] if i["role"] == "factions")
     assert item == {"role": "factions", "headline": "Karth raises levies.", "report": "Karth levied 500 men.",
-                    "corrections": ["The levy was 400 men, not 500."]}
+                    "entities": ["karth"], "corrections": ["The levy was 400 men, not 500."]}
     assert {i["role"] for i in payload["reports"]} >= {"economy", "factions"}
 
 
@@ -146,7 +146,7 @@ def test_chronicle_input_has_reports_and_no_traits(app):
     payload = payload_of(call)
     assert "traits" not in payload and "events" not in payload
     assert {"role": "economy", "headline": "Grain fails.", "report": "The grain fell by 3 percent.",
-            "corrections": []} in payload["reports"]
+            "entities": [], "corrections": []} in payload["reports"]
 
 
 @pytest.mark.parametrize("bad", ["evt-T1-eco-1", "ghost"])

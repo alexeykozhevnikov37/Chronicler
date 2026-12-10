@@ -88,7 +88,7 @@ Body text.
 - `type` is a short free word for the kind of thing (`kingdom`, `league`, `dynasty`, `court`, `party`).
 - `status` is `active`. Write no ended entities, no `fate`.
 - `region` is where it holds power. For a state, the lands it holds now. Required.
-- `summary` states the present condition in words, at most 200 characters. No current figures: no army size, treasury, share of territory, rating or count; give scale in words ("a strong army", "a poor court", "most of the coast"). Figures go to your observations file.
+- `summary` states the present condition in words, at most 200 characters. No current figures: no tax rate, count of officials, size of lands, share of territory, rating or count; give scale in words ("a strong army", "a poor court", "most of the coast"). Figures go to your observations file.
 - `traits` is what sets this entity apart from its like: how this power rules, or is ruled, unlike its neighbour. Give each new entity one trait, with `what` (one line of at most 200 characters), `because` (the cause that exists in the files: a founding, a law, a war, a treaty, a faith) and `since` (a date on or before the start date). Never more than 3. A trait that rests on no cause in the files is not allowed. Do not use `"` or `\` in them.
 - `links` are live relationships (vassalage, an alliance, a rivalry, a treaty, membership, an official faith). Each has `to`, `rel` and `since`. `to` is the id of an entity that an earlier call wrote (it is in `entities`) or that this answer writes; never another. `since` is a date on or before the start date, or `0-01-01` when it is older than anyone knows. Add a link only when it is true and matters; a link in one file needs no mirror in the other. `refs` is `[]`.
 - `ongoing` lists temporary conditions still running, each with `what` and `since`. Every unresolved condition the prolog or the files state (such as a succession dispute, a revolt or a border quarrel) carries one item on its entity; otherwise `[]`. Never invent one.
@@ -102,7 +102,7 @@ Body text.
 
 ```
 - [fac-1] (about: reach-league) The league's council is chosen by the guilds of its member cities, one seat for each. (source: genesis)
-- [fac-2] (about: ) A member city may recall its seat in the council by a vote of its guilds. (source: imagined)
+- [fac-2] (about: reach-league) A member city may recall its seat in the council by a vote of its guilds. (source: imagined)
 ```
 
 - The whole line, including `- [id] (about: ...)` and its source tag, is at most 700 characters.
@@ -118,19 +118,19 @@ Body text.
 
 ## The observations file
 
-`observations/factions.md` holds the facts of the factions that move: army sizes, treasuries, the standing of rulers with the people and the shares of territory. The entity files describe things; this file measures them. You write its first version, and from the first tick the Factions agent rewrites it in every call. It looks like this:
+`observations/factions.md` holds the facts of the factions that move: tax and tribute rates, the number of officials or seats, the size of lands, the shares of territory, rankings of realms and the standing of rulers with the people. The sizes of armies and the headcounts of peoples are not yours; other writers hold them. The entity files describe things; this file measures them. You write its first version, and from the first tick the Factions agent rewrites it in every call. It looks like this:
 
 ```
 The following observations are true on 431-06-12.
 
-- The League of the Reach can field about 6,000 soldiers.
-- The league treasury holds about two years of its yearly spending.
+- The League of the Reach takes a tenth of the harvest of its member cities.
+- The league council has twelve seats, one for each member city.
 - The league rules about two thirds of the Reach, and Kharn rules the rest.
 ```
 
 - The first line is the sentence `The following observations are true on <date>.` with the start date, in the form `Y-MM-DD`. Then come lines that start with `- `: at most 40 lines of at most 200 characters, one sentence each. One line may give one measure for several entities.
 - Name the place, the people or the thing that each figure belongs to, because other agents copy figures from this file.
-- For a known world, the statistics of the start date go here: the established sizes of armies, treasuries, the standing of rulers and the shares of territory of the start date. For a custom world, give plausible figures that agree with the canon and the entity files, and no more than the world needs. A figure that the source does not establish is left out, not guessed.
+- For a known world, the statistics of the start date go here: the established rates, offices, sizes of lands, shares of territory and standing of rulers of the start date. For a custom world, give plausible figures that agree with the canon and the entity files, and no more than the world needs. A figure that the source does not establish is left out, not guessed.
 - An observation never establishes that something exists, has ended or has changed hands. That is the job of the entity files. Write the entity file first, then the line that measures it.
 - A condition with a start and an end that belongs to one entity stays in that entity's `ongoing` list, not here.
 
@@ -144,7 +144,7 @@ The following observations are true on 431-06-12.
 
 ## Mistakes to avoid
 
-- An army size, a treasury or a share of territory in an entity file, or a moving figure in canon. Put it in the observations.
+- A tax rate, a count of officials, a size of lands or a share of territory in an entity file, or a moving figure in canon. Put it in the observations.
 - A canon line about who holds a throne or an office now; that is a present state, and the entity file says it.
 - Writing a war, a guild of trade, a people or a faith as a factions entity because a ruler is mentioned in its description.
 - A rule of succession or a constitution with no cause: a trait that rests on nothing in the files.

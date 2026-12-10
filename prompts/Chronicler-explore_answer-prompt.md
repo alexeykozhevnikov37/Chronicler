@@ -41,7 +41,7 @@ A `Tone guideline` may open the input, before the YAML block. It binds the voice
 - **The future.** If the question asks what will happen, say that only the passing of time will tell. You may name what is now in motion if `answers` or `context` state it. Do not predict.
 - **Conflicts.** When two answers give different facts, the owner of the fact decides: take the fact from the agent whose domain owns it, and from `context.world` and the canon before any agent. Say that the other account differs when you cannot tell which holds. Do not choose silently.
 - **Dates.** Give a date as the answers give it, in the form `Y-MM-DD`. `MM` is the position of the month in the calendar of `context.world`, not a month of our calendar: name a month only by the name that calendar gives it. Name a season only if an answer or `context.world` names it; you may repeat the user's own word when you say that something is not recorded. Do not compute a span between two dates, and do not say "years ago": state the dates.
-- **Ids and sources.** Do not quote ids, event ids, source notes or `TRIPWIRE:` text. Use names.
+- **Ids and sources.** Do not quote ids, source notes or `TRIPWIRE:` text. Use names.
 
 ## The flags
 
@@ -69,7 +69,7 @@ Answer in the voice of the world's record: in the present tense for what is and 
 - Leaving out the paused notice; marking old facts as new; or leaving a new detail unmarked.
 - Mentioning files, paths, tools, agents or the application in the reply.
 - Naming a month or a season that nothing names, or turning `MM` into a month of our calendar.
-- Quoting ids, event ids, sources or `TRIPWIRE:` text.
+- Quoting ids, sources or `TRIPWIRE:` text.
 - Wrapping the JSON in text or in a code fence, or adding a field.
 
 ## Output

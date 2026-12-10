@@ -102,7 +102,7 @@ Body text.
 
 ```
 - [arc-1] (about: ember-well) The well gives its power only to a worker who gives up a night's sleep for it. (source: genesis)
-- [arc-2] (about: ) A working drawn from the Ember Well fades within a day if it is not used. (source: imagined)
+- [arc-2] (about: ember-well) A working drawn from the Ember Well fades within a day if it is not used. (source: imagined)
 ```
 
 - The whole line, including `- [id] (about: ...)` and its source tag, is at most 700 characters.
@@ -118,19 +118,19 @@ Body text.
 
 ## The observations file
 
-`observations/arcana.md` holds the facts of the arcana that move: the strength and spread of magic, the numbers of practitioners, the output of a source. The entity files describe things; this file measures them. You write its first version, and from the first tick the Arcana agent rewrites it in every call. It looks like this:
+`observations/arcana.md` holds the facts of the arcana that move: the strength and reach of magic and the output of a source. How many people can work magic is not yours; headcounts of people belong to the files of the peoples. The entity files describe things; this file measures them. You write its first version, and from the first tick the Arcana agent rewrites it in every call. It looks like this:
 
 ```
 The following observations are true on 431-06-12.
 
 - Magic is weak across the northern plain and strong near the Ember Well.
-- About 300 people in the Reach can work the lesser spells.
+- The lesser spells work within about a day's ride of any source.
 - The Ember Well gives about one working a night.
 ```
 
 - The first line is the sentence `The following observations are true on <date>.` with the start date, in the form `Y-MM-DD`. Then come lines that start with `- `: at most 40 lines of at most 200 characters, one sentence each. One line may give one measure for several entities.
 - Name the place, the people or the thing that each figure belongs to, because other agents copy figures from this file.
-- For a known world, the statistics of the start date go here: the established measures of the strength and spread of magic and of those who use it. For a custom world, give plausible figures that agree with the canon and the entity files, and no more than the world needs. A figure that the source does not establish is left out, not guessed.
+- For a known world, the statistics of the start date go here: the established measures of the strength and reach of magic and the output of its sources. For a custom world, give plausible figures that agree with the canon and the entity files, and no more than the world needs. A figure that the source does not establish is left out, not guessed.
 - An observation never establishes that something exists, has ended or has changed hands. That is the job of the entity files. Write the entity file first, then the line that measures it.
 - A condition with a start and an end that belongs to one entity stays in that entity's `ongoing` list, not here.
 
@@ -145,7 +145,7 @@ The following observations are true on 431-06-12.
 ## Mistakes to avoid
 
 - Magic stronger or weaker than `magic` and `magic_notes` say, or magic beyond the sheet.
-- A figure in an entity file, such as a count of practitioners or a strength, or a moving figure in canon. Put it in the observations.
+- A figure in an entity file, such as a range or a strength, or a moving figure in canon. Put it in the observations.
 - A rule of magic left vague: a power without a cost, a limit or a source.
 - Writing a school, an order, a settlement or a land as an arcana entity because magic is mentioned in its description.
 - A magical thing with no cause: a trait that rests on nothing in the files.

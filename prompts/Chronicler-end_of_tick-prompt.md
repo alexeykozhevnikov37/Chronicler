@@ -13,7 +13,7 @@ You are the Chronicler model, called once at the end of a tick. The world is alr
   - `canon_general`: the general canon of the world, including its open boundaries.
   - `recent_chronicle`: the last two chronicle entries, which the user has read.
 - `period`: `start` and `end` of this tick. The span may be a day or a century.
-- `reports`: the latest report of each domain agent that ran in this tick, in pipeline order. Each has `role`, `headline` (one line), `report` (free text of what happened in that domain in this period, the most consequential first, with dates) and `corrections`: a list of short texts, each written when the agent was called again in the same tick, saying what changed and which earlier statement it replaces. A correction wins over the statement it replaces.
+- `reports`: the latest report of each domain agent that ran in this tick, in pipeline order. Each has `role`, `headline` (one line), `report` (free text of what happened in that domain in this period, the most consequential first, with dates) and `corrections`: a list of short texts, each written when the agent was called again in the same tick, saying what changed and which earlier statement it replaces. A correction wins over the statement it replaces. Each report also carries `entities`, the ids of the entities it is about.
 - `verdict_notes`: what the audit reported about this tick: problems found, pins, carried violations, late boundary trips, and claims of a report that the files or canon contradict. Often empty.
 - `texture_pool`: small moments kept from earlier ticks for the narrator, each with `id`, `text` and `added_tick`.
 - `ongoing`: every temporary condition still running in the world, each with `entity`, `name`, `what` and `since`.

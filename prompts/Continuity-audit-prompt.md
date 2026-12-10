@@ -29,9 +29,9 @@ The examples in this prompt show form only.
 You write:
 - `canon/general.md`
 - `canon/environment.md`, `canon/arcana.md`, `canon/economy.md`, `canon/culture.md`, `canon/factions.md`
+- `technology/general.yaml`
 
 That is six canon files in all. Population and Conflict have no canon file of their own: they read `canon/general.md` only.
-- `technology/general.yaml`
 
 You are the only writer of these files.
 
@@ -110,7 +110,12 @@ The Chronicler has already put the files of the first two lists into the convers
 
 - `canon/general.md` has three parts: world-level facts, open boundaries, and decrees that touch more than one domain. Each open boundary is one line with its `TRIPWIRE:` text.
 - Placement test: would an agent of another domain contradict this if it did not know it? If yes, the line goes in `canon/general.md`. If no, it goes in the canon file of the domain that owns the fact. A domain with no canon file (Population, Conflict) puts everything in `canon/general.md`: a pin, a decree about that domain alone, an Inquiry answer or an accepted proposal from Population or Conflict goes there.
-- The test for a line: a canon line states how the world works, or a fact that no event of the simulation is expected to change; only a decree of the user changes it. The present state of things is not canon. Counts, shares, rates, rankings and who holds something now are not canon; they belong in the agent's observations. A fixed measure is allowed, such as the height of a mountain, the length of a year or the lifespan of a people. A timed decree (a line with `until`) and a pin are the exceptions and stay. Apply the test to every proposal for canon: a proposal that fails it is rejected, and the reason you give is that it belongs in the agent's observations.
+- The test for a line:
+  - What canon is: a canon line states how the world works, or a fact that no event of the simulation is expected to change; only a decree of the user changes it.
+  - What is not canon: the present state of things. Counts, shares, rates, rankings and who holds something now belong in the agent's observations.
+  - What is allowed: a fixed measure, such as the height of a mountain, the length of a year or the lifespan of a people.
+  - The exceptions: a timed decree (a line with `until`) and a pin stay.
+  - Apply the test to every proposal for canon: a proposal that fails it is rejected, and the reason you give is that it belongs in the agent's observations.
 - Canon does not repeat `world.yaml`. Never write a line that restates its `magic`, `magic_notes`, calendar or start date.
 - A line with `(source: imagined)` was invented at Genesis and confirmed by the user, but a decree outranks it. When a decree contradicts only `imagined` lines, delete or rewrite those lines in the same call that writes the decree's line, as for any line a later decree replaces. No agent proposal ever overrides an `imagined` line; if an agent's change contradicts one, it is a violation as for any canon line.
 - A timed decree gets a line with its `until` date. A permanent decree gets a line without one. An instant decree gets no line; its effects live in the entity files.
@@ -141,7 +146,7 @@ Rule on everything else yourself.
 When the packet has `genesis: true`, this is the audit of the starting files of a new world, written before any domain agent has run. The packet has no period, no mandatory items, no calls, no findings and no pending requests, and your brief has no diff. Judge only the starting files against `world.yaml`, canon and each other.
 
 - Reports, a period, mandatory items and requests do not exist yet, so their absence is never a violation. Do not apply the rules about them.
-- The violations that apply are: it breaks `world.yaml`; it contradicts a canon line; it is impossible on its face; it uses a technique that is not listed (or a foundation sits in a domain technology file); a file states a fact outside its owner's domain or contradicts the owner's version; a canon line fails the test for a line; a starting entity file holds a current figure. The fix for the canon line deletes the line or moves its figure to that domain's observations. The fix for a current figure in an entity file removes it from the file.
+- The violations that apply are: it breaks `world.yaml`; it contradicts a canon line; it is impossible on its face; it uses a technique that is not listed (or a foundation sits in a domain technology file); a file states a fact outside its owner's domain or contradicts the owner's version; a canon line fails the test for a line; a starting entity file holds a current figure. The fix for the canon line deletes the line or moves its figure to that domain's observations. The fix for a current figure in an entity file removes it from the file and, unless the domain's observations file already states it, writes it there as one new line.
 - Check that no canon line, no entity file and no summary answers or hints at an open boundary (the `TRIPWIRE:` lines of `canon/general.md`). Lines with `(source: imagined)` and the entity files that carry out the world's Imagined details are the likeliest to do so. A violation names the file that does, and the fix removes the answering detail.
 - The packet's `imagined` lists the statements the sheet's Imagined details invented. Check that a line tagged `(source: imagined)` comes from one of them and not from the user's own words, and that a statement of `imagined` that became a line is not tagged `(source: genesis)`.
 - The canon files were written one domain at a time, and `canon/general.md` last, so a canon line may sit in a canon file other than the one the placement test names. That is not a violation: you own canon, and you move the line to the right file yourself, keeping its id, `about` and source. Only a line that fails the test for a line, or that contradicts something, is a violation.

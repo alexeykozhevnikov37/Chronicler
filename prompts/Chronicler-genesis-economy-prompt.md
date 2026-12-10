@@ -71,8 +71,8 @@ traits:
     because: "the guild's tar monopoly"
     since: "402-03-01"
 links:
-  - to: "reach-league"
-    rel: "taxed by"
+  - to: "kharn"
+    rel: "sold in"
     since: "380-04-02"
 refs: []
 ongoing:
@@ -101,7 +101,7 @@ Body text.
 `canon/economy.md` holds only lines, at most 40, and may be empty. Economy canon is small: it holds the currencies in use and the standing rules of trade that the Economy agent applies; most of the economy moves, and what moves belongs in the observations. One line per fact, on one line:
 
 ```
-- [eco-1] (about: ) Velm salt is always sold by the sealed sack. (source: genesis)
+- [eco-1] (about: velm-salt) Velm salt is always sold by the sealed sack. (source: genesis)
 - [eco-2] (about: velm-mark) The velm mark is the coin in which the great fairs set their prices. (source: genesis)
 ```
 

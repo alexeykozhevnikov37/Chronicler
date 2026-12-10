@@ -69,8 +69,8 @@ traits:
     because: "the shallow estuary and the guild's tar monopoly"
     since: "402-03-01"
 links:
-  - to: "reach-league"
-    rel: "member of"
+  - to: "grey-sea"
+    rel: "port on"
     since: "380-04-02"
 refs: []
 ongoing:
