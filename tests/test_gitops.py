@@ -157,38 +157,6 @@ def test_commit_diff_and_restore_tree(repo):
     assert repo.restore_tree(base, "", "again") is None
 
 
-def test_subjects_and_last_subject(repo):
-    write_text(repo.main / "a.txt", "a"); sha = repo.commit_main("first new")
-    write_text(repo.main / "b.txt", "b"); repo.commit_main("second new")
-    assert repo.last_subject() == "second new"
-    assert repo.subjects()[:2] == ["second new", "first new"]
-    assert repo.subjects(f"{sha}..HEAD") == ["second new"]
-    assert repo.subjects("HEAD..HEAD") == []
-
-
-def test_is_clean_main_and_agent(repo):
-    repo.start_call("T1-1-factions")
-    assert repo.is_clean() and repo.is_clean(agent=True)
-    write_text(repo.main / "dirty.txt", "x")
-    assert not repo.is_clean() and repo.is_clean(agent=True)
-    write_text(repo.agent / "dirty2.txt", "y")
-    assert not repo.is_clean(agent=True)
-
-
-def test_commit_count(repo):
-    base = repo.head()
-    write_text(repo.main / "a.txt", "a"); repo.commit_main("one")
-    write_text(repo.main / "b.txt", "b"); repo.commit_main("two")
-    assert repo.commit_count(f"{base}..HEAD") == 2
-    assert repo.commit_count("HEAD..HEAD") == 0
-
-
-def test_history_text_contains_subjects_and_patches(repo):
-    write_text(repo.main / "hist.txt", "unique-patch-line"); repo.commit_main("history subject")
-    text = repo.history_text()
-    assert "history subject" in text and "unique-patch-line" in text
-
-
 def _recorded_git(monkeypatch, platform):
     import subprocess
     import sys

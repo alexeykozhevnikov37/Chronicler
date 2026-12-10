@@ -1,0 +1,358 @@
+"""In-memory stand-in for gitops.Repo: same behavior, no git, no subprocesses (plan 10).
+
+Files of the main and agent folders live on disk as usual; commits, branches and tags live in a model
+kept in a registry keyed by the main folder, so two FakeRepo objects on one folder share history.
+"""
+from __future__ import annotations
+
+import difflib
+import hashlib
+import os
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+from chronicler.gitops import IDENTITY_EMAIL, GitError, Repo
+
+
+@dataclass(frozen=True)
+class _Commit:
+    sha: str
+    parent: str | None
+    message: str
+    email: str
+    tree: dict[str, bytes]
+    date: str
+
+    @property
+    def subject(self) -> str:
+        return self.message.split("\n", 1)[0]
+
+
+@dataclass
+class _Remote:
+    commits: dict[str, _Commit] = field(default_factory=dict)
+    refs: dict[str, str] = field(default_factory=dict)
+    tags: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
+class _Model:
+    commits: dict[str, _Commit] = field(default_factory=dict)
+    refs: dict[str, str] = field(default_factory=dict)        # branches, call/<name>, <remote>/<branch>
+    tags: dict[str, str] = field(default_factory=dict)
+    remote: _Remote | None = None
+    agent_call: str | None = None                             # call branch the agent folder is on
+
+
+_MODELS: dict[Path, _Model] = {}
+
+
+def _under(path: str, under: str) -> bool:
+    return under in ("", ".") or path == under or path.startswith(under.rstrip("/") + "/")
+
+
+def _read_tree(folder: Path) -> dict[str, bytes]:
+    """Every file under `folder` except the top-level .git, keyed by POSIX relative path."""
+    tree: dict[str, bytes] = {}
+    if not folder.exists():
+        return tree
+    for root, dirs, files in os.walk(folder):
+        if Path(root) == folder:
+            dirs[:] = [d for d in dirs if d != ".git"]
+            files = [f for f in files if f != ".git"]
+        for f in files:
+            p = Path(root) / f
+            tree[p.relative_to(folder).as_posix()] = p.read_bytes()
+    return tree
+
+
+def _prune_empty_dirs(folder: Path, keep_root: bool = True) -> None:
+    for root, dirs, _ in os.walk(folder, topdown=False):
+        p = Path(root)
+        if p == folder and keep_root:
+            continue
+        if ".git" in p.relative_to(folder).parts[:1]:
+            continue
+        if not any(p.iterdir()):
+            p.rmdir()
+
+
+def _write_tree(folder: Path, tree: dict[str, bytes]) -> None:
+    """Make `folder` hold exactly `tree` (the top-level .git is left alone)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for path in set(_read_tree(folder)) - set(tree):
+        (folder / path).unlink()
+    _prune_empty_dirs(folder)
+    for path, data in tree.items():
+        p = folder / path
+        if p.is_dir():                      # a directory where a file belongs
+            _remove_dir(p)
+        if p.exists() and p.read_bytes() == data:
+            continue
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+
+
+def _remove_dir(p: Path) -> None:
+    for root, dirs, files in os.walk(p, topdown=False):
+        for f in files:
+            (Path(root) / f).unlink()
+        Path(root).rmdir()
+
+
+def _text(data: bytes) -> list[str]:
+    return data.decode("utf-8", errors="replace").splitlines(keepends=True)
+
+
+def _diff_trees(old: dict[str, bytes], new: dict[str, bytes], under: list[str] | None = None) -> str:
+    out: list[str] = []
+    for path in sorted(set(old) | set(new)):
+        if under is not None and not any(_under(path, u.strip("/") or ".") for u in under):
+            continue
+        a, b = old.get(path), new.get(path)
+        if a == b:
+            continue
+        out.append(f"diff --git a/{path} b/{path}\n")
+        lines = list(difflib.unified_diff(
+            _text(a or b""), _text(b or b""),
+            fromfile="/dev/null" if a is None else f"a/{path}",
+            tofile="/dev/null" if b is None else f"b/{path}"))
+        out.extend(line if line.endswith("\n") else line + "\n" for line in lines)
+    return "".join(out)
+
+
+class FakeRepo(Repo):
+    """gitops.Repo without git. Methods that only use Python are inherited; the rest are overridden."""
+
+    @property
+    def _model(self) -> _Model:
+        return _MODELS.setdefault(self.main.resolve(), _Model())
+
+    @classmethod
+    def init(cls, main: Path, agent: Path, branch: str = "master", with_remote: bool = False) -> "FakeRepo":
+        main = Path(main)
+        main.mkdir(parents=True, exist_ok=True)
+        (main / ".git").mkdir(exist_ok=True)
+        model = _Model(remote=_Remote() if with_remote else None)
+        _MODELS[main.resolve()] = model
+        r = cls(main, agent, branch)
+        r.local_dir
+        return r
+
+    @staticmethod
+    def reset_all() -> None:
+        _MODELS.clear()
+
+    def attach_remote(self) -> None:
+        if self._model.remote is None:
+            self._model.remote = _Remote()
+
+    # ---- safety net: anything that would run git fails loudly ------------
+    def _m(self, *args, **kw):
+        raise AssertionError("FakeRepo must not run git")
+
+    def _a(self, *args, **kw):
+        raise AssertionError("FakeRepo must not run git")
+
+    def _commit_all(self, cwd, message):
+        raise AssertionError("FakeRepo must not run git")
+
+    def _diff(self, name):
+        raise AssertionError("FakeRepo must not run git")
+
+    def _check_agent(self):
+        raise AssertionError("FakeRepo must not run git")
+
+    # ---- model helpers ---------------------------------------------------
+    def _resolve(self, ref: str | None) -> _Commit:
+        m = self._model
+        ref = ref or "HEAD"
+        name = self.branch if ref == "HEAD" else ref
+        sha = m.refs.get(name) or m.tags.get(name)
+        if sha is None and len(ref) >= 4 and all(c in "0123456789abcdef" for c in ref):
+            matches = [c for c in m.commits if c.startswith(ref)]
+            if len(matches) == 1:
+                sha = matches[0]
+        if sha is None:
+            raise GitError(f"git rev-parse {ref}^{{commit}} failed (128): unknown revision {ref}")
+        return m.commits[sha]
+
+    def _chain(self, c: _Commit | None) -> list[_Commit]:
+        out = []
+        while c is not None:
+            out.append(c)
+            c = self._model.commits[c.parent] if c.parent else None
+        return out
+
+    def _range(self, rev_range: str) -> list[_Commit]:
+        if ".." in rev_range:
+            a, _, b = rev_range.partition("..")
+            hidden = {c.sha for c in self._chain(self._resolve(a))}
+            return [c for c in self._chain(self._resolve(b or "HEAD")) if c.sha not in hidden]
+        return self._chain(self._resolve(rev_range))
+
+    def _head_tree(self) -> dict[str, bytes]:
+        sha = self._model.refs.get(self.branch)
+        return self._model.commits[sha].tree if sha else {}
+
+    def _agent_tree(self) -> dict[str, bytes]:
+        call = self._model.agent_call
+        sha = self._model.refs.get(self._call_ref(call)) if call else None
+        if sha is None:
+            return self._head_tree()
+        return self._model.commits[sha].tree
+
+    def _new_commit(self, message: str, tree: dict[str, bytes]) -> _Commit:
+        m = self._model
+        parent = m.refs.get(self.branch)
+        digest = hashlib.sha1(repr(sorted(tree.items())).encode("utf-8")).hexdigest()
+        sha = hashlib.sha1(repr((parent, message, digest, len(m.commits))).encode("utf-8")).hexdigest()
+        c = _Commit(sha, parent, message, IDENTITY_EMAIL, dict(tree),
+                    datetime.now().astimezone().strftime("%Y-%m-%d"))
+        m.commits[sha] = c
+        return c
+
+    # ---- queries ---------------------------------------------------------
+    def has_remote(self) -> bool:
+        return self._model.remote is not None
+
+    def head(self, ref: str | None = None) -> str:
+        return self._resolve(ref).sha
+
+    def show(self, ref: str, path: str) -> str | None:
+        try:
+            c = self._resolve(ref)
+        except GitError:
+            return None                      # git rev-parse --verify -q finds nothing
+        data = c.tree.get(path)
+        return None if data is None else data.decode("utf-8", errors="replace")
+
+    def tag_date(self, tag: str) -> str:
+        return self._resolve(tag).date
+
+    def _dirty(self, cwd) -> bool:
+        cwd = Path(cwd)
+        expected = self._agent_tree() if cwd.resolve() == self.agent.resolve() else self._head_tree()
+        return _read_tree(cwd) != expected
+
+    def subjects(self, rev_range: str = "HEAD") -> list[str]:
+        return [c.subject for c in self._range(rev_range)]
+
+    def last_subject(self) -> str:
+        return self._resolve("HEAD").subject
+
+    def is_clean(self, agent: bool = False) -> bool:
+        return not self._dirty(self.agent if agent else self.main)
+
+    def commit_count(self, rev_range: str) -> int:
+        return len(self._range(rev_range))
+
+    def history_text(self) -> str:
+        m = self._model
+        parts = []
+        for c in reversed(list(m.commits.values())):
+            parent = m.commits[c.parent].tree if c.parent else {}
+            parts.append(f"{c.message}\n\n{_diff_trees(parent, c.tree)}")
+        return "".join(parts)
+
+    # ---- main folder -----------------------------------------------------
+    def commit_main(self, subject: str) -> str | None:
+        tree = _read_tree(self.main)
+        if tree == self._head_tree():
+            return None
+        c = self._new_commit(subject, tree)
+        self._model.refs[self.branch] = c.sha
+        return c.sha
+
+    def commit_diff(self, sha: str, paths: list[str]) -> str:
+        if not paths:
+            return ""
+        c = self._resolve(sha)
+        if c.parent is None:
+            raise GitError(f"git diff --no-renames {sha}^ {sha} failed (128): unknown revision {sha}^")
+        return _diff_trees(self._model.commits[c.parent].tree, c.tree, paths)
+
+    def restore_tree(self, ref: str, under: str, subject: str) -> str | None:
+        under = under.strip("/") or "."
+        for path in [p for p in _read_tree(self.main) if _under(p, under)]:
+            (self.main / path).unlink()
+        _prune_empty_dirs(self.main if under == "." else self.main / under, keep_root=under == ".")
+        tree = self._resolve(ref).tree
+        wanted = {p: d for p, d in tree.items() if _under(p, under)}
+        if not wanted and under != ".":
+            raise GitError(f"git checkout {ref} -- {under} failed (1): pathspec '{under}' did not match")
+        _write_tree_partial(self.main, wanted)
+        return self.commit_main(subject)
+
+    def reset_main(self, ref: str) -> None:
+        c = self._resolve(ref)
+        self._model.refs[self.branch] = c.sha
+        _write_tree(self.main, c.tree)
+
+    # ---- agent folder ----------------------------------------------------
+    def setup_agent_folder(self) -> None:
+        if (self.agent / ".git").exists():
+            return
+        self.agent.mkdir(parents=True, exist_ok=True)
+        (self.agent / ".git").write_text("gitdir: fake\n", encoding="utf-8")
+        _write_tree(self.agent, self._head_tree())
+
+    # ---- tags and remote -------------------------------------------------
+    def _tags(self) -> list[str]:
+        return sorted(self._model.tags)
+
+    def tag_prompt(self, n: int) -> None:
+        name = f"P-{n:04d}"
+        if name in self._model.tags:
+            raise GitError(f"git tag {name} failed (128): tag '{name}' already exists")
+        self._model.tags[name] = self._resolve("HEAD").sha
+
+    def _copy_history(self, sha: str, src: dict[str, _Commit], dst: dict[str, _Commit]) -> None:
+        c: str | None = sha
+        while c is not None and c not in dst:
+            dst[c] = src[c]
+            c = src[c].parent
+
+    def push_prompt(self, n: int) -> None:
+        m = self._model
+        if not self.has_remote():
+            return
+        remote, tag = m.remote, f"P-{n:04d}"
+        if tag not in m.tags:
+            raise GitError(f"git push failed (1): src refspec refs/tags/{tag} does not match any")
+        head = self._resolve(self.branch).sha
+        old = remote.refs.get(self.branch)
+        if old is not None and old not in {c.sha for c in self._chain(m.commits[head])}:
+            raise GitError(f"git push failed (1): ! [rejected] {self.branch} -> {self.branch} (non-fast-forward)")
+        for sha in (head, m.tags[tag]):
+            self._copy_history(sha, m.commits, remote.commits)
+        remote.refs[self.branch] = head
+        remote.tags[tag] = m.tags[tag]
+        m.refs[f"{self.remote}/{self.branch}"] = head
+
+    def fetch(self) -> None:
+        m = self._model
+        if m.remote is None:
+            return
+        track = f"{self.remote}/{self.branch}"
+        sha = m.remote.refs.get(self.branch)
+        if sha is None:
+            m.refs.pop(track, None)
+        else:
+            self._copy_history(sha, m.remote.commits, m.commits)
+            m.refs[track] = sha
+        for tag, tsha in m.remote.tags.items():
+            if tag not in m.tags:
+                self._copy_history(tsha, m.remote.commits, m.commits)
+                m.tags[tag] = tsha
+
+
+def _write_tree_partial(folder: Path, files: dict[str, bytes]) -> None:
+    """Write `files` into `folder` without touching anything else (a checkout of some paths)."""
+    for path, data in files.items():
+        p = folder / path
+        if p.is_dir():
+            _remove_dir(p)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
