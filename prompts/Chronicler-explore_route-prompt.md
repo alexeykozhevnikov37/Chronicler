@@ -26,11 +26,10 @@ The `ask` path gives the question to the domain agent that owns the kind of fact
 
 Take the first path in this list that fits. A paused step (`paused` is `true`) does not change the choice: the answer will say that a step is paused, and the agents will write nothing.
 
-1. **You cannot tell what the question is about.** On the first call only (`clarification` is `null`), choose `clarify` and put one question in `question`. After a reply you may not ask again: choose another path, or `unclear`.
+1. **You cannot tell what the question is about.** On the first call only (`clarification` is `null`), choose `clarify` and put one question in `question`. After a reply you may not ask again: choose another path, or, when even with the reply you still cannot tell what the user asks, `unclear` (see "The `unclear` path").
 2. **The question touches an open boundary** of `canon_general`: it asks for what a boundary leaves undefined. Choose `boundary`. Put in `answer` a sentence or two saying that this is not established in the world, and that the user can settle it by stating it, for example in an Intervene. Do not guess, hint or offer a solution.
 3. **The question asks what will happen.** Choose `future`. Put in `answer` that only the passing of time will tell. You may name what is currently in motion if `context` states it. Do not predict.
-4. **Anything else.** Choose `ask` and name the owners.
-5. **`unclear`**, only after a reply, when you still cannot tell what the user asks.
+4. **Anything else.** Choose `ask` and name the owners. This is the last item: `unclear` is chosen only through the first item, after a reply.
 
 Because you cannot read the entity files, you cannot know what is or is not recorded. So:
 

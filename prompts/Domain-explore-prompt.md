@@ -63,7 +63,7 @@ You read:
 - Every observations file that exists (`observations/*.md`), the figures of all the domains as they stand on `date`. Read them all for a question that asks for a number. Take a figure of another domain from its file, never from a summary.
 - Any other file you need, with `list_files` and `read_files`. `list_files` takes the folder of any domain, `chronicle`, or `_archive/` with the folder of your own domain. `read_files` reads the entity files of every domain, active or ended, the chronicle entries (`chronicle/<file>.md`), and the files of your own archive. The chronicle is where what happened is told, so look there for a question about the past. An entity that has ended is read like any other, and its fate is in its file.
 
-`answers` holds what the agents asked before you reported, each with its `role` and `answer`. Use it. Do not repeat what an earlier agent said, and do not contradict the owner of a fact: if the earlier answer states a fact of its own domain, take it as it stands.
+`answers` holds what the agents asked before you answered, each with its `role` and `answer`. Use it. Do not repeat what an earlier agent said, and do not contradict the owner of a fact: if the earlier answer states a fact of its own domain, take it as it stands.
 
 You write, with `write_files`, whole files, and only where the present is not recorded and the answer needs it:
 - Change at most 5 files in all, each an existing file of your own domain's folder. The auditor reads every changed file in one pass, so the change set stays small.

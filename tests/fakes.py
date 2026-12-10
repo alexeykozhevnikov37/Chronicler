@@ -229,7 +229,7 @@ def chron_defaults() -> dict:
         "end_of_tick": {"digest": "", "open_threads": "", "texture": [], "used_texture": [],
                         "ongoing_shown": []},
         "chronicle": {"title": "", "narrative": "", "facts_used": []},
-        "explore_route": {"path": "ask", "question": "", "owners": [], "answer": ""},
+        "explore_route": {"path": "recall", "question": "", "owners": [], "answer": "", "records": False},
         "recall": {"answer": ""},
         "explore_answer": {"answer": ""},
         "genesis-turn": {"questions": []},
