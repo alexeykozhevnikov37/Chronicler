@@ -23,6 +23,22 @@ def response(*blocks, stop="end_turn", usage=None):
     return SimpleNamespace(content=list(blocks), stop_reason=stop, usage=usage)
 
 
+class _FakeStream:
+    """What `client.messages.stream(...)` returns: a context manager with `get_final_message()`."""
+
+    def __init__(self, message):
+        self.message = message
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def get_final_message(self):
+        return self.message
+
+
 class FakeClient:
     """`responder` is a list of responses served in order, or a callable kwargs -> response."""
 
@@ -30,15 +46,16 @@ class FakeClient:
         self.responder = responder
         self.calls = []
         self._next = 0
-        self.messages = SimpleNamespace(create=self._create)
+        self.messages = SimpleNamespace(stream=self._stream)
 
-    def _create(self, **kwargs):
+    def _stream(self, **kwargs):
         self.calls.append(copy.deepcopy(kwargs))
         if callable(self.responder):
-            return self.responder(kwargs)
-        r = self.responder[self._next]
-        self._next += 1
-        return r
+            r = self.responder(kwargs)
+        else:
+            r = self.responder[self._next]
+            self._next += 1
+        return _FakeStream(r)
 
 
 DEFAULT_END = "110-01-01"

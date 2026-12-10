@@ -80,6 +80,30 @@ def test_cut_off_tool_call_runs_nothing(world):
     assert b.written == [] and "cut off" in c.calls[1]["messages"][-1]["content"][0]["content"]
 
 
+def test_requests_are_streamed(world):
+    c = FakeClient([response(text("log: ok"))])
+    assert not hasattr(c.messages, "create")
+    assert AgentSession(c, "m", "S", box(world), Limits()).start("B") == "log: ok"
+    assert len(c.calls) == 1
+
+
+def test_cut_off_answer_fails_after_the_cap(world):
+    c = FakeClient(lambda kw: response(text("{"), stop="max_tokens"))
+    with pytest.raises(CallFailed) as e:
+        AgentSession(c, "m", "S", box(world), Limits()).start("B")
+    assert e.value.reason == "cut_off"
+    assert len(c.calls) == Limits().cut_off_retries + 1
+
+
+def test_cut_off_tool_call_counts_toward_the_cap(world):
+    call = tool("write_files", {"files": [{"path": "factions/new.md", "content": "x\n"}]}, "a")
+    c = FakeClient(lambda kw: response(call, stop="max_tokens"))
+    with pytest.raises(CallFailed) as e:
+        AgentSession(c, "m", "S", box(world), Limits()).start("B")
+    assert e.value.reason == "cut_off"
+    assert len(c.calls) == Limits().cut_off_retries + 1
+
+
 def test_one_batch_is_one_turn(world):
     files = [{"path": f"factions/b{i}.md", "content": "x\n"} for i in range(25)]
     c = FakeClient([response(tool("write_files", {"files": files}, "a"), stop="tool_use"),

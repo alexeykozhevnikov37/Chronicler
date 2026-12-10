@@ -22,7 +22,7 @@ class Limits:
     canon_boundaries: int = 15
     canon_decrees: int = 20
     canon_domain: int = 40
-    canon_line_chars: int = 400
+    canon_line_chars: int = 700
     tech_entries: int = 20
     notes_max: int = 30
     note_chars: int = 200
@@ -39,6 +39,14 @@ class Limits:
     imagined_items: int = 40
     recent_change_ticks: int = 3
     max_tokens: int = 16000
+    genesis_max_tokens: int = 32000
+    cut_off_retries: int = 2
+    observations_max: int = 40
+    observation_chars: int = 200
+    explore_observation_rows: int = 1
+    report_words: int = 1000
+    headline_chars: int = 120
+    genesis_entities: int = 40
     calls_per_tick: int = 16
     report_corrections: int = 1
     lint_revisions: int = 1

@@ -60,7 +60,8 @@ def _errors(raw: str, validator: Draft202012Validator, check) -> tuple[dict | No
 def ask(env: ChronEnv, kind: str, payload: dict, schema: dict, *,
         check: Callable[[dict], list[str]] | None = None,
         images: list[tuple[str, bytes]] = (), tools: RecallTools | None = None,
-        roll: RollTool | None = None, guideline: str = "") -> dict:
+        roll: RollTool | None = None, guideline: str = "",
+        max_tokens: int | None = None) -> dict:
     env.progress({"kind": "chronicler", "call": kind})
     text = f"Your input:\n\n```yaml\n{dump_yaml(payload)}```\n"
     if guideline:
@@ -74,7 +75,7 @@ def ask(env: ChronEnv, kind: str, payload: dict, schema: dict, *,
     system = compose_system(env.prompts_dir, chronicler_prompt_name(kind), env.units)
     model_key = chronicler_model_key(kind)
     session = ChronSession(env.client, env.models.get(model_key, env.models["chronicler"]), system,
-                           env.limits, env.effort.get(model_key, env.effort.get("chronicler")), env.stop, tools, roll)
+                           env.limits, env.effort.get(model_key, env.effort.get("chronicler")), env.stop, tools, roll, max_tokens)
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     t0 = time.monotonic()
     failed = None

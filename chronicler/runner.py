@@ -54,7 +54,7 @@ class _Session:
 
     def __init__(self, client, model: str, system: str, limits: Limits,
                  effort: str | None = None, output_schema: dict | None = None,
-                 stop: Callable[[], bool] | None = None):
+                 stop: Callable[[], bool] | None = None, max_tokens: int | None = None):
         self.client = client
         self.model = model
         self.system = system
@@ -62,6 +62,8 @@ class _Session:
         self.effort = effort
         self.output_schema = output_schema
         self.stop = stop
+        self.max_tokens = max_tokens or limits.max_tokens
+        self.cut_offs = 0
         self.started = ""
         self.model_seconds = 0.0
         self.messages: list = []
@@ -85,7 +87,7 @@ class _Session:
             model=self.model,
             system=[{"type": "text", "text": self.system, "cache_control": {"type": "ephemeral"}}],
             cache_control={"type": "ephemeral"},
-            max_tokens=self.limits.max_tokens,
+            max_tokens=self.max_tokens,
             messages=self.messages,
         )
         schemas = self._tool_schemas()
@@ -100,7 +102,8 @@ class _Session:
             kwargs["output_config"] = output_config
         t0 = time.monotonic()
         try:
-            return self.client.messages.create(**kwargs)
+            with self.client.messages.stream(**kwargs) as stream:
+                return stream.get_final_message()
         except anthropic.APIError as e:
             raise CallFailed("api", str(e)) from e
         finally:
@@ -116,6 +119,10 @@ class _Session:
             self.messages.append({"role": "assistant", "content": response.content})
             uses = [b for b in response.content if b.type == "tool_use"]
             cut = response.stop_reason == "max_tokens"
+            if cut:
+                self.cut_offs += 1
+                if self.cut_offs > self.limits.cut_off_retries:
+                    raise CallFailed("cut_off", f"the answer was cut off {self.cut_offs} times")
             if uses:
                 results = [self._answer(b, cut) for b in uses]
                 self.messages.append({"role": "user", "content": results})
@@ -184,8 +191,9 @@ class ChronSession(_Session):
 
     def __init__(self, client, model: str, system: str, limits: Limits,
                  effort: str | None = None, stop: Callable[[], bool] | None = None,
-                 tools: RecallTools | None = None, roll: RollTool | None = None):
-        super().__init__(client, model, system, limits, effort, None, stop)
+                 tools: RecallTools | None = None, roll: RollTool | None = None,
+                 max_tokens: int | None = None):
+        super().__init__(client, model, system, limits, effort, None, stop, max_tokens)
         self.tools = tools
         self.roll = roll
 

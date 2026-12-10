@@ -7,9 +7,17 @@ def test_limits_defaults():
     from chronicler.config import Limits
     l = Limits()
     assert (l.dossier_own, l.max_turns) == (25, 50)
-    assert (l.dossier_candidates, l.dossier_reserved_oldest, l.canon_line_chars, l.log_bytes) == (40, 4, 400, 5_000_000)
+    assert (l.dossier_candidates, l.dossier_reserved_oldest, l.canon_line_chars, l.log_bytes) == (40, 4, 700, 5_000_000)
     assert l.tool_batch_files >= l.dossier_own + 5
     assert (l.traits_max, l.imagined_items) == (3, 40)
+
+
+def test_plan_9_limits():
+    from chronicler.config import Limits
+    l = Limits()
+    assert (l.canon_line_chars, l.observations_max, l.observation_chars, l.explore_observation_rows) == (700, 40, 200, 1)
+    assert (l.report_words, l.headline_chars, l.genesis_entities) == (1000, 120, 40)
+    assert (l.genesis_max_tokens, l.cut_off_retries) == (32000, 2)
 
 
 def test_settings_defaults_and_file(tmp_path, monkeypatch):

@@ -256,7 +256,7 @@ Caps, enforced by the lint on Continuity's branch:
 | Open boundaries | 15 | Merge two related boundaries |
 | Standing decrees | 20 | Preflight asks the user which decree to replace |
 | Each domain file | 40 | Merge or retire in the same call |
-| Any line | 400 characters | Shorten it |
+| Any line | 700 characters | Shorten it |
 
 Retirement order: satisfied pins, then lines an entity file already states, then merges of lines with the same `about`.
 
@@ -466,6 +466,7 @@ Limits enforced by the tools:
 
 - A `revision` call may write at most 3 files; an `explore` call at most 5.
 - A call is stopped after 50 model turns without a report. This is a guard against a looping call, not a limit on reading: one turn may hold many reads, and a whole `write_files` batch is one turn. A rejected batch costs a turn like any other request, so the error text names every bad entry to keep retries short.
+- An answer that the model cut off at the token limit (a stop reason of `max_tokens`) is asked again, and so is a tool call cut off in the middle; nothing of a cut-off tool call runs. A session counts these cut-offs over its whole life, across corrections included. When the count passes `Limits.cut_off_retries` (2), that is, at the third cut-off, the call fails with the reason `cut_off`.
 
 ### 8.5 Rules for every domain agent
 
@@ -840,7 +841,7 @@ At Genesis the Chronicler model also writes the first version of `world.yaml`, c
 | Model turns per call | 50, then the call is stopped (a whole batch of reads or writes is one turn) |
 | Files per `read_files` / `write_files` call | 40 |
 | Traits per entity | 3 |
-| Imagined details on a sheet | 40 items, at most 400 characters each |
+| Imagined details on a sheet | 40 items, at most 700 characters each |
 | `upstream_events` | 12 lines |
 | Tick digest / open threads | About 150 / 80 words |
 | Canon | See §7.3 |
@@ -874,6 +875,7 @@ At Genesis the Chronicler model also writes the first version of `world.yaml`, c
 - Sub-agents have no credentials, no shell and no git. Their only reach is the three tools of §8.4.
 - A model per role, set in configuration. The design does not depend on forcing a tool call, which several current models reject.
 - Every sub-agent output is JSON checked against a schema: tool inputs through strict tool schemas, and the final report or verdict through a JSON schema sent as the required output format. The chosen models must support structured outputs.
+- Requests to the model are streamed: the application opens every request as a stream and takes the final message when it ends. The SDK refuses a long request that is not streamed, and a request with a large token limit (such as the one of Genesis, `Limits.genesis_max_tokens`) is long.
 
 ---
 

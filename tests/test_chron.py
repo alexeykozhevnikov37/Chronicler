@@ -27,6 +27,15 @@ def test_ask_validates_corrects_and_logs(app):
     assert set(entry["usage"]) == {"input", "output"} and "failed" not in entry
 
 
+def test_ask_passes_max_tokens(app):
+    from chronicler.config import Limits
+
+    app.client = FakeClient(scripted_agent({"chronicler:span": lambda kw: [chron_json({"x": 1}), chron_json({"x": 1})]}))
+    ask(app.env, "span", {}, SCHEMA, max_tokens=32000)
+    ask(app.env, "span", {}, SCHEMA)
+    assert [c["max_tokens"] for c in app.client.calls] == [32000, Limits().max_tokens]
+
+
 def test_stopped_passes_through_and_is_logged(app):
     from chronicler.runner import Stopped
 
