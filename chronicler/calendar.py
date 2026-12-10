@@ -54,6 +54,11 @@ class Period:
         return self.start < d <= self.end
 
 
+def period_dict(cal: "Calendar", period: Period) -> dict:
+    """The period as shown to agents and kept in records: the first day inside it and its last day."""
+    return {"from": str(cal.add_days(period.start, 1)), "to": str(period.end)}
+
+
 STANDARD_MONTHS = (("January", 31), ("February", 28), ("March", 31), ("April", 30), ("May", 31), ("June", 30),
                    ("July", 31), ("August", 31), ("September", 30), ("October", 31), ("November", 30),
                    ("December", 31))

@@ -1,5 +1,5 @@
 """Brief for a domain agent (spec §8.1)."""
-from .calendar import Calendar, Period
+from .calendar import Calendar, Period, period_dict
 from .dossier import Dossier
 from .inbox import InboxItem
 from .index import Index
@@ -16,7 +16,7 @@ def build_brief(*, role: str, mode: str, cal: Calendar, period: Period | None, m
         "mode": mode,
         # Period.start is exclusive; the brief shows the first day inside the period.
         "period": (None if period is None else
-                   {"from": str(cal.add_days(period.start, 1)), "to": str(period.end)}),
+                   period_dict(cal, period)),
         "mandatory": mandatory,
         "inbox": [{"id": i.id, "from": i.from_, "kind": i.kind, "about": i.about,
                    "when": i.when, "urgent": i.urgent, "text": i.text} for i in inbox],

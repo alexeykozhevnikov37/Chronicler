@@ -6,8 +6,8 @@ from pathlib import Path
 from chronicler.config import Limits
 from chronicler.index import Index
 from chronicler.observations import path_of as observations_path
-from chronicler.reports import report_path
 from chronicler.policy import PathError, can_read, can_write, classify, normalize_path
+from chronicler.reports import report_path
 from chronicler.roles import CANON_FILE, DOMAIN_ROLES, TECH_FILE, TECH_READ
 from chronicler.textio import dump_yaml, read_text, write_text
 

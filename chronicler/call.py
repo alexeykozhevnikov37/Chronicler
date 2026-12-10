@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import TypeVar
 
 from .brief import render_brief
-from .calendar import Calendar, Period
+from .calendar import Calendar, Period, period_dict
 from .config import AppConfig
 from .gitops import Repo
 from .inbox import Inbox, save_inbox
@@ -226,8 +226,8 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
                       it.get("source") or name, False if ordinary else it["urgent"], it["text"])
     ctx.state.add_schedule(report.schedule, by=role)
     if not ctx.zero_time:
-        period = {"from": str(ctx.cal.add_days(ctx.period.start, 1)), "to": end}
-        (write_report if mode == "tick" else append_correction)(main_w, role, ctx.tick, period, report)
+        (write_report if mode == "tick" else append_correction)(
+            main_w, role, ctx.tick, period_dict(ctx.cal, ctx.period), report)
     save_inbox(main_w, ctx.inbox)
     save_state(main_w, ctx.state)
     ctx.index = build_index(main_w)

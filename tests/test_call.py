@@ -3,7 +3,7 @@ import pytest
 from chronicler.call import (CallContext, NOTE_REVISION_INVALID, commit_subject, run_agent_call,
                              run_continuity_call)
 from chronicler.calendar import Calendar, Period, WorldDate
-from chronicler.config import AppConfig, DEFAULT_MODELS
+from chronicler.config import AppConfig, DEFAULT_MODELS, Limits
 from chronicler.entity import dump_entity, parse_entity
 from chronicler.index import build_index
 from chronicler.prompts import role_prompt_name
@@ -262,3 +262,33 @@ def test_later_agent_starts_with_earlier_reports(ctx):
     run_agent_call(ctx, "factions", {"mode": "tick"}, [], [])
     rec = run_agent_call(ctx, "economy", {"mode": "tick"}, [], [])
     assert "reports/factions.md" in rec.minimal
+
+
+def _bad_then(bad, good):
+    def script(files, kw):
+        return [response(tool("write_files", {"files": [observations_entry("factions", "110-01-01")]}, "o"),
+                         stop="tool_use"),
+                response(text(bad)), response(text(good))]
+    return script
+
+
+@pytest.mark.parametrize("fields", [
+    {"entities": ["nope"]},
+    {"report": " ".join(["word"] * (Limits().report_words + 1))}])
+def test_unknown_entity_or_long_report_fails_after_one_correction(ctx, fields):
+    bad = report_text(**fields)
+    ctx.client = FakeClient(scripted_agent({"factions": _bad_then(bad, bad)}))
+    with pytest.raises(CallFailed) as e:
+        run_agent_call(ctx, "factions", {"mode": "tick"}, [], [])
+    assert e.value.reason == "invalid_report"
+    assert not (ctx.repo.main / W / "reports").exists()
+
+
+@pytest.mark.parametrize("fields", [
+    {"entities": ["nope"]},
+    {"report": " ".join(["word"] * (Limits().report_words + 1))}])
+def test_one_correction_is_enough_for_unknown_entity_or_long_report(ctx, fields):
+    ctx.client = FakeClient(scripted_agent({"factions": _bad_then(report_text(**fields), report_text())}))
+    run_agent_call(ctx, "factions", {"mode": "tick"}, [], [])
+    assert "Your report is invalid" in ctx.client.calls[2]["messages"][-1]["content"]
+    assert load_report(ctx.repo.main / W, "factions").entities == []

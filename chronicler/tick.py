@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from .brief import build_brief, build_continuity_brief, select_recently_ended
 from .call import CallContext, TickFailed, call_with_retry, run_agent_call, run_continuity_call
-from .calendar import Calendar, Period, parse_date
+from .calendar import Calendar, Period, parse_date, period_dict
 from .canon import parse_canon
 from .chron import ChronEnv
 from .config import AppConfig
@@ -291,8 +291,7 @@ def run_followups(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> N
 
 def run_audit(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> Verdict:
     world = app.main_world
-    period = None if ts.zero_time else {"from": str(cal.add_days(ts.period.start, 1)),
-                                        "to": str(ts.period.end)}
+    period = None if ts.zero_time else period_dict(cal, ts.period)
     packet = build_packet(repo=app.repo, cfg=app.cfg, world=world, pass_id=ts.pass_id, period=period,
                           mandatory=ts.mandatory, calls=ts.done, inbox=ctx.inbox, index=ctx.index, tick=ts.tick,
                           today=ts.period.end)
