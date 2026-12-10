@@ -83,7 +83,7 @@ def test_world_fixture(world):
 def test_new_limits():
     from chronicler.config import Limits
     l = Limits()
-    assert (l.max_tokens, l.calls_per_tick, l.report_corrections, l.lint_revisions) == (16000, 16, 1, 1)
+    assert (l.max_tokens, l.calls_per_tick, l.report_corrections, l.lint_revisions) == (16000, 16, 3, 1)
 
 
 def test_default_models(tmp_path):
@@ -101,7 +101,9 @@ def test_plan3_limits():
 
 def test_easy_chronicler_calls_default_to_haiku():
     from chronicler.config import DEFAULT_MODELS, chronicler_model_key
-    for kind in ("intake", "span", "explore_answer"):
+    for kind in ("intake", "span", "explore_answer", "genesis-turn", "genesis-world", "genesis-fix",
+                 "genesis-environment", "genesis-arcana", "genesis-population", "genesis-economy",
+                 "genesis-culture", "genesis-factions", "genesis-conflict"):
         assert DEFAULT_MODELS[chronicler_model_key(kind)] == "claude-haiku-5-5"
     assert DEFAULT_MODELS["chronicler"] == "claude-sonnet-5-5"
     assert chronicler_model_key("chronicle") not in DEFAULT_MODELS

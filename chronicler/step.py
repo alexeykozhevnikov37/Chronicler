@@ -57,11 +57,12 @@ def _abandon_on_failure(app: App, before: str) -> Iterator[None]:
         yield
     except TickFailed as e:
         app.repo.reset_main(before)
-        raise StepError(f"{DISPLAY.get(e.role, 'Continuity')} failed ({e.reason}); "
-                        f"the step was not simulated.") from e
+        raise StepError(f"{DISPLAY.get(e.role, 'Continuity')} failed ({e.reason}"
+                        f"{': ' + e.detail if e.detail else ''}); the step was not simulated.") from e
     except CallFailed as e:   # a Chronicler call of a hook
         app.repo.reset_main(before)
-        raise StepError(f"Chronicler failed ({e.reason}); the step was not simulated.") from e
+        raise StepError(f"Chronicler failed ({e.reason}{': ' + e.detail if e.detail else ''}); "
+                        f"the step was not simulated.") from e
     except Stopped:
         app.repo.reset_main(before)
         raise

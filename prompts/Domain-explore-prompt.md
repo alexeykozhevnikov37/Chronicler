@@ -79,7 +79,7 @@ You never write a new file, a technology file, a canon file or anything outside 
 
 For each entity file you change:
 - Add sentences to the body only. Everything else stays exactly as it is: `id`, `name`, `type`, `status`, `region`, `summary`, `traits` (except as Building the world allows), `links`, `refs`, `ongoing`, `as_of`, the `## Recent` section and every statement already in the body.
-- Keep the body within 450 words. If the file is full, merge or shorten sentences you have added, never the older text.
+- Keep the body within 225 words. If the file is full, merge or shorten sentences you have added, never the older text.
 - A small thing that would be a new entity is described inside the body of the file it belongs to. It gets no file.
 - Write every date as `Y-MM-DD`, for example `431-06-12`, with the month numbered as in the calendar of `world.yaml`.
 

@@ -126,6 +126,44 @@ def test_one_batch_is_one_turn(world):
     assert sess.turns == 2 and len(sess.box.written) == 25
 
 
+def test_written_text_leaves_the_history_after_the_turn(world):
+    ok = {"path": "factions/new.md", "content": "x" * 300}
+    c = FakeClient([response(tool("write_files", {"files": [ok]}, "a"), stop="tool_use"),
+                    response(text("log: ok"))])
+    sess = AgentSession(c, "m", "S", box(world), Limits())
+    sess.start("B")
+    sent = c.calls[1]["messages"][-2]["content"][0].input["files"][0]
+    assert sent["path"] == "factions/new.md" and "300 characters" in sent["content"] and "x" * 10 not in sent["content"]
+    assert (world / "factions/new.md").read_text(encoding="utf-8").startswith("x" * 300)
+
+
+def test_a_refused_write_keeps_its_text_in_the_history(world):
+    bad = {"path": "population/x.md", "content": "y" * 300}
+    c = FakeClient([response(tool("write_files", {"files": [bad]}, "a"), stop="tool_use"),
+                    response(text("log: ok"))])
+    AgentSession(c, "m", "S", box(world), Limits()).start("B")
+    assert c.calls[1]["messages"][-1]["content"][0]["is_error"]
+    assert c.calls[1]["messages"][-2]["content"][0].input["files"][0]["content"] == "y" * 300
+
+
+def test_every_request_logs_its_token_split(world, caplog):
+    import logging
+    from chronicler.logs import _logger
+    u = SimpleNamespace(input_tokens=1, output_tokens=5, cache_read_input_tokens=20, cache_creation_input_tokens=300)
+    c = FakeClient([response(tool("read_files", {"paths": []}, "a"), stop="tool_use", usage=u),
+                    response(text("log: ok"), usage=u)])
+    records = []
+    h = logging.Handler(); h.emit = records.append
+    _logger.addHandler(h); _logger.setLevel(logging.INFO)
+    try:
+        AgentSession(c, "m", "S", box(world), Limits()).start("B")
+    finally:
+        _logger.removeHandler(h)
+    lines = [r.getMessage() for r in records if r.getMessage().startswith("request ")]
+    assert lines == ["request factions turn=1 input=1 cache_read=20 cache_write=300 total_input=321 output=5",
+                     "request factions turn=2 input=1 cache_read=20 cache_write=300 total_input=321 output=5"]
+
+
 def test_cut_off_report_asks_again(world):
     c = FakeClient([response(text("log: par"), stop="max_tokens"), response(text("log: ok"))])
     assert AgentSession(c, "m", "S", box(world), Limits()).start("B") == "log: ok"

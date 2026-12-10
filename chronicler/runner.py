@@ -8,9 +8,12 @@ from datetime import datetime, timezone
 import anthropic
 
 from .config import Limits
+from .logs import log_request
 from .roles import DOMAIN_ROLES
 from .schemas import api_schema
 from .tools import ROLL_TOOL_SCHEMA, RollTool, ToolBox, ToolError, render_minimal, tool_schemas
+
+WRITTEN_STUB = "(the {chars} characters of this file are left out of the conversation; read the file to see it)"
 
 CUT_OFF_TOOL = ("Your output was cut off before this call was complete. Nothing was run. "
                 "Repeat it, writing fewer files per turn.")
@@ -70,8 +73,14 @@ class _Session:
         self.usage = Usage()
         self.turns = 0
 
+    label = ""
+
     def _tool_schemas(self) -> list[dict] | None:
         raise NotImplementedError
+
+    def _compact(self, uses: list, results: list[dict]) -> None:
+        """Drop from the history what the model no longer needs. It runs once the results of a turn are known
+        and before the next request, so the cached prefix of the conversation does not change."""
 
     def _run_tool(self, name: str, args) -> str:
         raise NotImplementedError
@@ -114,6 +123,7 @@ class _Session:
             response = self._request()
             self.turns += 1
             self.usage.add(response.usage)
+            log_request(self.label, self.turns, response.usage)
             if response.stop_reason == "refusal":
                 raise CallFailed("refusal", "the model declined to answer")
             self.messages.append({"role": "assistant", "content": response.content})
@@ -125,6 +135,7 @@ class _Session:
                     raise CallFailed("cut_off", f"the answer was cut off {self.cut_offs} times")
             if uses:
                 results = [self._answer(b, cut) for b in uses]
+                self._compact(uses, results)
                 self.messages.append({"role": "user", "content": results})
             elif cut:
                 self.messages.append({"role": "user", "content": CUT_OFF_REPORT})
@@ -152,8 +163,21 @@ class AgentSession(_Session):
         self.box = box
         self.inline_minimal = inline_minimal
 
+    @property
+    def label(self) -> str:
+        return self.box.role
+
     def _tool_schemas(self) -> list[dict] | None:
         return tool_schemas(self.box.role, self.box.read_mode)
+
+    def _compact(self, uses: list, results: list[dict]) -> None:
+        """A file the agent has written is on disk and can be read back; its text leaves the history."""
+        for use, result in zip(uses, results):
+            files = use.input.get("files") if use.name == "write_files" and isinstance(use.input, dict) else None
+            if result.get("is_error") or not isinstance(files, list):
+                continue
+            use.input = {**use.input, "files": [
+                {**f, "content": WRITTEN_STUB.format(chars=len(f["content"]))} for f in files]}
 
     def start(self, brief_text: str) -> str:
         self.started = datetime.now(timezone.utc).isoformat(timespec="seconds")

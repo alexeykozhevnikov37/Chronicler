@@ -93,7 +93,7 @@ Body text.
 - `links` are live relationships (a river that feeds a sea, a range that bounds a plain). Each has `to`, `rel` and `since`. `to` is the id of an entity that an earlier call wrote (it is in `entities`) or that this answer writes; never another. `since` is a date on or before the start date, or `0-01-01` when it is older than anyone knows. Add a link only when it is true and matters; a link in one file needs no mirror in the other. `refs` is `[]`.
 - `ongoing` lists temporary conditions still running, each with `what` and `since`. Every unresolved condition the prolog or the files state (such as a drought, a flood season or a closed pass) carries one item on its entity; otherwise `[]`. Never invent one.
 - `as_of` is the start date, exactly.
-- Body: at most 450 words, the current state in plain prose, with no figure that measures it. A dated statement about the past may carry a figure ("in 428 the plague killed a third of the town"). No `## Recent` section: nothing has happened yet.
+- Body: at most 225 words, the current state in plain prose, with no figure that measures it. A dated statement about the past may carry a figure ("in 428 the plague killed a third of the town"). No `## Recent` section: nothing has happened yet.
 - Write every string in the frontmatter as a double-quoted YAML scalar; an empty one is `""`, never blank. Lists are `[]` when empty. A date is always quoted. Keep each frontmatter string on one line and free of `"` and `\`; the body is plain text and may contain quotes.
 
 ## The canon file

@@ -30,7 +30,7 @@ def _agent(e: dict) -> list[str]:
     sections = call_sections(e)
     notes = list(e.get("notes", []))
     if e.get("failed"):
-        notes.append(f"failed: {e.get('failed')}")
+        notes.append(f"failed: {e.get('failed')}" + (f": {e['failed_detail']}" if e.get("failed_detail") else ""))
     role = str(e.get("role", ""))
     return _row(DISPLAY.get(role, role.capitalize()), e, **{
         "Read": "\n".join(minimal), "Dossier": "\n".join(sections["dossier"]),

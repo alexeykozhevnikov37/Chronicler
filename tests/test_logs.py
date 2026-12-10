@@ -65,6 +65,13 @@ def test_call_outcome_is_logged_without_model_text(log_file):
     assert "intake" in text and "10/5" in text and "invalid_report" in text and "SECRET" not in text
 
 
+def test_failure_detail_is_logged(log_file):
+    setup_logging(log_file.parent, Limits())
+    log_call({"kind": "agent", "name": "T1-4-economy", "role": "economy", "failed": "invalid_report",
+              "failed_detail": "report: 1200 words, at most 1000 are allowed"})
+    assert "failed=invalid_report: report: 1200 words" in _text(log_file)
+
+
 def test_the_previous_excepthook_still_runs(log_file):
     seen = []
     sys.excepthook = lambda *a: seen.append(a[1])

@@ -91,7 +91,8 @@ def log_call(entry: dict) -> None:
     line = (f"call {entry.get('kind')} {what} role={entry.get('role', '')} "
             f"seconds={float(entry.get('seconds') or 0):.1f} tokens={usage.get('input', 0)}/{usage.get('output', 0)}")
     if entry.get("failed"):
-        _logger.warning("%s failed=%s", line, entry["failed"])
+        detail = entry.get("failed_detail")
+        _logger.warning("%s failed=%s%s", line, entry["failed"], f": {detail}" if detail else "")
     else:
         _logger.info(line)
     sections = call_sections(entry)
@@ -101,3 +102,17 @@ def log_call(entry: dict) -> None:
     for f in entry.get("failed_reads") or []:
         _logger.warning("read failed role=%s path=%s reason=%s", entry.get("role", ""), f.get("path", ""),
                         f.get("reason", ""))
+
+
+def log_request(label: str, turn: int, usage) -> None:
+    """The line of one request of a call: its fresh, cache-read and cache-written input tokens, and the output."""
+    def get(name):
+        return getattr(usage, name, None) or 0
+    fresh, read, write = get("input_tokens"), get("cache_read_input_tokens"), get("cache_creation_input_tokens")
+    _logger.info("request %s turn=%d input=%d cache_read=%d cache_write=%d total_input=%d output=%d",
+                 label, turn, fresh, read, write, fresh + read + write, get("output_tokens"))
+
+
+def log_invalid(label: str, noun: str, errors: list[str], attempt: int, attempts: int) -> None:
+    """One warning for an answer that failed validation, with every error (the model's text is not logged)."""
+    _logger.warning("call %s: invalid %s (attempt %d of %d): %s", label, noun, attempt, attempts, "; ".join(errors))

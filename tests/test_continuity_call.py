@@ -1,5 +1,6 @@
 import pytest
 
+from chronicler.config import Limits
 from chronicler.call import CallFailed, TickFailed, call_with_retry, run_agent_call, run_continuity_call
 from tests.fakes import (FakeClient, continuity_with, quiet_with, response, scripted_agent, text,
                          tool, verdict_text)
@@ -31,7 +32,7 @@ def test_preflight_writes_nothing(ctx):
 
 
 def test_invalid_verdict_twice_fails(ctx):
-    ctx.client = FakeClient(scripted_agent({"continuity": lambda f, kw: [response(text("{}")), response(text("{}"))]}))
+    ctx.client = FakeClient(scripted_agent({"continuity": lambda f, kw: [response(text("{}")) for _ in range(Limits().report_corrections + 1)]}))
     with pytest.raises(CallFailed) as e:
         run_continuity_call(ctx, {"mode": "audit"}, "audit", changed_domains=[], roles_in_pass=[], mandatory_ids=set())
     assert e.value.reason == "invalid_report"
@@ -56,7 +57,7 @@ def test_revision_mode_caps_own_files(ctx):
     ctx.client = FakeClient(scripted_agent({"factions": lambda f, kw: [
         response(tool("write_files", {"files": [{"path": f"factions/f{i}.md", "content": "x\n"}
                                                 for i in range(4)]}, "w"), stop="tool_use"),
-        response(text("{}")), response(text("{}"))]}))
+        *[response(text("{}")) for _ in range(Limits().report_corrections + 1)]]}))
     with pytest.raises(CallFailed):
         run_agent_call(ctx, "factions", {"mode": "revision"}, [], [], "revision")
     results = ctx.client.calls[1]["messages"][-1]["content"]

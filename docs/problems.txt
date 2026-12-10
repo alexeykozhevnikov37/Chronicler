@@ -32,3 +32,9 @@ What is wrong: this is the prolog. It will be in world.yaml and will load into e
 Those entities were chosen because they were mentioned in the prolog. But they are far from the important ones for the Population agent. How can I change the Chronicler-genesis_entities-prompt prompt, so that it prefers more important entities?
 6. Change buttons on Genesis start screen. "Map" -> "Attach the map", full width. "Send" -> "Sumbit". "Submit" and "Back" should be next to each other horizontally, fixed width, no full width.
 7. Change the layout on the world screen. 4 action buttons cling to the bottom, "Your actions" label clings to them on the bottom, world and date label clings to it on the bottom. The rest is the description (LLM response or genesis prolog).
+8. BUG: If the user chooses the Observe and lets the Chronicler decide, the phrase "Observe: the Chronicler decides" hangs over the time of the entire generation. Expectation: it should promptly change to "Observe: 400 years" (for example), after the Chronicler chooses time span.
+9. IMPROVE: Do Chronicler-genesis-<domain>-prompt run on Claude Sonnet 5.5? They need to run on Haiku 5.5 instead.
+10. IMPROVE: The agents write a lot of verbose text in entites. Let's cut maximum entity free-form text size in half.
+11. IMPROVE: Logs show that domain agents use 300k input tokens on the first tick. Analyze what is the biggest sources for that?
+12. BUG: Logs contain a string: 2026-12-11 00:59:48,936 WARNING chronicler: call agent T1-4-economy role=economy seconds=185.2 tokens=451654/43280 failed=invalid_report
+It's wrong, the error message should be more descriptive, allowing to debug. Also: can you understand what was the reason of the error? Is there anything wrong with the prompt or the accepting code?

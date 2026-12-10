@@ -64,11 +64,21 @@ def test_invalid_report_gets_one_correction(ctx):
                for c in ctx.client.calls)
 
 
+def test_invalid_report_is_logged_with_its_errors(ctx, caplog):
+    ctx.client = FakeClient(scripted_agent({"factions": lambda f, kw: [
+        response(tool("write_files", {"files": [observations_entry("factions", "110-01-01")]}, "o"), stop="tool_use"),
+        response(text("{")), response(text(report_text()))]}))
+    with caplog.at_level("WARNING", logger="chronicler"):
+        run_agent_call(ctx, "factions", {"mode": "tick"}, [], [])
+    line = next(r.getMessage() for r in caplog.records if "invalid report" in r.getMessage())
+    assert "T1-1-factions" in line and "invalid JSON" in line
+
+
 def test_failed_call_leaves_master_and_folder_clean(ctx):
     head = ctx.repo.head()
     ctx.client = FakeClient(scripted_agent({"factions": lambda f, kw: [
         response(*bump_as_of(f, ["factions/karth.md"], "110-01-01"), stop="tool_use"),
-        response(text("bad")), response(text("still bad"))]}))
+        *[response(text("bad")) for _ in range(Limits().report_corrections + 1)]]}))
     with pytest.raises(CallFailed) as e:
         run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
     assert e.value.reason == "invalid_report"
@@ -217,11 +227,19 @@ def test_call_entry_has_dossier_and_failed_reads(ctx):
 def test_failed_call_entry_keeps_failed_reads(ctx):
     ctx.client = FakeClient(scripted_agent({"factions": lambda f, kw: [
         response(tool("read_files", {"paths": ["factions/missing.md"]}, "r"), stop="tool_use"),
-        response(text("bad")), response(text("still bad"))]}))
+        *[response(text("bad")) for _ in range(Limits().report_corrections + 1)]]}))
     with pytest.raises(CallFailed):
         run_agent_call(ctx, "factions", {"mode": "tick"}, [], [])
     e = ctx.call_log[-1]
     assert e["failed"] == "invalid_report" and e["failed_reads"][0]["path"] == "factions/missing.md"
+
+
+def test_failed_call_entry_keeps_the_validation_errors(ctx):
+    ctx.client = FakeClient(scripted_agent({"factions": lambda f, kw: [
+        *[response(text("bad")) for _ in range(Limits().report_corrections + 1)]]}))
+    with pytest.raises(CallFailed):
+        run_agent_call(ctx, "factions", {"mode": "tick"}, [], [])
+    assert "invalid JSON" in ctx.call_log[-1]["failed_detail"]
 
 
 def test_commit_subject_without_a_headline():
@@ -266,11 +284,11 @@ def test_later_agent_starts_with_earlier_reports(ctx):
     assert "reports/factions.md" in rec.minimal
 
 
-def _bad_then(bad, good):
+def _bad_then(bad, good, bad_count=1):
     def script(files, kw):
         return [response(tool("write_files", {"files": [observations_entry("factions", "110-01-01")]}, "o"),
                          stop="tool_use"),
-                response(text(bad)), response(text(good))]
+                *[response(text(bad)) for _ in range(bad_count)], response(text(good))]
     return script
 
 
@@ -279,7 +297,7 @@ def _bad_then(bad, good):
     {"report": " ".join(["word"] * (Limits().report_words + 1))}])
 def test_unknown_entity_or_long_report_fails_after_one_correction(ctx, fields):
     bad = report_text(**fields)
-    ctx.client = FakeClient(scripted_agent({"factions": _bad_then(bad, bad)}))
+    ctx.client = FakeClient(scripted_agent({"factions": _bad_then(bad, bad, Limits().report_corrections)}))
     with pytest.raises(CallFailed) as e:
         run_agent_call(ctx, "factions", {"mode": "tick"}, [], [])
     assert e.value.reason == "invalid_report"

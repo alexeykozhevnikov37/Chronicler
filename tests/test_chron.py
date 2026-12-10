@@ -53,10 +53,25 @@ def test_stopped_passes_through_and_is_logged(app):
 
 
 def test_ask_fails_after_correction(app):
-    app.client = FakeClient(scripted_agent({"chronicler:span": lambda kw: [chron_json({}), chron_json({})]}))
+    app.client = FakeClient(scripted_agent({"chronicler:span": lambda kw: [chron_json({}) for _ in range(app.env.limits.report_corrections + 1)]}))
     with pytest.raises(CallFailed):
         ask(app.env, "span", {}, SCHEMA)
     assert app.call_log[-1]["failed"] == "invalid_report"
+
+
+def test_ask_failure_keeps_the_validation_errors(app):
+    app.client = FakeClient(scripted_agent({"chronicler:span": lambda kw: [chron_json({}) for _ in range(app.env.limits.report_corrections + 1)]}))
+    with pytest.raises(CallFailed):
+        ask(app.env, "span", {}, SCHEMA)
+    assert app.call_log[-1]["failed_detail"]
+
+
+def test_ask_logs_every_invalid_answer(app, caplog):
+    app.client = FakeClient(scripted_agent({"chronicler:span": lambda kw: [chron_json({}) for _ in range(app.env.limits.report_corrections + 1)]}))
+    with caplog.at_level("WARNING", logger="chronicler"):
+        with pytest.raises(CallFailed):
+            ask(app.env, "span", {}, SCHEMA)
+    assert sum("invalid answer" in r.getMessage() for r in caplog.records) == app.env.limits.report_corrections + 1
 
 
 def test_image_block(app):

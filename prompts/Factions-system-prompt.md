@@ -155,7 +155,7 @@ The following observations are true on 431-06-30.
   ```
 
 - Set `as_of` to the last day of `period` on every file listed in `dossier.own`, even if nothing else changed. Leave `as_of` alone in a `revision` call.
-- The body is the current state, 450 words at most.
+- The body is the current state, 225 words at most.
 - `## Recent` holds the last three changes, one line each, ending with the date of the change (`Y-MM-DD`).
 - To end an entity, first write its lasting consequences into the surviving files, empty its `ongoing` list and move your own `links` to it into `refs`. Then set `status: ended` and add a `fate` line. Never move or delete a file.
 - Write every date as `Y-MM-DD`, for example `431-06-12`, with the month numbered as in the calendar of `world.yaml`.
@@ -244,7 +244,7 @@ Return only one JSON object, with no text before or after it. Every key below is
 - `entities`: the id of every entity the report is about. Each id must belong to an existing entity or to one you wrote in this call, and none may repeat.
 - `inbox_done`: `result` is `done` or `rejected`.
 - `inbox_out`: to any agent except `conflict`; leave empty when nothing of theirs must change. `to` is a role id in lowercase. `text` is what was decreed or done, in terms that agent can apply.
-- `schedule`: each entry has `date`, `about` and `what`; only what is already determined.
+- `schedule`: each entry has `date`, `about` and `what`; only what is already determined. A schedule date, if specified, must be after the period end.
 - `shared_proposals`: each entry has `target` (`canon` or `technology`), `text` and `reason`; also how you ask to revive an ended entity.
 - `inquiries`: each entry has the `question`, and the `boundary` id it touches.
 - `log`: every assumption you made and every problem you met, naming ids and files. Tag a contradiction [contradiction] and a serious problem [high]. "No issues." if none.

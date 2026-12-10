@@ -13,7 +13,7 @@ from .gitops import Repo
 from .inbox import Inbox, save_inbox
 from .index import Index, build_index, write_index
 from .lint import lint_call, passing_files
-from .logs import log_call
+from .logs import log_call, log_invalid
 from .prompts import compose_system, read_prompt, role_prompt_name
 from .record import CallRecord, debug_entry
 from .report import REPORT_SCHEMA, ReportError, parse_report, validate_report
@@ -97,16 +97,19 @@ def call_with_retry(ctx: CallContext, role: str, fn: Callable[[], T], notes: lis
     raise AssertionError("unreachable")
 
 
-def _converse(session: AgentSession, first_text: str, check: Callable, limits, noun: str):
+def _converse(session: AgentSession, first_text: str, check: Callable, limits, noun: str, label: str):
     """Parse-validate-correct loop shared by reports and verdicts."""
+    attempts = limits.report_corrections + 1
     result, errors = check(session.start(first_text))
-    for _ in range(limits.report_corrections):
+    for attempt in range(1, attempts):
         if not errors:
             break
+        log_invalid(label, noun, errors, attempt, attempts)
         result, errors = check(session.reply(
             f"Your {noun} is invalid. Fix these errors and return the whole JSON {noun}:\n"
             + _bullets(errors)))
     if errors:
+        log_invalid(label, noun, errors, attempts, attempts)
         raise CallFailed("invalid_report", "; ".join(errors))
     return result
 
@@ -136,6 +139,7 @@ def _lint_revise_merge(ctx: CallContext, name: str, role: str, mode: str, box: T
             + _bullets([f"{e.path}: {e.rule}: {e.message}" for e in lint_errors]))
         new, new_errors = check(text)
         if new_errors:
+            log_invalid(name, noun, new_errors, 1, 1)
             notes.append(NOTE_REVISION_INVALID)
         else:
             result = new
@@ -151,13 +155,13 @@ def _lint_revise_merge(ctx: CallContext, name: str, role: str, mode: str, box: T
 
 def _failed_entry(name: str, role: str, mode: str, started: str, seconds: float,
                   session: AgentSession | None, reason: str, box: ToolBox | None = None,
-                  brief: dict | None = None) -> dict:
+                  brief: dict | None = None, detail: str = "") -> dict:
     u = session.usage if session is not None else None
     dossier = (brief or {}).get("dossier") or {}
     return {"kind": "agent", "name": name, "role": role, "mode": mode, "started": started,
             "seconds": seconds, "model_seconds": session.model_seconds if session else 0.0,
             "usage": {"input": u.total_input if u else 0, "output": u.output if u else 0},
-            "minimal": [], "reads": [], "written": [], "merged": [], "notes": [], "failed": reason,
+            "minimal": [], "reads": [], "written": [], "merged": [], "notes": [], "failed": reason, "failed_detail": detail,
             "dossier": [{"path": d.get("path", ""), "reason": d.get("reason", "")} for d in dossier.get("own") or []],
             "foreign": list((dossier.get("foreign") or {}).get("paths") or []),
             "failed_reads": [{"path": f.path, "reason": f.reason} for f in (box.failed_reads if box else [])]}
@@ -208,7 +212,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
                                    cal=ctx.cal, ran_before=ctx.ran, pending_ids=pending, limits=limits,
                                    known_ids=known)
 
-        report = _converse(session, render_brief(brief), check, limits, "report")
+        report = _converse(session, render_brief(brief), check, limits, "report", name)
         report, merged, commit = _lint_revise_merge(
             ctx, name, role, mode, box, session, check, report, dossier_own, notes,
             lambda r: commit_subject(cfg.world, ctx.pass_id, end, role, r.headline, mode=mode), "report")
@@ -217,7 +221,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
         repo.discard_call(name)
         if isinstance(e, CallFailed):
             _log_entry(ctx, _failed_entry(name, role, mode, started, time.monotonic() - t0,
-                                          session, e.reason, box=box, brief=brief))
+                                          session, e.reason, box=box, brief=brief, detail=e.detail))
         raise
 
     for it in report.inbox_done:
@@ -278,7 +282,7 @@ def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_dom
                                     mandatory_ids=mandatory_ids, index=ctx.index,
                                     boundary_ids=boundary_ids)
 
-        verdict = _converse(session, render_brief(brief), check, limits, "verdict")
+        verdict = _converse(session, render_brief(brief), check, limits, "verdict", name)
         merged: list[str] = []
         commit = None
         if mode == "audit":
@@ -293,7 +297,7 @@ def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_dom
         repo.discard_call(name)
         if isinstance(e, CallFailed):
             _log_entry(ctx, _failed_entry(name, role, mode, started, time.monotonic() - t0,
-                                          session, e.reason, box=box, brief=brief))
+                                          session, e.reason, box=box, brief=brief, detail=e.detail))
         raise
 
     if commit is not None:

@@ -9,7 +9,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 from .config import Limits, chronicler_model_key
-from .logs import log_call
+from .logs import log_call, log_invalid
 from .prompts import CHRONICLER_KINDS, chronicler_prompt_name, compose_system, tone_guideline
 from .report import ReportError, parse_report
 from .runner import CallFailed, ChronSession, Stopped
@@ -80,7 +80,7 @@ def ask(env: ChronEnv, kind: str, payload: dict, schema: dict, *,
                            env.limits, env.effort.get(model_key, env.effort.get("chronicler")), env.stop, roll, max_tokens)
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     t0 = time.monotonic()
-    failed = None
+    failed = detail = None
     try:
         validator = Draft202012Validator(schema)
         raw = session.ask(content, schema)
@@ -88,12 +88,13 @@ def ask(env: ChronEnv, kind: str, payload: dict, schema: dict, *,
             data, errors = _errors(raw, validator, check)
             if not errors:
                 return data
+            log_invalid(kind, "answer", errors, attempt + 1, env.limits.report_corrections + 1)
             if attempt == env.limits.report_corrections:
                 raise CallFailed("invalid_report", "; ".join(errors))
             raw = session.reply("Your answer is invalid. Fix these errors and return the whole "
                                 "JSON answer:\n" + "\n".join(f"- {e}" for e in errors))
     except CallFailed as e:
-        failed = e.reason
+        failed, detail = e.reason, e.detail
         raise
     except Stopped:
         failed = "stopped"
@@ -108,6 +109,8 @@ def ask(env: ChronEnv, kind: str, payload: dict, schema: dict, *,
                  "usage": {"input": session.usage.total_input, "output": session.usage.output}}
         if failed:
             entry["failed"] = failed
+            if detail:
+                entry["failed_detail"] = detail
         env.call_log.append(entry)
         log_call(entry)
 

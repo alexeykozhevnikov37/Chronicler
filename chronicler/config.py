@@ -16,7 +16,7 @@ class Limits:
     dossier_reserved_oldest: int = 4
     dossier_foreign_paths: int = 4
     summary_chars: int = 200
-    body_words: int = 450
+    body_words: int = 225
     canon_world: int = 40
     canon_boundaries: int = 15
     canon_decrees: int = 20
@@ -47,7 +47,7 @@ class Limits:
     headline_chars: int = 120
     genesis_entities: int = 40
     calls_per_tick: int = 16
-    report_corrections: int = 1
+    report_corrections: int = 3
     lint_revisions: int = 1
     followups_per_tick: int = 3
     audit_revisions: int = 3
@@ -73,7 +73,8 @@ class Limits:
 
 
 # Chronicler calls with a prompt of their own that a cheaper model handles.
-EASY_CHRONICLER_KINDS = ("intake", "span", "explore_answer")
+EASY_CHRONICLER_KINDS = ("intake", "span", "explore_answer", "genesis-turn", "genesis-world", "genesis-fix",
+                         *(f"genesis-{r}" for r in DOMAIN_ROLES))
 
 
 def chronicler_model_key(kind: str) -> str:
