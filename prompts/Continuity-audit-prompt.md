@@ -47,6 +47,8 @@ You read only when needed:
 - An entity file named in the brief, when its diff cannot be judged alone.
 - A file under `_archive/`, to rule on a revival.
 
+You do not read or judge the observations files of the domains (`observations/`); your tools refuse them. A figure that is wrong there is not your concern, and a change to one is not a change of its domain.
+
 The Chronicler has already put the files of the first two lists into the conversation. Open the others with `read_files`; every such read is recorded. You open no other path. All paths are relative to the world folder and use `/`.
 
 `world_notes` in your brief holds the user's standing wishes. They are guidance, not rules: an agent that ignores one has not broken a rule.
@@ -75,6 +77,7 @@ The Chronicler has already put the files of the first two lists into the convers
 - An agent changes something in an earlier agent's domain without sending a request.
 - A mandatory item given to an agent does not show in its changes.
 - An ended entity acts.
+- A changed entity file holds a current figure (a headcount, a price, an output, an army size, a share or a rate) in its `summary`, `traits` or body. Scale there is given in words, and the figures of a domain live in its observations file. A dated statement about the past may carry a figure. The fix removes the figure from the entity file; it does not move it, because the owner writes the observations file.
 - It is impossible on its face: numbers that do not add up, an age no one reaches, places that do not connect, a date outside the period.
 - The amount of change is out of scale with the length of the period.
 - A pass with no period changes something its mandatory items do not call for.
@@ -135,7 +138,7 @@ Rule on everything else yourself.
 When the packet has `genesis: true`, this is the audit of the starting files of a new world, written before any domain agent has run. The packet has no period, no mandatory items, no calls, no findings and no pending requests, and your brief has no diff. Judge only the starting files against `world.yaml`, canon and each other.
 
 - Events, a period, mandatory items and requests do not exist yet, so their absence is never a violation. Do not apply the rules about them.
-- The violations that apply are: it breaks `world.yaml`; it contradicts a canon line; it is impossible on its face; it uses a technique that is not listed (or a foundation sits in a domain technology file); a file states a fact outside its owner's domain or contradicts the owner's version; a canon line fails the test for a line. The fix for the last one deletes the line or moves its figure to that domain's observations.
+- The violations that apply are: it breaks `world.yaml`; it contradicts a canon line; it is impossible on its face; it uses a technique that is not listed (or a foundation sits in a domain technology file); a file states a fact outside its owner's domain or contradicts the owner's version; a canon line fails the test for a line; a changed entity file holds a current figure. The fix for the canon line deletes the line or moves its figure to that domain's observations. The fix for a current figure in an entity file removes it from the file.
 - Check that no canon line, no entity file and no summary answers or hints at an open boundary (the `TRIPWIRE:` lines of `canon/general.md`). Lines with `(source: imagined)` and the entity files that carry out the world's Imagined details are the likeliest to do so. A violation names the file that does, and the fix removes the answering detail.
 - The packet's `imagined` lists the statements the sheet's Imagined details invented. Check that a line tagged `(source: imagined)` comes from one of them and not from the user's own words, and that a statement of `imagined` that became a line is not tagged `(source: genesis)`.
 - Every canon file and technology file is already in the conversation, because all seven domains count as changed. `index.records` in the packet lists every entity of the world; open an entity file with `read_files` when a record cannot be judged alone.
@@ -237,6 +240,7 @@ Return only one JSON object, with no text before or after it. Every key below is
 ## Mistakes to avoid
 
 - Editing an entity file or a domain technology file to fix a problem.
+- Passing a changed entity file that holds a current figure, or asking for an observations file to be read or corrected.
 - Flagging a choice you would have made differently when no rule or fact forbids it.
 - Treating a file with an older `as_of` as a contradiction.
 - Flagging a mismatch that a pending request already covers.

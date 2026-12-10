@@ -61,6 +61,8 @@ Each is a model call with a tool loop (§8.4). They are called one at a time, in
 
 Canon is kept in six files (§7.3). Population and Conflict have no canon file of their own; they read `canon/general.md` only.
 
+The moving figures of a domain (headcounts, prices, output, rates, shares, the sizes of forces) live in that domain's observations file (§7.10). Population is the only source of headcounts, through `observations/population.md`; every other agent copies a headcount from there.
+
 - Arcana is skipped when `magic` is `none`.
 - The model for each role is configuration. Defaults: domain agents (1–7) on Claude Haiku 5.5 (`claude-haiku-5-5`); Continuity and the Chronicler model on Claude Sonnet 5.5 (`claude-sonnet-5-5`). The simple Chronicler calls (intake, span, recall) default to Haiku 5.5; any kind of Chronicler call can be given its own model (`chronicler_<kind>`). Every system prompt file is checked when the application starts, and a missing one stops it.
 - A sub-agent never calls another agent and never runs git.
@@ -202,13 +204,15 @@ Frontmatter:
 | `id`, `name`, `aliases`, `type` | Identity |
 | `status` | `active` or `ended` |
 | `region` | Where it is. For a state: the lands it holds now. |
-| `summary` | At most 200 characters, stating the present condition. Population puts the headcount here. |
+| `summary` | At most 200 characters, stating the present condition in words. It holds no current figure; Population gives no headcount here. |
 | `traits` | What sets this entity apart from its like, at most `Limits.traits_max` (3) items, each with `what` (at most `summary_chars`), `because` (the cause that exists in the files: a river, a war, a faith) and `since` (a date). A new entity gets one. More come only when something happens to the entity. When the cause ends, the owner ends the trait and leaves a past-tense line in the body ("once known for…"); a fourth trait forces it to retire the one least true now. The lint checks the cap and that each item has its three fields; keeping `because` true is the owner's job, and the app reviews no old traits. |
 | `links` | Live relationships, each with `to`, `rel` and `since`. They block archiving. Alliances, rivalries, vassalage, treaties and an official faith are links. |
 | `refs` | Past relationships. They may point at tombstones. |
 | `ongoing` | Temporary conditions still running, each with `what` and `since` |
 | `as_of` | The in-world date the file is current to |
 | `fate` | One line, set when the entity ends |
+
+An entity file holds no current figure (headcount, price, output, army size, share, rate) in `summary`, `traits` or the body. Scale is given in words, and the figures live in the observations file of the domain (§7.10). A dated statement about the past may carry a figure ("in 429 the plague took about a tenth").
 
 Body, at most about 400 words: the current state, then `## Recent` with the last three changes, one line each, ending with the event id.
 
@@ -503,7 +507,8 @@ Limits enforced by the tools:
 - Write only through `write_files`. The app makes the commit.
 - Follow the world notes in the brief wherever they apply, such as when naming something new.
 - Treat mandatory items and upstream events as fixed. If an event contradicts the agent's files, follow the event and log `[contradiction]`.
-- State only facts of its own domain. Take foreign facts from their owner's summary or file.
+- State only facts of its own domain. Take foreign facts from their owner's file; a foreign figure comes from the owner's observations file (§7.10), never from a summary.
+- Write no current figure into an entity file (§7.1). Rewrite the agent's own observations file in every tick call (§7.10).
 - Use only technology that is listed.
 - Scale change to the length of the period. A quiet period is a valid result; for a span of days it is the usual one. Date every event in the fixed form and spread events through the period.
 - Leave every file in `dossier.own` current.
@@ -556,6 +561,7 @@ Violations:
 - Use of a technique that is not listed, by someone not in its `known_by`, or without its `requires`.
 - A new technique that does not follow from its `requires`, or a foundation in a domain technology file.
 - A fact stated outside the agent's domain, or against the owner's version.
+- A current figure (headcount, price, output, army size, share, rate) in the `summary`, `traits` or body of a changed entity file. The fix removes the figure from the file; Continuity does not read observations files (§7.10).
 - A change in an earlier agent's domain with no request.
 - A mandatory item that does not show in the changes of an agent it was given to.
 - An ended entity acting.

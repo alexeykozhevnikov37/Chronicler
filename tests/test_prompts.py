@@ -9,7 +9,7 @@ import pytest
 from chronicler.chron import KINDS
 from chronicler.config import Limits
 from chronicler.report import REPORT_SCHEMA
-from chronicler.roles import DOMAIN_ROLES
+from chronicler.roles import DOMAIN_ROLES, FOLDER
 from chronicler.verdict import VERDICT_SCHEMA
 
 PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
@@ -91,12 +91,21 @@ def test_domain_report_example_uses_the_role_code(role):
 def test_domain_prompt_caps_match_limits(role):
     text, lim = read(DOMAIN_FILES[role]), Limits()
     for pat, want in ((r"(\d+) words", lim.body_words), (r"(\d+) characters", lim.summary_chars),
-                      (r"about (\d+) entries", lim.tech_entries)):
+                      (r"about (\d+) entries", lim.tech_entries),
+                      (r"(\d+) lines", lim.observations_max)):
         for n in re.findall(pat, text):
             assert int(n) == want, (pat, n)
     for n in re.findall(r"at most (\d+) files", text):
         assert int(n) in (lim.revision_files, lim.explore_files)
     assert re.search(r"(\d+) words", text), "the body cap is stated"
+
+
+@pytest.mark.parametrize("role", DOMAIN_PARAMS)
+def test_domain_prompt_states_the_observations_rules(role):
+    text = read(DOMAIN_FILES[role])
+    assert f"observations/{FOLDER[role]}.md" in text
+    assert "The following observations are true on" in text
+    assert f"{Limits().observations_max} lines" in text
 
 
 @pytest.mark.parametrize("role", DOMAIN_PARAMS)
