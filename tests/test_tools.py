@@ -178,3 +178,16 @@ def test_agent_session_offers_read_necessary_files_and_the_chronicler_does_not()
     assert "read_necessary_files" in [t["name"] for t in agent._tool_schemas()]
     chron = ChronSession(None, "m", "S", Limits(), tools=RecallTools.__new__(RecallTools))
     assert "read_necessary_files" not in [t["name"] for t in chron._tool_schemas()]
+
+
+def test_shared_files_and_minimal_set(world):
+    from chronicler.textio import write_text
+    write_text(world / "observations" / "population.md", "x\n")
+    write_text(world / "observations" / "economy.md", "x\n")
+    shared = shared_files(world)
+    assert shared == ["observations/population.md", "observations/economy.md"]
+    m = minimal_set("factions", [], [], shared=shared)
+    assert "observations/economy.md" in m and "observations/population.md" in m
+    assert m.index("observations/population.md") > m.index("technology/conflicts.yaml")
+    assert not any(p.startswith("observations/") for p in minimal_set("continuity", [], [], ["factions"], shared))
+    assert shared_files(world / "nowhere") == []

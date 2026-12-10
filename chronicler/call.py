@@ -20,7 +20,7 @@ from .report import REPORT_SCHEMA, ReportError, parse_report, validate_report
 from .roles import DISPLAY
 from .runner import AgentSession, CallFailed
 from .state import State, save_state
-from .tools import ToolBox, minimal_set
+from .tools import ToolBox, minimal_set, shared_files
 from .verdict import VERDICT_SCHEMA, Verdict, validate_verdict
 
 T = TypeVar("T")
@@ -190,7 +190,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
     repo.commit_main(f"[{cfg.world}] {ctx.pass_id} {end} | app")
     base = repo.start_call(name)
     try:
-        minimal = minimal_set(role, dossier_own, dossier_foreign)
+        minimal = minimal_set(role, dossier_own, dossier_foreign, shared=shared_files(agent_w))
         box = ToolBox(role, agent_w, minimal, mode, limits)
         session = AgentSession(ctx.client, cfg.models[role], load_system_prompt(cfg.prompts_dir, role, mode, cfg.units),
                                box, limits, cfg.effort.get(role), output_schema=REPORT_SCHEMA,

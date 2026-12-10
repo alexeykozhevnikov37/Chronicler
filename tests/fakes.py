@@ -110,6 +110,12 @@ def report_text(**fields) -> str:
     return json.dumps(data)
 
 
+def observations_entry(role: str, end: str, lines: list[str] = ()) -> dict:
+    """The `{"path", "content"}` entry of a role's observations file, dated `end`, for a `write_files` batch."""
+    from chronicler.observations import path_of, render_observations
+    return {"path": path_of(role), "content": render_observations(end, list(lines) or ["Figures are steady."])}
+
+
 def quiet_with(**fields):
     def script(files, kwargs):
         brief = brief_of(kwargs)
@@ -119,10 +125,19 @@ def quiet_with(**fields):
             own = [p for p in files if owner_of(p) == role]
         end = (brief.get("period") or {}).get("to") or brief.get("date") or DEFAULT_END
         done = text(report_text(**fields))
-        if not own:
+        entries = [{"path": p, "content": dump_entity(_bumped(files, p, end))} for p in own]
+        if brief.get("mode") == "tick" and "revision" not in brief:
+            entries.append(observations_entry(brief.get("role") or role, end))
+        if not entries:
             return [response(done)]
-        return [response(*bump_as_of(files, own, end), stop="tool_use"), response(done)]
+        return [response(tool("write_files", {"files": entries}, "w0"), stop="tool_use"), response(done)]
     return script
+
+
+def _bumped(files, path, end):
+    e = parse_entity(files[path], path)
+    e.as_of = end
+    return e
 
 
 def role_of(kwargs) -> str:

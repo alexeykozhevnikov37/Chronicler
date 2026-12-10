@@ -130,3 +130,9 @@ def test_packet_diff_paths_have_no_leading_slash(ctx, monkeypatch):  # noqa: F81
                  period=None, mandatory=[], calls=[s], inbox=ctx.inbox, index=ctx.index, tick=1,
                  today=WorldDate(110, 1, 1))
     assert seen and all(not p.startswith('/') for p in seen[0]) and 'factions' in seen[0] and 'technology' in seen[0]
+
+
+def test_observations_do_not_make_a_domain_changed():
+    calls = [_summary("economy", ["observations/economy.md"], None, "a"),
+             _summary("factions", ["observations/factions.md", "factions/karth.md"], None, "b")]
+    assert changed_domains(calls) == ["factions"]

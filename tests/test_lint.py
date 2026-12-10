@@ -16,7 +16,14 @@ def edit(after, path, **kw):
     for k, v in kw.items(): setattr(e, k, v)
     write_text(after / path, dump_entity(e))
 
-def run(world, after, changed, role="factions", mode="tick", own=()):
+def run(world, after, changed, role="factions", mode="tick", own=(), observe=True):
+    """Lints a call; unless `observe` is false, the calling role's observations file (dated the period end)
+    is written into `after` first, the way a tick call must."""
+    from chronicler.observations import path_of
+    changed = list(changed)
+    if observe and mode == "tick" and role in DOMAIN_ROLES:
+        write_text(after / path_of(role), f"The following observations are true on {P.end}.\n\n- Figures.\n")
+        changed.append(path_of(role))
     return lint_call(role, mode, world, after, changed, build_index(world), Limits(), period=P, dossier_own=list(own))
 
 def rules(errs): return {e.rule for e in errs}
@@ -151,3 +158,50 @@ def test_trait_errors_are_lint_errors(world, tmp_path):
          traits=[{"what": "A custom.", "since": "90-01-01"}])
     errs = run(world, after, ["factions/karth.md"], own=["factions/karth.md"])
     assert any("trait 0 is missing 'because'" in e.message for e in errs)
+
+
+GOOD = "The following observations are true on {d}.\n\n- Grain is cheap.\n"
+
+
+def _obs(after, role, date="110-01-01", body=None):
+    from chronicler.observations import path_of
+    write_text(after / path_of(role), body if body is not None else GOOD.format(d=date))
+    return path_of(role)
+
+
+def test_tick_call_must_rewrite_its_observations(world, tmp_path):
+    after = setup(world, tmp_path)
+    errs = run(world, after, [], role="economy", observe=False)
+    assert [(e.path, e.rule) for e in errs] == [("observations/economy.md", "observations")]
+    p = _obs(after, "economy", "109-12-30")
+    errs = run(world, after, [p], role="economy", observe=False)
+    assert [e.rule for e in errs] == ["observations"]
+    p = _obs(after, "economy")
+    assert run(world, after, [p], role="economy", observe=False) == []
+    p = _obs(after, "economy", body="not a header\n")
+    assert rules(run(world, after, [p], role="economy", observe=False)) == {"observations"}
+    # Continuity is not asked for a file
+    assert run(world, after, [], role="continuity", mode="audit", observe=False) == []
+
+
+def test_explore_changes_one_observation_line(world, tmp_path):
+    before = tmp_path / "before"
+    shutil.copytree(world, before)
+    base = "The following observations are true on 110-01-01.\n\n- A.\n- B.\n"
+    _obs(before, "economy", body=base)
+    after = setup(before, tmp_path / "x")
+    p = _obs(after, "economy", body=base.replace("- B.", "- B2."))
+    assert run(before, after, [p], role="economy", mode="explore", observe=False) == []
+    p = _obs(after, "economy", body=base.replace("- B.", "- B2.").replace("- A.", "- A2."))
+    assert rules(run(before, after, [p], role="economy", mode="explore", observe=False)) == {"observations"}
+    p = _obs(after, "economy", body=base.replace("110-01-01", "110-02-01"))
+    assert rules(run(before, after, [p], role="economy", mode="explore", observe=False)) == {"observations"}
+
+
+def test_world_lint_checks_observations(world):
+    assert lint_world(world, Limits()) == []
+    from chronicler.observations import path_of
+    write_text(world / path_of("economy"), GOOD.format(d="100-01-01"))
+    assert lint_world(world, Limits()) == []
+    write_text(world / path_of("economy"), GOOD.format(d="101-01-01"))
+    assert {(e.path, e.rule) for e in lint_world(world, Limits())} == {("observations/economy.md", "observations")}

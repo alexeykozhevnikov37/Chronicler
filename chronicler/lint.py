@@ -11,6 +11,7 @@ from .canon import CanonFile, check_caps, duplicate_ids, parse_canon
 from .config import Limits
 from .entity import Entity, EntityError, parse_entity, validate_entity
 from .index import Index
+from .observations import Observations, changed_rows, parse_observations, path_of, validate_observations
 from .policy import PathError, can_write, classify, normalize_path
 from .roles import DOMAIN_ROLES, owner_of
 from .technology import TechEntry, parse_tech, validate_tech
@@ -48,6 +49,8 @@ class _Ctx:
     tech_after: dict[str, list[TechEntry]] = field(default_factory=dict)
     tech_before: dict[str, list[TechEntry]] = field(default_factory=dict)
     canon_after: dict[str, CanonFile] = field(default_factory=dict)  # all canon files in after
+    obs_after: dict[str, Observations] = field(default_factory=dict)   # changed observations files, parsed
+    obs_before: dict[str, Observations] = field(default_factory=dict)
 
     def paths(self, kind: str):
         return [p for p in self.eligible if self.kind[p] == kind]
@@ -62,7 +65,7 @@ def _kind_of(role: str, path: str) -> str | None:
     cls = classify(role, path)
     if cls == "own":
         return "entity"
-    if cls in ("canon", "technology"):
+    if cls in ("canon", "technology", "observations"):
         return cls
     return None
 
@@ -102,6 +105,8 @@ def _build(ctx: _Ctx) -> _Ctx:
             _load_entity(ctx, path)
         elif kind == "technology":
             _load_tech(ctx, path)
+        elif kind == "observations":
+            _load_observations(ctx, path)
     _load_canon(ctx)
     return ctx
 
@@ -130,6 +135,19 @@ def _load_tech(ctx: _Ctx, path: str) -> None:
     if (ctx.before / path).is_file():
         try:
             ctx.tech_before[path] = parse_tech(read_text(ctx.before / path))
+        except _READ_ERRORS:
+            pass
+
+
+def _load_observations(ctx: _Ctx, path: str) -> None:
+    if path not in ctx.deleted:
+        try:
+            ctx.obs_after[path] = parse_observations(read_text(ctx.after / path))
+        except _READ_ERRORS as err:
+            _perr(ctx, path, f"cannot read observations file: {err}")
+    if (ctx.before / path).is_file():
+        try:
+            ctx.obs_before[path] = parse_observations(read_text(ctx.before / path))
         except _READ_ERRORS:
             pass
 
@@ -282,6 +300,51 @@ def _rule_canon_caps(ctx: _Ctx) -> list[LintError]:
     return out
 
 
+def _rule_observations(ctx: _Ctx) -> list[LintError]:
+    out = []
+    for p, o in ctx.obs_after.items():
+        out += [LintError(p, "observations", f"{p}: {m}") for m in validate_observations(o, ctx.limits)]
+    if ctx.mode == "tick" and ctx.period is not None and ctx.role in DOMAIN_ROLES:
+        own, end = path_of(ctx.role), str(ctx.period.end)
+        if own not in ctx.obs_after:
+            if not (ctx.after / own).is_file():
+                out.append(LintError(own, "observations",
+                    f"{own}: a tick call must rewrite its observations file, dated the period end {end}"))
+            else:
+                out += _header_date(ctx, own, end)
+        else:
+            out += _header_date(ctx, own, end)
+    if ctx.mode == "explore":
+        for p, o in ctx.obs_after.items():
+            b = ctx.obs_before.get(p)
+            if b is None:
+                out.append(LintError(p, "observations", f"{p}: explore mode may not create an observations file"))
+                continue
+            if o.date != b.date:
+                out.append(LintError(p, "observations", f"{p}: explore mode may not change the header"))
+            rows = changed_rows(b, o)
+            if rows > ctx.limits.explore_observation_rows:
+                out.append(LintError(p, "observations",
+                    f"{p}: explore mode may change at most {ctx.limits.explore_observation_rows} "
+                    f"observation line, {rows} changed"))
+    return out
+
+
+def _header_date(ctx: _Ctx, path: str, end: str) -> list[LintError]:
+    o = ctx.obs_after.get(path)
+    if o is None:
+        try:
+            o = parse_observations(read_text(ctx.after / path))
+        except _READ_ERRORS as err:
+            return [LintError(path, "observations", f"{path}: cannot read observations file: {err}")]
+        errs = [LintError(path, "observations", f"{path}: {m}") for m in validate_observations(o, ctx.limits)]
+    else:
+        errs = []
+    if o.date is not None and o.date != end:
+        errs.append(LintError(path, "observations", f"{path}: the header date is {o.date}, expected the period end {end}"))
+    return errs
+
+
 def _rule_mode_limit(ctx: _Ctx) -> list[LintError]:
     cap = {"revision": ctx.limits.revision_files, "explore": ctx.limits.explore_files}.get(ctx.mode)
     if cap is None or len(ctx.changed) <= cap:
@@ -311,7 +374,7 @@ def _rule_explore(ctx: _Ctx) -> list[LintError]:
 
 
 _RULES = (_rule_path, _rule_deleted, _rule_parse, _rule_entity, _rule_duplicate, _rule_link,
-          _rule_as_of, _rule_date, _rule_tech, _rule_canon_caps, _rule_mode_limit, _rule_explore)
+          _rule_as_of, _rule_date, _rule_tech, _rule_canon_caps, _rule_observations, _rule_mode_limit, _rule_explore)
 
 
 def lint_call(role: str, mode: str, before: Path, after: Path, changed: list[str], index: Index,
@@ -344,7 +407,7 @@ def _world_kind(path: str) -> str | None:
         return "other"
     if len(parts) == 2 and parts[0] in _FLAT_DIRS and parts[1].endswith(_FLAT_DIRS[parts[0]]):
         return "other"
-    if _kind_of("continuity", path) in ("canon", "technology"):
+    if _kind_of("continuity", path) in ("canon", "technology", "observations"):
         return _kind_of("continuity", path)
     if owner_of(path) is not None or (len(parts) == 3 and parts[0] == "_archive"
                                       and owner_of("/".join(parts[1:])) is not None):
@@ -358,6 +421,16 @@ def _state_period(world: Path) -> Period | None:
     except (ValueError, AttributeError, *_READ_ERRORS):
         return None
     return Period(d, d)
+
+
+def _rule_world_observations(ctx: _Ctx) -> list[LintError]:
+    out = []
+    for p, o in ctx.obs_after.items():
+        out += [LintError(p, "observations", f"{p}: {m}") for m in validate_observations(o, ctx.limits)]
+        if ctx.period is not None and o.date is not None and o.date != str(ctx.period.end):
+            out.append(LintError(p, "observations",
+                f"{p}: the header date is {o.date}, expected the date of state.yaml {ctx.period.end}"))
+    return out
 
 
 def lint_world(world: Path, limits: Limits) -> list[LintError]:
@@ -390,9 +463,11 @@ def lint_world(world: Path, limits: Limits) -> list[LintError]:
             _load_entity(ctx, path)
         elif kind == "technology":
             _load_tech(ctx, path)
+        elif kind == "observations":
+            _load_observations(ctx, path)
     _load_canon(ctx)
     errors: list[LintError] = []
     for rule in (_rule_path, _rule_parse, _rule_entity, _rule_duplicate, _rule_link, _rule_date,
-                 _rule_tech, _rule_canon_caps):
+                 _rule_tech, _rule_canon_caps, _rule_world_observations):
         errors += rule(ctx)
     return errors

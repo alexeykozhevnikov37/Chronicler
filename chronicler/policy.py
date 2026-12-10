@@ -66,6 +66,13 @@ def _canon(path: str) -> str | None:
     return None
 
 
+def _observations(path: str) -> str | None:
+    parts = path.split("/")
+    if len(parts) == 2 and parts[0] == "observations" and parts[1].endswith(".md") and parts[1][:-3] in _FOLDERS:
+        return parts[1][:-3]
+    return None
+
+
 def _tech(path: str) -> str | None:
     parts = path.split("/")
     if len(parts) == 2 and parts[0] == "technology" and parts[1].endswith(".yaml") and len(parts[1]) > 5:
@@ -83,6 +90,8 @@ def classify(role: str, path: str) -> str | None:
         return "archive"
     if _canon(path) is not None:
         return "canon"
+    if _observations(path) is not None:
+        return "observations"
     if _tech(path) is not None:
         return "technology"
     return None
@@ -94,6 +103,8 @@ def can_read(role: str, path: str) -> bool:
         return False
     if cls in ("own", "foreign", "world"):
         return True
+    if cls == "observations":
+        return role in DOMAIN_ROLES
     if role == "continuity":
         return True
     if cls == "archive":
@@ -111,5 +122,7 @@ def can_write(role: str, path: str) -> bool:
     ent = _entity(path)
     if ent:
         return ent[0] == FOLDER[role]
+    if _observations(path) is not None:
+        return _observations(path) == FOLDER[role]
     stem = _tech(path)
     return stem is not None and stem == TECH_FILE[role]

@@ -12,10 +12,11 @@ from chronicler.report import REPORT_SCHEMA
 from chronicler.roles import ROLES
 from chronicler.runner import CallFailed
 from chronicler.state import State
-from tests.fakes import (FakeClient, continuity_with, bump_as_of, quiet_with, report_text, response,
-                         scripted_agent, text, tool)
+from tests.fakes import (FakeClient, continuity_with, bump_as_of, observations_entry, quiet_with, report_text,
+                         response, scripted_agent, text, tool)
 
 W = ""
+OBS = "observations/factions.md"
 
 
 @pytest.fixture
@@ -43,7 +44,7 @@ def test_call_merges_and_files(ctx):
                     "urgent": False, "text": "Levy of 500 men."}],
         schedule=[{"date": "112-01-01", "about": ["karth"], "what": "Council elections."}])}))
     rec = run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
-    assert rec.merged == ["factions/karth.md"] and ctx.repo.call_branches() == []
+    assert rec.merged == ["factions/karth.md", OBS] and ctx.repo.call_branches() == []
     assert ctx.repo._m("log", "-1", "--format=%s").startswith("[testia] T1 110-01-01 | Factions:")
     assert ctx.inbox.pending_for("population")[0].text == "Levy of 500 men."
     assert ctx.state.schedule[0]["by"] == "factions" and ctx.index.active["karth"].as_of == "110-01-01"
@@ -53,9 +54,10 @@ def test_call_merges_and_files(ctx):
 
 def test_invalid_report_gets_one_correction(ctx):
     ctx.client = FakeClient(scripted_agent({"factions": lambda f, kw: [
+        response(tool("write_files", {"files": [observations_entry("factions", "110-01-01")]}, "o"), stop="tool_use"),
         response(text("{")), response(text(report_text()))]}))
     run_agent_call(ctx, "factions", {"mode": "tick"}, [], [])
-    assert "Your report is invalid" in ctx.client.calls[1]["messages"][-1]["content"]
+    assert "Your report is invalid" in ctx.client.calls[2]["messages"][-1]["content"]
     assert all(c["output_config"]["format"] == {"type": "json_schema", "schema": REPORT_SCHEMA}
                for c in ctx.client.calls)
 
@@ -76,7 +78,8 @@ def _write(files, path, summary):
     e = parse_entity(files[path], path)
     e.as_of = "110-01-01"
     e.summary = summary
-    return tool("write_files", {"files": [{"path": path, "content": dump_entity(e)}]}, "w" + path)
+    return tool("write_files", {"files": [{"path": path, "content": dump_entity(e)},
+                                          observations_entry("factions", "110-01-01")]}, "w" + path)
 
 
 def test_lint_revision_fixes(ctx):
@@ -87,7 +90,7 @@ def test_lint_revision_fixes(ctx):
                 response(text(report_text()))]
     ctx.client = FakeClient(scripted_agent({"factions": script}))
     rec = run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
-    assert rec.merged == ["factions/karth.md"] and rec.notes == []
+    assert rec.merged == ["factions/karth.md", OBS] and rec.notes == []
     assert "The lint found these errors" in ctx.client.calls[-2]["messages"][-1]["content"]
 
 
@@ -101,19 +104,21 @@ def test_invalid_report_after_lint_revision_keeps_earlier_report(ctx):
     ctx.client = FakeClient(scripted_agent({"factions": script}))
     rec = run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
     assert rec.notes == [NOTE_REVISION_INVALID]
-    assert rec.report["events"] == [] and rec.merged == ["factions/karth.md"]
+    assert rec.report["events"] == [] and rec.merged == ["factions/karth.md", OBS]
     assert ctx.index.active["karth"].summary == "A grain kingdom."
 
 
 def test_lint_fails_twice_merges_passing_only(ctx):
     def script(files, kw):
         both = lambda: response(_write(files, "factions/karth.md", "x" * 300),
-                                *bump_as_of(files, ["factions/velm.md"], "110-01-01"), stop="tool_use")
+                                *bump_as_of(files, ["factions/velm.md"], "110-01-01"),
+                                tool("write_files", {"files": [observations_entry("factions", "110-01-01")]}, "o"),
+                                stop="tool_use")
         return [both(), response(text(report_text())), both(), response(text(report_text()))]
     ctx.client = FakeClient(scripted_agent({"factions": script}))
     own = ["factions/karth.md", "factions/velm.md"]
     rec = run_agent_call(ctx, "factions", {"mode": "tick"}, own, [])
-    assert rec.merged == ["factions/velm.md"] and "merged only passing files" in rec.notes[0]
+    assert rec.merged == ["factions/velm.md", OBS] and "merged only passing files" in rec.notes[0]
     assert ctx.index.active["karth"].as_of == "100-01-01" and ctx.index.active["velm"].as_of == "110-01-01"
 
 
@@ -131,7 +136,7 @@ def test_call_timings_progress_and_log(ctx):
     rec = run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
     assert events == [{"kind": "agent", "role": "factions", "mode": "tick"}]
     assert rec.started and rec.seconds >= rec.model_seconds >= 0
-    assert ctx.call_log[-1]["name"] == rec.name and ctx.call_log[-1]["merged"] == ["factions/karth.md"]
+    assert ctx.call_log[-1]["name"] == rec.name and ctx.call_log[-1]["merged"] == ["factions/karth.md", OBS]
 
 
 def test_failed_agent_call_is_logged(ctx):
@@ -204,7 +209,9 @@ def test_call_entry_has_dossier_and_failed_reads(ctx):
                                          "foreign": {"summaries": [], "paths": ["population/karth-city.md"]}}}
     ctx.client = FakeClient(scripted_agent({"factions": lambda f, kw: [
         response(tool("read_files", {"paths": ["factions/missing.md"]}, "r"), stop="tool_use"),
-        response(*bump_as_of(f, ["factions/karth.md"], "110-01-01"), stop="tool_use"),
+        response(*bump_as_of(f, ["factions/karth.md"], "110-01-01"),
+                 tool("write_files", {"files": [observations_entry("factions", "110-01-01")]}, "o"),
+                 stop="tool_use"),
         response(text(report_text()))]}))
     run_agent_call(ctx, "factions", brief, ["factions/karth.md"], ["population/karth-city.md"])
     e = ctx.call_log[-1]

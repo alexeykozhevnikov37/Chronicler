@@ -37,7 +37,8 @@ def call_summary(rec: CallRecord) -> dict:
 
 
 def changed_domains(summaries: list[dict]) -> list[str]:
-    merged = {s["role"] for s in summaries if s["merged"]}
+    merged = {s["role"] for s in summaries
+              if any(not p.startswith("observations/") for p in s["merged"])}
     return [r for r in DOMAIN_ROLES if r in merged]
 
 
@@ -74,7 +75,7 @@ def mechanical_findings(world: Path, index: Index, inbox: Inbox, tick: int, toda
     mentions = []
     for path in merged:
         p = Path(world) / path
-        if not path.endswith(".md") or not p.is_file():
+        if not path.endswith(".md") or path.startswith("observations/") or not p.is_file():
             continue
         text = read_text(p)
         own = _own_id(world, path)

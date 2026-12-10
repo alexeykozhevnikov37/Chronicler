@@ -5,6 +5,7 @@ from pathlib import Path
 
 from chronicler.config import Limits
 from chronicler.index import Index
+from chronicler.observations import path_of as observations_path
 from chronicler.policy import PathError, can_read, can_write, classify, normalize_path
 from chronicler.roles import CANON_FILE, DOMAIN_ROLES, TECH_FILE, TECH_READ
 from chronicler.textio import dump_yaml, read_text, write_text
@@ -26,8 +27,18 @@ class FailedRead:
     reason: str
 
 
+def shared_files(world: Path) -> list[str]:
+    """The observations files that exist in the world, in pipeline order."""
+    out = []
+    for role in DOMAIN_ROLES:
+        path = observations_path(role)
+        if (Path(world) / path).is_file():
+            out.append(path)
+    return out
+
+
 def minimal_set(role: str, dossier_own: list[str], dossier_foreign: list[str],
-                changed_domains: list[str] = ()) -> list[str]:
+                changed_domains: list[str] = (), shared: list[str] = ()) -> list[str]:
     if role == "continuity":
         out = ["world.yaml", "canon/general.md", "technology/general.yaml"]
         for d in changed_domains:
@@ -43,6 +54,7 @@ def minimal_set(role: str, dossier_own: list[str], dossier_foreign: list[str],
         if CANON_FILE[role] is not None:
             out.append(f"canon/{CANON_FILE[role]}.md")
         out += [f"technology/{s}.yaml" for s in TECH_READ[role]]
+        out += list(shared)
         out += list(dossier_own) + list(dossier_foreign)
     return list(dict.fromkeys(out))
 

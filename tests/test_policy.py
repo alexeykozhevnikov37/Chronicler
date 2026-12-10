@@ -57,3 +57,15 @@ def test_normalize_rejects_windows_names():
         with pytest.raises(PathError):
             normalize_path(bad)
     assert normalize_path("factions/console.md") == "factions/console.md"
+
+
+def test_observations_access():
+    assert can_read("economy", "observations/population.md")
+    assert can_write("economy", "observations/economy.md")
+    assert not can_write("economy", "observations/population.md")
+    assert can_write("conflict", "observations/conflicts.md")
+    assert classify("economy", "observations/economy.md") == "observations"
+    for path in ("observations/economy.md", "observations/conflicts.md"):
+        assert not can_read("continuity", path) and not can_write("continuity", path)
+    assert classify("economy", "observations/notes.md") is None
+    assert not can_read("economy", "observations/notes.md")

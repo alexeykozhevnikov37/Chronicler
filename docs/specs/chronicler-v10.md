@@ -154,6 +154,9 @@ Each world is its own git repository, kept as a folder `<world>/` inside the wor
   genesis/                      premise.md, the premise image if any, questions.md
   canon/                        general.md, environment.md, arcana.md,
                                 economy.md, culture.md, factions.md
+  observations/                 environment.md, arcana.md, population.md, economy.md,
+                                culture.md, factions.md, conflicts.md (one per domain; none for Arcana
+                                in a world without magic)
   technology/                   general.yaml, arcana.yaml, population.yaml, economy.yaml,
                                 culture.yaml, factions.yaml, conflicts.yaml
   environment/ arcana/ population/ economy/ culture/ factions/ conflicts/
@@ -390,6 +393,26 @@ Notes that pin aspects the user has told the Chronicler: how new things are to b
 - **Reading:** the Chronicler model is given the whole file in every call it makes: intake, digests, narrative, Explore, Inquiry wording. The app also puts the whole file into every sub-agent brief, because the agents are the ones that create and name things.
 - **Standing:** a note never overrides `world.yaml`, canon or a decree. Continuity does not audit against notes; ignoring a note is not a violation.
 
+### 7.10 Observations
+
+One file per domain, `observations/<folder>.md`, holds the facts of that domain that move: the figures, rates, trends, shares and rankings. Its owner rewrites it in every tick call. There is no Arcana file in a world without magic.
+
+```
+The following observations are true on 431-06-30.
+
+- World population is about 8.2 billion and grows by about 0.8% a year.
+- Headcounts: Karth 40,000; Velm 12,000; Sorn 3,000.
+```
+
+- **Format:** the first line is the sentence `The following observations are true on <date>.`, with a date in the form `Y-MM-DD`. Then come lines that start with `- `: at most `Limits.observations_max` (40) lines, each at most `Limits.observation_chars` (200) characters, one sentence each. A line may list one measure for several entities.
+- **Content:** facts of the owner's domain that move. They may be about one entity or about the whole domain. A condition with a start and an end that belongs to one entity stays in that entity's `ongoing` list.
+- **Writing:** the owner rewrites the whole file in every tick call. It works out every number again for the whole span and does not carry it over; it removes a line that is no longer true or no longer worth a line; it changes a trend when conditions call for it (a trend may last while its causes last); and it writes the header with the last day of the period. Only the owner writes the file. At Genesis each domain call writes its first file, dated the start date; the statistics of a known world at its start date go here.
+- **Lint:** in a tick call of a domain agent the file of that agent must exist, its header must carry the last day of the period, and the format and the caps must hold. A failure gets the usual lint revision; this is what forces the rewrite. The rule looks only at the file of the agent that was called: the files of agents that have not yet run in the tick keep their older date. A revision call, which continues a simulated period, does not have to write the file again. In an explore call the header must stay as it is and at most `Limits.explore_observation_rows` (1) line may change, where a reworded line counts once. The check of the whole world (Genesis) validates every file and compares its header with the date in `state.yaml`; a world with no observations files passes it.
+- **Reading:** every domain agent starts every call with all the observations files that exist, in pipeline order. The header shows which were written in this tick (by agents that ran earlier) and which in the last one.
+- **Standing:** an observation is the owner's statement of a figure, and other agents copy figures from it. It never establishes that something exists, has ended or has changed hands; that is the job of the entity files.
+- **Not read:** no Chronicler model call reads these files. Continuity does not read them: they are not in its minimal set or its packet, and its tools refuse them. They are not audited. A change to one is not a change of its domain, so it does not make Continuity read that domain's canon and technology files. A figure reaches the narrative only through a report.
+- **Access:** a domain agent reads all of them and writes its own (§8.4, §12).
+
 ---
 
 ## 8. Contracts
@@ -451,15 +474,15 @@ A sub-agent reaches files only through three tools; the last two work on batches
 
 Minimal set:
 
-- **Domain agent:** `world.yaml`, `canon/general.md`, its own canon file (if its domain has one), its technology files (§7.4), the files in `dossier.own` and the paths in `dossier.foreign`.
+- **Domain agent:** `world.yaml`, `canon/general.md`, its own canon file (if its domain has one), its technology files (§7.4), all the observations files that exist (§7.10), the files in `dossier.own` and the paths in `dossier.foreign`.
 - **Continuity:** `world.yaml`, `canon/general.md`, `technology/general.yaml`, and the canon files (of the domains that have one) and technology files of the domains that changed.
 
 Policy:
 
 | Role | May read | May write |
 |---|---|---|
-| Domain agent | Its minimal set, and any active entity file of any domain | Its own folder, its own technology file |
-| Continuity | All canon, all technology, any active entity file, `_archive/` | `canon/`, `technology/general.yaml` |
+| Domain agent | Its minimal set, any active entity file of any domain, and every observations file | Its own folder, its own technology file, its own observations file |
+| Continuity | All canon, all technology, any active entity file, `_archive/`; no observations file | `canon/`, `technology/general.yaml` |
 | No sub-agent | `world_notes.md` (its text is in the brief), `state.yaml`, `inbox.yaml`, `index.yaml`, `ticks/`, `chronicle/`, `genesis/` | Anything else |
 
 Read log:
@@ -492,7 +515,7 @@ Limits enforced by the tools:
 |---|---|---|
 | `tick` | Normal simulation of a period | — |
 | `tick` with `revision` | Fixing lint errors, applying an audit correction, a follow-up for urgent requests, applying an Inquiry answer. The period is already simulated. | At most 3 files |
-| `explore` | Adding description of the present state so a question can be answered | At most 5 files. No events, status changes or technology changes, no new entity files, and no change to `links`, `ongoing` or `as_of`. |
+| `explore` | Adding description of the present state so a question can be answered | At most 5 files. No events, status changes or technology changes, no new entity files, and no change to `links`, `ongoing` or `as_of`. In the agent's observations file it may change one line and not the header (§7.10); the file counts as one of the 5. |
 | `audit` | Continuity, at the end of every pass | — |
 | `preflight` | Continuity, before a decree or Inquiry answer reaches the agents | No write tool |
 
@@ -518,7 +541,7 @@ Continuity rules on what is wrong and who must fix it. It never edits an entity 
 
 Input is the packet, built by the app and delivered as the brief:
 
-- the changes since the pass began, limited to entity folders and technology files, grouped by call, with each call's mode and period;
+- the changes since the pass began, limited to entity folders and technology files (observations files are not in it), grouped by call, with each call's mode and period;
 - per call: mandatory items, events, inquiries, tagged log lines, shared proposals and the read log;
 - pending inbox items;
 - index records for the entities touched, the entities they link to and the tombstones they reference;
@@ -541,6 +564,8 @@ Violations:
 - A zero-time call that changes something its mandatory items do not call for.
 - An `explore` call that adds anything other than description of the present state.
 - An ending whose lasting consequences no surviving file records.
+
+Observations files (§7.10) are not audited and are not in the packet.
 
 Not violations: a mismatch covered by a pending request, a file with an older `as_of`, an unusual event that no rule forbids, reading beyond the dossier.
 
@@ -819,6 +844,7 @@ W = writes, R = always given or in the minimal set, r = may read through `read_f
 | `canon/<domain>.md` (five files; none for Population and Conflict) | Continuity | R (lint) | r (Recall) | R (own, if any) | R (changed domains), r (others) / W |
 | `technology/general.yaml` | Continuity | R (lint) | r (Recall) | R | R/W |
 | `technology/<domain>.yaml` | Owning agent | R (lint) | r (Recall) | R per §7.4 / W (own) | R (changed domains), r (others) |
+| `observations/<domain>.md` (§7.10) | Owning agent | R (lint) | — | R (all) / W (own) | — |
 | `state.yaml` | App | R/W | R | — | — |
 | `inbox.yaml` | App | R/W | — | — (items in the brief) | — (items in the packet) |
 | `index.yaml` | App | R/W | — (through `find`) | — (slices in the brief) | — (slice in the packet) |
@@ -847,6 +873,7 @@ At Genesis the Chronicler model also writes the first version of `world.yaml`, c
 | Model turns per call | 50, then the call is stopped (a whole batch of reads or writes is one turn) |
 | Files per `read_files` / `write_files` call | 40 |
 | Traits per entity | 3 |
+| Observations file | 40 lines of 200 characters; an explore call changes 1 line |
 | Imagined details on a sheet | 40 items, at most 700 characters each |
 | `upstream_events` | 12 lines |
 | Tick digest / open threads | About 150 / 80 words |

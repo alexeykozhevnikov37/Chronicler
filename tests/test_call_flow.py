@@ -5,6 +5,7 @@ from chronicler.entity import parse_entity, dump_entity
 from chronicler.index import build_index, write_index
 from chronicler.lint import lint_call, passing_files
 from chronicler.tools import ToolBox, minimal_set
+from tests.fakes import observations_entry
 
 W = ""
 CAL = Calendar([(f"M{i:02d}", 30) for i in range(1, 13)], [])
@@ -23,11 +24,12 @@ def test_one_call_from_branch_to_master(repo):
     for path in own:                                                # the "agent" brings each file current
         e = parse_entity(files[path], path); e.as_of = str(period.end)
         box.write_files([{"path": path, "content": dump_entity(e)}])
+    box.write_files([observations_entry("factions", str(period.end))])
     repo.commit_call("factions call")
 
     changed = [p.removeprefix(W) for p in repo.changed_files("T1-6-factions")]
     errs = lint_call("factions", "tick", main_w, agent_w, changed, index, L, period=period, dossier_own=own)
-    assert errs == [] and sorted(passing_files(changed, errs)) == sorted(own)
+    assert errs == [] and sorted(passing_files(changed, errs)) == sorted(own + ["observations/factions.md"])
 
     repo.merge_call("T1-6-factions", "[testia] T1 110-01-01 | Factions: quiet decade.")
     repo.finish_call("T1-6-factions")
