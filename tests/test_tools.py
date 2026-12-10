@@ -175,11 +175,10 @@ def test_render_minimal():
 def test_agent_session_offers_read_necessary_files_and_the_chronicler_does_not():
     from chronicler.config import Limits
     from chronicler.runner import AgentSession, ChronSession
-    from chronicler.tools import RecallTools
     agent = AgentSession(None, "m", "S", ToolBox("factions", Path("."), [], "tick", Limits()), Limits())
     assert "read_necessary_files" in [t["name"] for t in agent._tool_schemas()]
-    chron = ChronSession(None, "m", "S", Limits(), tools=RecallTools.__new__(RecallTools))
-    assert "read_necessary_files" not in [t["name"] for t in chron._tool_schemas()]
+    chron = ChronSession(None, "m", "S", Limits())
+    assert chron._tool_schemas() is None
 
 
 def test_shared_files_and_minimal_set(world):

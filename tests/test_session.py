@@ -14,7 +14,7 @@ from chronicler.runner import Stopped
 from chronicler.session import Rejected, SessionError, WorldSession, status_line
 from tests.test_explore import routes
 from tests.fakes import (response, DECREE, Asker, FakeClient, chron_defaults, chron_json, intakes, kind_of, narrating,
-                         preflights, quiet_all, raise_once, scripted_agent)
+                         preflights, quiet_all, quiet_with, raise_once, scripted_agent)
 
 
 @pytest.fixture
@@ -147,8 +147,11 @@ def test_intervene_block_recorded(session):
 
 def test_explore_message(session):
     session.app.client = FakeClient(scripted_agent({**chron_defaults(),
-        "chronicler:recall": lambda kw: [chron_json({"answer": "Karth is a grain kingdom."})]}))
-    m = session.explore("What is Karth?", lambda q: "")
+        "chronicler:explore_route": lambda kw: [chron_json({
+            "path": "ask", "question": "", "owners": ["economy"], "answer": ""})],
+        "economy": quiet_with(),
+        "chronicler:explore_answer": lambda kw: [chron_json({"answer": "Karth is a grain kingdom."})]}))
+    m = session.explore("How is trade?", lambda q: "")
     assert m.kind == "explore" and m.state == "done" and m.parts[-1].text == "Karth is a grain kingdom."
 
 
@@ -218,8 +221,11 @@ def test_answer_after_explore_while_paused(session):
     paused = session.observe(Span(years=10))
     assert paused.state == "paused"
     session.app.client = FakeClient(scripted_agent({**chron_defaults(),
-        "chronicler:recall": lambda kw: [chron_json({"answer": "Karth is a grain kingdom."})]}))
-    explored = session.explore("What is Karth?", lambda q: "")
+        "chronicler:explore_route": lambda kw: [chron_json({
+            "path": "ask", "question": "", "owners": ["economy"], "answer": ""})],
+        "economy": quiet_with(),
+        "chronicler:explore_answer": lambda kw: [chron_json({"answer": "Karth is a grain kingdom."})]}))
+    explored = session.explore("How is trade?", lambda q: "")
     assert session.messages.last() is explored and session.status().paused
     session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N.")}))
     m = session.answer_inquiry(Choice(1, "The clans rule."))

@@ -50,8 +50,6 @@ def debug_rows(debug: list[dict]) -> list[list[str]]:
         elif kind == "moves":
             notes = ", ".join(f"{k}: {', '.join(e.get(k, []))}" for k in ("archived", "revived", "restored"))
             rows.append(_row("App moves", e, Notes=notes))
-        elif kind == "recall":
-            rows.append(_row("Recall", e, **{"Extra reads": "\n".join(e.get("reads", []))}))
     return rows
 
 

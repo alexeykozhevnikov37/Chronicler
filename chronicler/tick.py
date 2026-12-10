@@ -12,7 +12,7 @@ from .calendar import Calendar, Period, parse_date, period_dict
 from .canon import parse_canon
 from .chron import ChronEnv
 from .config import AppConfig
-from .dossier import Dossier, DossierItem, build_dossier
+from .dossier import Dossier, DossierItem, build_dossier, explore_dossier
 from .gitops import Repo
 from .inbox import InboxItem, load_inbox, save_inbox
 from .index import archive_sweep, build_index, restore, write_index
@@ -91,6 +91,8 @@ class TickState:
     mode: str = "tick"   # "explore" for a Detail pass
     question: str | None = None   # the user's question of a Detail pass
     offered: list[dict] = field(default_factory=list)   # requests the Chronicler already chose among: `id`, `from`
+    read_only: bool = False   # runtime only, not stored: an Explore pass while a step is paused
+    answers: list[dict] = field(default_factory=list)   # runtime only, not stored: `role`, `answer` of the Explore agents so far
     log_start: int = 0   # runtime only: `len(app.call_log)` when the tick starts or continues
 
     def to_dict(self) -> dict:
@@ -206,6 +208,9 @@ def _brief_and_dossier(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
         r = ctx.index.active.get(i)
         if r is not None and r.region not in regions:
             regions.append(r.region)
+    explore = ts.mode == "explore" and ts.question is not None
+    if dossier is None and explore:
+        dossier = explore_dossier(role, ctx.index, ts.question, limits)
     if dossier is None:
         dossier = build_dossier(
             role, ctx.index, cal, today, limits, seeds=seeds, regions=regions,
@@ -218,7 +223,9 @@ def _brief_and_dossier(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
         role=role, mode=ts.mode, question=ts.question, cal=cal, period=None if ts.zero_time else ts.period,
         mandatory=ts.mandatory, inbox=pending, state=ctx.state, world_notes=world_notes,
         dossier=dossier, recently_ended=recently_ended, revision=revision,
-        date=str(ts.period.end) if ts.zero_time else None)
+        date=str(ts.period.end) if ts.zero_time else None,
+        answers=list(ts.answers) if explore and revision is None else None,
+        paused=ts.read_only if explore and revision is None else None)
     return brief, dossier
 
 
@@ -248,11 +255,14 @@ def run_agents(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> list
         brief, dossier = _brief_and_dossier(app, cal, ts, ctx, recent, role, pending, mandatory_about)
         own, foreign = [i.path for i in dossier.own], dossier.foreign_paths
         try:
-            rec = call_with_retry(ctx, role, lambda: run_agent_call(ctx, role, brief, own, foreign, mode=ts.mode),
+            rec = call_with_retry(ctx, role, lambda: run_agent_call(ctx, role, brief, own, foreign, mode=ts.mode,
+                                                       read_only=ts.read_only),
                                   ts.notes)
         finally:
             _sync(ts, ctx)
         _finish_call(ts, ctx, rec)
+        if ts.mode == "explore":
+            ts.answers.append({"role": role, "answer": rec.report["report"]})
         triggers = [{"question": q["question"], "boundary": q["boundary"], "agent": role,
                      "late": False} for q in rec.report.get("inquiries") or []]
         if triggers and ts.zero_time:
@@ -534,16 +544,16 @@ def zero_pass_state(app: App, cal: Calendar, prompt: int, mandatory: list[dict],
         log_start=len(app.call_log))
 
 
-def run_zero_pass(app: App, cal: Calendar, prompt: int, kind: str, mandatory: list[dict],
-                  roles: list[str], *, question: str | None = None) -> PassRecord:
-    """With a `question` the agents run in `explore` mode and a failed audit is judged once more
-    after its revisions (§10.6 Detail); a second failure raises `TickFailed`."""
+def _zero_pass(app: App, cal: Calendar, prompt: int, kind: str, mandatory: list[dict],
+               roles: list[str], question: str | None, read_only: bool) -> tuple[TickState, PassRecord | None]:
     world = app.main_world
     ts = zero_pass_state(app, cal, prompt, mandatory, roles)
     if question is not None:
-        ts.mode, ts.question = "explore", question
+        ts.mode, ts.question, ts.read_only = "explore", question, read_only
     ctx = make_ctx(app, cal, ts)
     run_agents(app, cal, ts, ctx)
+    if question is not None and not any(c.merged for c in ts.calls):
+        return ts, None   # an Explore pass that changed nothing is not audited and leaves no record
     verdict = run_audit(app, cal, ts, ctx)
     if question is not None and verdict.violations:
         ts.notes.append("audit 1: " + "; ".join(v["rule"] for v in verdict.violations))
@@ -557,8 +567,19 @@ def run_zero_pass(app: App, cal: Calendar, prompt: int, kind: str, mandatory: li
             restore(world, ctx.index, rid)
             ts.moves["restored"].append(rid)
             ctx.index = build_index(world)
-    return end_tick(app, cal, ts, ctx, name=f"ticks/P-{prompt:04d}-{kind}.md")
+    return ts, end_tick(app, cal, ts, ctx, name=f"ticks/P-{prompt:04d}-{kind}.md")
 
 
-def run_detail(app: App, cal: Calendar, prompt: int, roles: list[str], question: str) -> PassRecord:
-    return run_zero_pass(app, cal, prompt, "explore", [], roles, question=question)
+def run_zero_pass(app: App, cal: Calendar, prompt: int, kind: str, mandatory: list[dict],
+                  roles: list[str], *, question: str | None = None) -> PassRecord:
+    """With a `question` the agents run in `explore` mode and a failed audit is judged once more
+    after its revisions (§10.6); a second failure raises `TickFailed`."""
+    return _zero_pass(app, cal, prompt, kind, mandatory, roles, question, False)[1]
+
+
+def run_detail(app: App, cal: Calendar, prompt: int, roles: list[str], question: str, *,
+               read_only: bool = False) -> tuple[list[dict], PassRecord | None]:
+    """The Explore pass: the answers of the agents (`role`, `answer`) and the pass record, or `None`
+    when no call merged a file (§10.6)."""
+    ts, record = _zero_pass(app, cal, prompt, "explore", [], roles, question, read_only)
+    return ts.answers, record

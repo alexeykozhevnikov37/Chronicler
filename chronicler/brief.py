@@ -10,7 +10,8 @@ from .textio import dump_yaml
 def build_brief(*, role: str, mode: str, cal: Calendar, period: Period | None, mandatory: list[dict],
                 inbox: list[InboxItem], state: State, world_notes: str,
                 dossier: Dossier, recently_ended: list[dict], revision: list[str] | None = None,
-                question: str | None = None, date: str | None = None) -> dict:
+                question: str | None = None, date: str | None = None,
+                answers: list[dict] | None = None, paused: bool | None = None) -> dict:
     brief = {
         "role": role,
         "mode": mode,
@@ -35,6 +36,10 @@ def build_brief(*, role: str, mode: str, cal: Calendar, period: Period | None, m
         brief["question"] = question
     if date is not None:
         brief["date"] = date
+    if answers is not None:
+        brief["answers"] = answers
+    if paused is not None:
+        brief["paused"] = paused
     return brief
 
 

@@ -86,7 +86,7 @@ Domain boundaries:
 | Span | A length of time in years, months and days, entered by the user or chosen by the Chronicler model (§10.2). Never zero. |
 | Step | One user action that moves time. It is exactly one tick. |
 | Tick | One full pass through the agent pipeline. It covers the whole span of its step, however long. |
-| Pass | A tick, or a zero-time run of some agents (Explore Detail, Genesis). |
+| Pass | A tick, or a zero-time run of some agents (Explore, Genesis). |
 | Message | One user action as shown in the Chronicle panel, with the Chronicler's response (§17). |
 | Chronicle panel | The list of messages on the World screen. Not to be confused with `chronicle/`, the step entries in the repository. |
 | Choice block | Four options shown under a message when the system needs a decision: the user's own text and three generated answers (§10.9, §10.5). |
@@ -142,7 +142,7 @@ Each world is its own git repository, kept as a folder `<world>/` inside the wor
 <worlds home>/
   <world>/                        one git repository per world; its root is the world folder, laid out as below
     .git/chronicler/              the application's local files for this world, never committed:
-                                  messages.jsonl (§17.4), genesis-debug.json (§17.6), app.log (Recall reads),
+                                  messages.jsonl (§17.4), genesis-debug.json (§17.6),
                                   the lock file
   .agents/<world>/                the world's agent folder (a worktree of <world>/)
 
@@ -380,7 +380,7 @@ Rules:
 - a read table for the pass: per agent, the size of the minimal set and the list of extra reads;
 - the Chronicler's notes and Continuity's verdict.
 
-It is written before the audit. Nothing reads old records by default; Recall searches them on request.
+It is written before the audit. An Explore pass that changes no file writes none. Nothing reads old records.
 
 ### 7.8 Chronicle
 
@@ -675,7 +675,7 @@ A call that fails outright is handled by §10.10.
 | Undo | Rewind (§10.7) | None |
 | A choice in an Inquiry block | Answer to the Inquiry (§10.9) | Preflight |
 
-While `paused` is set, the World screen offers only the Inquiry block and Explore, which then runs Recall only.
+While `paused` is set, the World screen offers only the Inquiry block and Explore, which then runs read-only: the agents answer from what is recorded and may not write (§10.6).
 
 **Span.** The user enters years, months and days, as whole numbers (§17.3). A span with every part zero or empty is never valid. A span left empty is chosen by the Chronicler model. The span of a step is at least 1 day and at most 1,000,000 years in every world (`Limits.span_min_days`, `Limits.span_max_years`). Either way the span is checked before anything runs; a span above the longest is refused with "The time span is too long" and nothing runs.
 
@@ -765,22 +765,23 @@ Otherwise the Chronicler model takes the first path that fits.
 
 | Situation | Path |
 |---|---|
-| A step is paused | Recall only; the answer says so |
-| The record answers the question | Recall |
 | The question touches an open boundary | Say it is not established and that the user can settle it by stating it |
-| The question asks what happened or why, and the record does not say | Say it is not recorded |
 | The question asks what will happen | Say that only the passing of time will tell |
-| The question asks what something is like now, and the record is silent | Detail |
+| Anything else that the world can answer | Ask one or two domain agents |
 
-**Recall** gives the Chronicler model a read-only tool loop over the main folder: `find(name)`, a code lookup of names and aliases in the index including tombstones, and `read_file` (one path at a time; not the batch tool of the agents) over entity files, canon, technology and the chronicle, and over pass records when the user asks. It writes nothing to the repository, takes no prompt number and makes no tag; its reads go to a local application log. It answers in the world's voice, names any part that is not recorded, and says when a file was last current if its `as_of` is behind the present date.
+A question about the past that no file answers is answered by an agent, who says that it is not recorded. No path reads the tick-by-tick records.
 
-**Detail:**
+**Ask.** The Chronicler model names the owner of the kind of fact asked, and a second agent only if the question plainly needs two. Never more. The owners are listed in pipeline order, and Arcana is not an owner in a world without magic.
 
-1. Open a pass record. The Chronicler model names the owner of the kind of fact asked, and a second agent only if the question plainly needs two. Never more.
-2. Call each agent in `explore` mode (§10.1).
-3. Audit. On a violation, the agent gets one revision and the audit runs once more.
-4. On failure, reset local `master` to the last tag and answer by Recall, saying the detail could not be established. Nothing was pushed.
-5. On success, tag and, with a remote, push. Answer from the merged files and mark the new details as newly established.
+1. Open a zero-time pass. Call each agent in `explore` mode (§10.1), in pipeline order.
+2. The agent's dossier is picked by code from the question (§8.6). The agent finds more with `list_files` and `read_files`; in an `explore` call both also reach `chronicle/` and the agent's own `_archive/` folder.
+3. The agent writes the answer in `report`, from what is recorded. A past that is not recorded is answered as not recorded; it is never invented. It may add missing detail of the present under the `explore` limits (5 existing files of its own, nothing moves), and change one line of its observations file. A second agent is given the first one's answer in `answers`.
+4. If a file changed: audit as for any pass, with one revision and a second audit after it; then commit, take a prompt number, tag and, with a remote, push. The pass record is written; no report file is (§7.11), because the pass takes no time.
+5. If no file changed: `master` returns to where it was. There is no audit, prompt number, tag or pass record, and the message takes no prompt.
+6. On failure (an agent that fails twice, or a second failed audit): reset local `master` to where it was before the question and tell the user that the question could not be answered. Nothing was pushed.
+7. While a step is paused the same path runs read-only: `write_files` refuses every write, the observations file included, and nothing changes. The input of the answer says that a step is paused, and the reply says so.
+
+**The reply.** One Chronicler model call without tools (`explore_answer`) is given the question, the agents' answers and the text that was newly added, as code reads it from the changes (the lines of each changed file that the file before the question did not have). It writes the reply in the world's voice and the user's tone, says what is not recorded, and marks the new detail as newly established. The tone guideline opens its input, as in the chronicle call.
 
 ### 10.7 Rewind
 
@@ -874,7 +875,7 @@ The Chronicler model writes one chronicle entry per step, and the app shows it a
 ## 12. Document access
 
 W = writes, R = always given or in the minimal set, r = may read through `read_files` (logged), — = never.
-"App" is the code; "Chronicler model" is what the app passes into Chronicler model calls.
+"App" is the code; "Chronicler model" is what the app passes into Chronicler model calls; it reads no entity, canon or technology file through tools, because it has no file tools at all.
 
 | Document | Written by | App | Chronicler model | Domain agents | Continuity |
 |---|---|---|---|---|---|
@@ -884,19 +885,19 @@ W = writes, R = always given or in the minimal set, r = may read through `read_f
 | `prompts/` | Maintainer | R | — | — | — |
 | `tone/` (in the application, not in a world) | Maintainer | R | — | — | — |
 | `canon/general.md` | Continuity | R (lint) | R | R | R/W |
-| `canon/<domain>.md` (five files; none for Population and Conflict) | Continuity | R (lint) | r (Recall) | R (own, if any) | R (changed domains), r (others) / W |
-| `technology/general.yaml` | Continuity | R (lint) | r (Recall) | R | R/W |
-| `technology/<domain>.yaml` | Owning agent | R (lint) | r (Recall) | R per §7.4 / W (own) | R (changed domains), r (others) |
+| `canon/<domain>.md` (five files; none for Population and Conflict) | Continuity | R (lint) | — | R (own, if any) | R (changed domains), r (others) / W |
+| `technology/general.yaml` | Continuity | R (lint) | — | R | R/W |
+| `technology/<domain>.yaml` | Owning agent | R (lint) | — | R per §7.4 / W (own) | R (changed domains), r (others) |
 | `observations/<domain>.md` (§7.10) | Owning agent | R (lint) | — | R (all) / W (own) | — |
 | `reports/<role>.md` (§7.11) | App | W | R (report text in the input of its calls) | R (all) | — (the reports of the pass are in the packet) |
 | `state.yaml` | App | R/W | R | — | — |
 | `inbox.yaml` | App | R/W | — | — (items in the brief) | — (items in the packet) |
-| `index.yaml` | App | R/W | — (through `find`) | — (slices in the brief) | — (slice in the packet) |
-| Own entity files | Owning agent | R (lint, index) | r (Recall) | R (dossier), r (others) / W | r |
-| Foreign entity files | Their owner | R | r (Recall) | R (dossier paths), r (others) | r |
-| `_archive/` | App | W | — | — | r (revival) |
-| `ticks/` | App | W | r (Recall, on request) | — | — (extract in the packet) |
-| `chronicle/` | App, text by the Chronicler model | W | R (last 2) | — | — |
+| `index.yaml` | App | R/W | — | — (slices in the brief) | — (slice in the packet) |
+| Own entity files | Owning agent | R (lint, index) | — | R (dossier), r (others) / W | r |
+| Foreign entity files | Their owner | R | — | R (dossier paths), r (others) | r |
+| `_archive/` | App | W | — | — (r in an explore call: its own folder) | r (revival) |
+| `ticks/` | App | W | — | — | — (extract in the packet) |
+| `chronicle/` | App, text by the Chronicler model | W | R (last 2) | — (r in an explore call) | — |
 | `master`, tags | App | W | — | — | — |
 | Call branches | App | Creates, commits, merges, deletes | — | Files only, through `write_files` | Files only, through `write_files` |
 
@@ -928,7 +929,7 @@ At Genesis the Chronicler model also writes the first version of `world.yaml`, c
 | Request left unanswered | 3 ticks, then a violation |
 | `recently_ended` | Last 5 ticks |
 | `revision` call / `explore` call | 3 files / 5 files written |
-| Explore Detail | 2 domain agents, 1 revision each, 2 audits |
+| Explore | 2 domain agents, 1 revision each, 2 audits |
 | Genesis | 1 image, 3 questions before the first sheet and 3 after each denial, 9 calls for the files (world, 7 domains, general canon; 8 in a world without magic), 40 entity files per domain call, 1 correction of the files |
 | Choice block | Brief of 3 sentences; 3 generated options of 200 characters each |
 | Confirmation block | 1 more preflight per chosen text |
@@ -971,7 +972,7 @@ Model calls. This list is closed: anything not on it is code.
 | Choice of the requests applied in the same tick | Chronicler model | §10.3 step 3 |
 | Tick digest, open threads, texture lines, the ongoing conditions shown in the status line | Chronicler model | End of each tick |
 | Chronicle entry and narrative | Chronicler model | End of a step |
-| Recall; choice of Explore path and of the owner for Detail | Chronicler model | §10.6 |
+| Choice of Explore path and of the owners; the reply of Explore | Chronicler model | §10.6 |
 | Wording of an Inquiry | Chronicler model | §10.9 |
 | Genesis questions; the world files; for each domain its canon, observations and starting entity files; the general canon | Chronicler model | §10.8 |
 
@@ -989,7 +990,7 @@ The user's replies to the system's own questions are choices in a choice block (
 
 2. **Late boundary trips.** Resetting the tick to the raising agent's commit is the one exception to fix-forward (§10.9).
 3. **Preflight rulings.** A decree may define what a boundary leaves open, and may introduce a technique outright, without confirmation (§9.2).
-4. **Explore rulings.** History questions never trigger Detail; Recall takes no prompt number; stale files are disclosed (§10.6).
+4. **Explore rulings.** An Explore that changes no file takes no prompt number and leaves no trace; a question about the past is answered as not recorded, never invented (§10.6).
 5. **Foreign commits.** A commit on `master` that the Chronicler did not make blocks the next prompt (§10.2). The alternative is to let such commits pass.
 6. **Counters.** Tick, decree and Inquiry numbers are stored in `state.yaml`; the alternative is to derive them from file names.
 7. **Numbers.** Every cap and budget in §7.3, §10.3 and §13 is a starting value.
@@ -1075,7 +1076,7 @@ Next actions
   - Buttons: Proceed and Back. While the years field has not been clicked, Proceed reads "Let the Chronicler decide".
   - On Proceed the span is checked: a span of all zeros, or one above 1,000,000 years (the error is "The time span is too long"), shows an error under the fields and nothing runs.
 - **Intervene** shows "Describe the intervention" and a field (not empty), with Proceed and Back. Proceed shows Choose time span as for Observe, with its own Back to the description.
-- **Explore** shows a field (not empty) with Proceed and Back. A clarifying question (§10.6) appears in the response with an answer field (not empty) and Send.
+- **Explore** shows a field (not empty) with Proceed and Back. A clarifying question (§10.6) appears in the response with an answer field (not empty) and Send. The reply marks detail that the question newly established.
 - **Undo** shows the dialog "This action will erase the previous step progress. Are you sure?". It is disabled when the only live prompt is Genesis.
 - Back returns to the four action buttons. While a step is paused, only Explore and Undo can be chosen.
 
@@ -1104,7 +1105,6 @@ A Debug button on any selected message that has a response: a small square butto
 - each sub-agent call: agent, mode, start, duration, seconds waiting on the model, input and output tokens, the files of its minimal set, the files of its `dossier.own` with their reasons, its foreign paths, its extra reads with their class, its failed reads with the reason, the files it wrote and whether they merged, and any lint or validation errors. The log (§17.1) and the Debug view draw these lists from one shared formatter, so they show the same text. A debug entry written before the dossier, foreign and failed-read lists existed shows those cells empty;
 - each Chronicler model call: kind, duration, tokens;
 - the app's moves: files archived, revived and restored;
-- for Recall, the files read, from `.git/chronicler/app.log`.
 
 The Genesis message has no action of its own in the log, so Genesis saves its call log (every Chronicler call and the starting audit) in `.git/chronicler/genesis-debug.json` just before it commits, and the Genesis message takes its debug entries from that file when the world is first opened. A world made before this file existed shows an empty list.
 

@@ -205,7 +205,6 @@ SELF_REFERENCES = {
     "Chronicler-end_of_tick-prompt.md": ["as described above"],
     "Chronicler-genesis-fix-prompt.md": ["a number above the highest", "the format below"],
     "Chronicler-explore_answer-prompt.md": ["The examples below"],
-    "Chronicler-recall-prompt.md": ['"Questions about a pass" below', "(see above)", "The examples below"],
     "Chronicler-span-prompt.md": ["on the scale below", "(see above)"],
     "Continuity-preflight-prompt.md": ["cases below", "four sources above", "Every key below"],
     "Continuity-audit-prompt.md": ["the Genesis audit, below", "listed above", "Genesis audit above",

@@ -117,7 +117,7 @@ def test_pending_block_is_scrolled_into_view(qtbot, window, world_view, fake_ses
 def test_explore_waiting_text_follows_the_work(qtbot, world_view, fake_session):
     release = threading.Event()
     world_view.run_action("explore", lambda: release.wait(10) or fake_session.messages.last())
-    world_view.runner.progress.emit({"kind": "chronicler", "call": "recall"})
+    world_view.runner.progress.emit({"kind": "chronicler", "call": "explore_answer"})
     qtbot.waitUntil(lambda: world_view.waiting_label.text() == "The Chronicler ponders over your question...")
     world_view.runner.progress.emit({"kind": "agent", "role": "economy", "mode": "explore"})
     qtbot.waitUntil(lambda: world_view.waiting_label.text() == "The Chronicler thinks about economy...")

@@ -101,7 +101,7 @@ def test_plan3_limits():
 
 def test_easy_chronicler_calls_default_to_haiku():
     from chronicler.config import DEFAULT_MODELS, chronicler_model_key
-    for kind in ("intake", "span", "recall", "explore_answer"):
+    for kind in ("intake", "span", "explore_answer"):
         assert DEFAULT_MODELS[chronicler_model_key(kind)] == "claude-haiku-5-5"
     assert DEFAULT_MODELS["chronicler"] == "claude-sonnet-5-5"
     assert chronicler_model_key("chronicle") not in DEFAULT_MODELS

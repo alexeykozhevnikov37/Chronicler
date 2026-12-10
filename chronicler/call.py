@@ -173,7 +173,8 @@ def _now() -> str:
 
 
 def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[str],
-                   dossier_foreign: list[str], mode: str = "tick") -> CallRecord:
+                   dossier_foreign: list[str], mode: str = "tick", *,
+                   read_only: bool = False) -> CallRecord:
     cfg, repo, limits = ctx.cfg, ctx.repo, ctx.cfg.limits
     main_w, agent_w = cfg.repo / cfg.world_rel, cfg.agent / cfg.world_rel
     end = str(ctx.period.end)
@@ -189,7 +190,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
     base = repo.start_call(name)
     try:
         minimal = minimal_set(role, dossier_own, dossier_foreign, shared=shared_files(agent_w))
-        box = ToolBox(role, agent_w, minimal, mode, limits)
+        box = ToolBox(role, agent_w, minimal, mode, limits, read_only=read_only)
         session = AgentSession(ctx.client, cfg.models[role], load_system_prompt(cfg.prompts_dir, role, mode, cfg.units),
                                box, limits, cfg.effort.get(role), output_schema=REPORT_SCHEMA,
                                stop=ctx.stop)

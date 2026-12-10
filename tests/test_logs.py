@@ -114,11 +114,10 @@ def test_call_sections_old_entry():
     assert all(v == [] for v in call_sections({}).values())
 
 
-def test_call_sections_voluntary_reads_skip_minimal_and_tolerate_recall():
+def test_call_sections_voluntary_reads_skip_minimal():
     from chronicler.logs import call_sections
     e = {"minimal": ["x.md"], "reads": [{"path": "x.md", "class": "own"}, {"path": "y.md", "class": "own"}]}
     assert call_sections(e)["voluntary reads"] == ["y.md (own)"]
-    assert call_sections({"kind": "recall", "reads": ["a.md", "b.md"]})["voluntary reads"] == ["a.md", "b.md"]
 
 
 def test_log_call_writes_file_lists_on_indented_lines(log_file):

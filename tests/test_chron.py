@@ -2,10 +2,8 @@ import pytest
 
 from chronicler.chron import KINDS, ask, context, prompt_path
 from chronicler.config import PROMPTS_DIR
-from chronicler.index import build_index
 from chronicler.runner import CallFailed
 from chronicler.state import load_state, save_state
-from chronicler.tools import RecallTools, ToolError
 from tests.fakes import FakeClient, chron_json, payload_of, scripted_agent
 
 SCHEMA = {"type": "object", "properties": {"x": {"type": "integer"}}, "required": ["x"],
@@ -68,24 +66,6 @@ def test_image_block(app):
     assert blocks[1]["type"] == "image" and blocks[1]["source"]["media_type"] == "image/png"
 
 
-def test_recall_tools_policy(world):
-    from chronicler.textio import write_text
-
-    for rel in ("ticks/0001.md", "_archive/factions/x.md", "genesis/x.md", "chronicle/P-0001-100-01-01.md"):
-        write_text(world / rel, "text\n")
-    t = RecallTools(world, build_index(world), allow_ticks=False)
-    assert "karth" in t.find("The Grain Kingdom") and t.read_file("factions/karth.md")
-    assert t.read_file("canon/general.md") and t.read_file("technology/general.yaml") is not None
-    assert t.read_file("chronicle/P-0001-100-01-01.md") == "text\n"
-    for bad in ("state.yaml", "ticks/0001.md", "_archive/factions/x.md", "genesis/x.md", "../x",
-                str(world / "canon" / "general.md"), "..\\state.yaml", "_archive\\factions\\x.md", "C:/x/canon/general.md"):
-        with pytest.raises(ToolError):
-            t.read_file(bad)
-    assert t.read_file("factions\\karth.md") == t.read_file("factions/karth.md")
-    assert t.reads[0] == "factions/karth.md" and "ticks/0001.md" not in t.reads
-    assert RecallTools(world, build_index(world), allow_ticks=True).read_file("ticks/0001.md") == "text\n"
-
-
 def test_context_has_no_pause(app):
     s = load_state(app.main_world); s.paused = {"inquiry": {"question": "q"}}; save_state(app.main_world, s)
     c = context(app.main_world)
@@ -101,7 +81,7 @@ def test_prompts_exist():
 def test_roll_tool_validates_and_stays_in_range():
     import random
 
-    from chronicler.tools import RollTool
+    from chronicler.tools import RollTool, ToolError
 
     r = RollTool(random.Random(1))
     assert all(2 <= int(r.roll_rnd(2, 6)) <= 6 for _ in range(50)) and r.roll_rnd(4, 4) == "4"
@@ -128,25 +108,8 @@ def test_roll_tool_loop(app):
     assert second["messages"][-1]["content"][0]["content"] == "5"
 
 
-def test_recall_tool_loop(app):
-    from tests.fakes import response, text, tool
-
-    def script(kw):
-        if len(kw["messages"]) == 1:
-            return [response(tool("find", {"name": "karth"}, "t1"), stop="tool_use")]
-        return [response(text('{"x": 1}'))]
-
-    app.client = FakeClient(lambda kw: script(kw)[0])
-    tools = RecallTools(app.main_world, build_index(app.main_world), allow_ticks=False)
-    out = ask(app.env, "recall", {}, SCHEMA, tools=tools)
-    first, second = app.client.calls
-    assert out == {"x": 1} and [t["name"] for t in first["tools"]] == ["find", "read_file"]
-    result = second["messages"][-1]["content"][0]
-    assert result["tool_use_id"] == "t1" and "karth" in result["content"]
-
-
 @pytest.mark.parametrize("kind,model", [("span", "claude-haiku-5-5"), ("intake", "claude-haiku-5-5"),
-                                        ("recall", "claude-haiku-5-5"), ("chronicle", "claude-sonnet-5-5")])
+                                        ("explore_answer", "claude-haiku-5-5"), ("chronicle", "claude-sonnet-5-5")])
 def test_ask_uses_the_model_of_its_kind(app, kind, model):
     app.client = FakeClient(scripted_agent({f"chronicler:{kind}": lambda kw: [chron_json({"x": 1})]}))
     ask(app.env, kind, {"q": 1}, SCHEMA)

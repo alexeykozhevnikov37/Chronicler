@@ -10,8 +10,7 @@ import anthropic
 from .config import Limits
 from .roles import DOMAIN_ROLES
 from .schemas import api_schema
-from .tools import (RECALL_TOOL_SCHEMAS, ROLL_TOOL_SCHEMA, RecallTools, RollTool, ToolBox,
-                    ToolError, render_minimal, tool_schemas)
+from .tools import ROLL_TOOL_SCHEMA, RollTool, ToolBox, ToolError, render_minimal, tool_schemas
 
 CUT_OFF_TOOL = ("Your output was cut off before this call was complete. Nothing was run. "
                 "Repeat it, writing fewer files per turn.")
@@ -190,20 +189,16 @@ class AgentSession(_Session):
 
 
 class ChronSession(_Session):
-    """One Chronicler conversation: structured answers, with recall tools when given (§15)."""
+    """One Chronicler conversation: structured answers, with the dice when given (§15)."""
 
     def __init__(self, client, model: str, system: str, limits: Limits,
                  effort: str | None = None, stop: Callable[[], bool] | None = None,
-                 tools: RecallTools | None = None, roll: RollTool | None = None,
-                 max_tokens: int | None = None):
+                 roll: RollTool | None = None, max_tokens: int | None = None):
         super().__init__(client, model, system, limits, effort, None, stop, max_tokens)
-        self.tools = tools
         self.roll = roll
 
     def _tool_schemas(self) -> list[dict] | None:
-        schemas = (list(RECALL_TOOL_SCHEMAS) if self.tools is not None else []) \
-            + ([ROLL_TOOL_SCHEMA] if self.roll is not None else [])
-        return schemas or None
+        return [ROLL_TOOL_SCHEMA] if self.roll is not None else None
 
     def ask(self, content: str | list[dict], schema: dict | None) -> str:
         self.started = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -216,16 +211,6 @@ class ChronSession(_Session):
             raise ToolError(f"Unknown tool: {name}")
         if name == "roll_rnd" and self.roll is not None:
             return self.roll.roll_rnd(args.get("a"), args.get("b"))
-        if self.tools is None:
-            raise ToolError(f"Unknown tool: {name}")
-        if name == "find":
-            if not isinstance(args.get("name"), str):
-                raise ToolError("find needs a string 'name'.")
-            return self.tools.find(args["name"])
-        if name == "read_file":
-            if not isinstance(args.get("path"), str):
-                raise ToolError("read_file needs a string 'path'.")
-            return self.tools.read_file(args["path"])
         raise ToolError(f"Unknown tool: {name}")
 
 
