@@ -203,7 +203,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
                 return None, [str(e)]
             known = set(ctx.index.active) | set(ctx.index.tombstones)
             known |= {Path(p).stem for p in box.written if owner_of(p) is not None}
-            return validate_report(data, role=role, pass_id=ctx.pass_id, mode=mode, period=ctx.period,
+            return validate_report(data, mode=mode, period=ctx.period,
                                    cal=ctx.cal, ran_before=ctx.ran, pending_ids=pending, limits=limits,
                                    known_ids=known)
 

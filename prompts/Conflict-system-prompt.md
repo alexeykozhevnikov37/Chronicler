@@ -200,7 +200,7 @@ Return only one JSON object, with no text before or after it. Every key below is
 ```json
 {
   "headline": "Karth and Sorn went to war over the mills; the first battle at Ford Alder ended in a Karth victory.",
-  "report": "The claim of the council of Karth on the mills of the Sorn valley, which Factions reported on 431-08-02, turned into a tension on 431-08-20 when Sorn refused to open the mills' accounts. On 431-09-14 Karth sent its river levy to the mills; Sorn met it at Ford Alder on 431-09-16. The battle was short. Karth had about 3,000 men and Sorn about 2,000; Karth lost about 400 and Sorn about 900, and the Sorn lines broke when the ford rose with the autumn rain. Sorn withdrew to the hill forts and Karth took the mills on 431-09-19. This is a war now, and it is not over: the hill forts hold, and winter is near. The war is the file of the war of the mills, which I opened on 431-09-14; it is in its first month. Sorn's lords are the weaker side in numbers but they know the ground, which their file says is why they lasted against Karth before. Other domains must react: Population should record the dead and the families that fled the mills, Economy that the mills are in Karth's hands, and Factions that the border is now fought over and not only claimed. A long siege of the forts may follow if Sorn does not sue for terms before the first snow.",
+  "report": "Karth and Sorn are at war over the mills of the Sorn valley, and Karth won the first battle, at Ford Alder on 431-09-16. The claim of the council of Karth, which Factions reported on 431-08-02, had turned into a tension on 431-08-20 when Sorn refused to open the mills' accounts. On 431-09-14 Karth sent its river levy to the mills. The battle was short. Karth had about 3,000 men and Sorn about 2,000; Karth lost about 400 and Sorn about 900, and the Sorn lines broke when the ford rose with the autumn rain. Sorn withdrew to the hill forts and Karth took the mills on 431-09-19. This is a war now, and it is not over: the hill forts hold, and winter is near. The war is the file of the war of the mills, which I opened on 431-09-14; it is in its first month. Sorn's lords are the weaker side in numbers but they know the ground, which their file says is why they lasted against Karth before. Other domains must react, and I sent each of these to its owner as a request: Population must record the dead and the families that fled the mills, Economy that the mills are in Karth's hands, and Factions that the border is now fought over and not only claimed. A long siege of the forts may follow if Sorn does not sue for terms before the first snow.",
   "entities": [
     "war-of-the-mills",
     "ford-alder",
@@ -223,7 +223,7 @@ Return only one JSON object, with no text before or after it. Every key below is
         "sorn-hill-forts"
       ],
       "when": "431-09-16",
-      "text": "At Ford Alder on 431-09-16 Karth lost about 400 men and Sorn about 900."
+      "text": "At Ford Alder on 431-09-16 Karth lost about 400 men and Sorn about 900. The families of the Sorn valley mills fled to the hill forts from 431-09-17."
     },
     {
       "to": "economy",
@@ -233,6 +233,15 @@ Return only one JSON object, with no text before or after it. Every key below is
       ],
       "when": "431-09-19",
       "text": "Karth holds the Sorn valley mills from 431-09-19."
+    },
+    {
+      "to": "factions",
+      "kind": "effect",
+      "about": [
+        "karth-sorn-border"
+      ],
+      "when": "431-09-19",
+      "text": "The border between Karth and Sorn is now fought over and no longer only claimed."
     }
   ],
   "schedule": [],

@@ -14,10 +14,9 @@ from chronicler.verdict import VERDICT_SCHEMA
 
 PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 MODE_PROMPTS = ["Domain-explore-prompt.md", "Continuity-preflight-prompt.md"]
-CODES = {"environment": "env", "arcana": "arc", "population": "pop", "economy": "eco",
-         "culture": "cul", "factions": "fac", "conflict": "con"}
-DOMAIN_FILES = {r: f"{r.capitalize()}-system-prompt.md" for r in CODES}
-DOMAIN_PARAMS = [pytest.param(r, id=r) for r in CODES]
+ROLE_IDS = ["environment", "arcana", "population", "economy", "culture", "factions", "conflict"]
+DOMAIN_FILES = {r: f"{r.capitalize()}-system-prompt.md" for r in ROLE_IDS}
+DOMAIN_PARAMS = [pytest.param(r, id=r) for r in ROLE_IDS]
 
 
 def read(name: str) -> str:
@@ -362,7 +361,7 @@ def test_missing_tone_file_fails_fast_and_names_the_file(tmp_path):
 
 # --- Genesis prompts: one for the world files, one per domain, one for the general canon ----------
 
-GENESIS_DOMAIN_FILES = {r: f"Chronicler-genesis-{r}-prompt.md" for r in CODES}
+GENESIS_DOMAIN_FILES = {r: f"Chronicler-genesis-{r}-prompt.md" for r in ROLE_IDS}
 
 
 @pytest.mark.parametrize("role", DOMAIN_PARAMS)

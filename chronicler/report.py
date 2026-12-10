@@ -84,7 +84,7 @@ def _text(v) -> bool:
     return bool(v.strip())
 
 
-def validate_report(data: dict, *, role: str, pass_id: str, mode: str, period: Period | None,
+def validate_report(data: dict, *, mode: str, period: Period | None,
                     cal: Calendar, ran_before: list[str],
                     pending_ids: set[str], limits: Limits,
                     known_ids: set[str] | None = None) -> tuple[Report | None, list[str]]:

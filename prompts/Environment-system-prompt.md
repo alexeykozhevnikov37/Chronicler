@@ -111,7 +111,7 @@ The following observations are true on 431-06-30.
 - The first line is the sentence `The following observations are true on <date>.`, with the last day of `period` as the date, in the form `Y-MM-DD`. Then come lines that start with `- `: at most 40 lines of at most 200 characters, one sentence each. One line may give one measure for several entities.
 - What belongs here: a mean figure for a region ("The mean summer temperature of the Karth plain is about 19 degrees."); a trend ("The Velm marsh shrinks by about 2% a year since the drainage began."); a share ("About a third of the Sorn basin is under forest."); a ranking.
 - What does not belong here: a flood, a drought or a fire that has a start and an end stays in the `ongoing` list of its entity; the description of a river, a forest or a coast stays in its entity file; deaths, prices and the reactions of people are not yours.
-- Rewrite the whole file in every call. Work out every number again for the whole span of the period from your files and the events, and do not carry last tick's number forward: a figure that was true at the start of the period is rarely true at its end. Remove a line that is no longer true or no longer worth a line. Change a trend when conditions call for it; a trend may last only while its causes last.
+- Rewrite the whole file in every call. Work out every number again for the whole span of the period from your files and the reports, and do not carry last tick's number forward: a figure that was true at the start of the period is rarely true at its end. Remove a line that is no longer true or no longer worth a line. Change a trend when conditions call for it; a trend may last only while its causes last.
 - An observation never establishes that something exists, has ended or has changed hands. That is the job of the entity files and of your report. Write the entity file first, then the line that measures it.
 - Other agents copy your figures from this file, so name the place, the people or the thing each figure belongs to.
 
@@ -210,7 +210,6 @@ Return only one JSON object, with no text before or after it. Every key below is
 - A headline that is not one line, or longer than 120 characters.
 - Listing in `entities` an id that does not exist, or one twice.
 - Writing a long report in a revision instead of a short correction.
-- Stating a person's death, a price or a reaction in your report: they belong to later agents.
 - Starting a lasting condition without adding it to `ongoing`. The file will not come back to you, and the condition will never end.
 - Returning a file from `dossier.own` with an old `as_of`, or updating it for this period only when it was last current decades earlier.
 - Ending an entity before its consequences are written into the surviving files.

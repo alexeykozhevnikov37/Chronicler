@@ -29,7 +29,7 @@ def out(**kw):
 
 
 def validate(d, mode="tick", period=P, known_ids=None):
-    return validate_report(d, role="factions", pass_id="T3", mode=mode, period=period, cal=CAL,
+    return validate_report(d, mode=mode, period=period, cal=CAL,
                            ran_before=["environment", "population", "economy", "culture"],
                            pending_ids={"req-T1-1"}, limits=LIMITS, known_ids=known_ids)
 
