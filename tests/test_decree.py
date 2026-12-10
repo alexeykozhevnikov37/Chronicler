@@ -21,7 +21,7 @@ def test_timed_decree_lives_for_its_tick(app):
     assert all(b["mandatory"][0]["id"] == "D-1" and b["mandatory"][0]["kind"] == "timed" for b in tick1)
     assert [c for c in app.client.calls if role_of(c) == "continuity" and brief_of(c)["mode"] == "preflight"] == []
     assert r.tick.period.end == parse_date("140-01-01") and load_state(app.main_world).counters["decree"] == 2
-    assert app.repo._m("log", "--format=%s", "P-0001..P-0002").count("| decrees D-1") == 1
+    assert "\n".join(app.repo.subjects("P-0001..P-0002")).count("| decrees D-1") == 1
 
 
 def test_replaces_go_into_the_item(app):

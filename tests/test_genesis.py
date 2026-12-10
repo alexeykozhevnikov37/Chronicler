@@ -190,7 +190,7 @@ def test_confirm_creates_world(settings, client_for):
     assert not (r.local_dir / GENESIS_MARKER).exists() and [x.id for x in list_worlds(settings)] == ["valdoria"]
     assert read_text(w / "world_notes.md") == "- [n-01] Name places plainly. (source: P-0001)\n"
     assert (w / "index.yaml").exists() and (r.agent / "world.yaml").exists()
-    assert r._m("log", "-1", "--format=%s").strip() == "[valdoria] P1 100-01-01 | genesis"
+    assert r.last_subject() == "[valdoria] P1 100-01-01 | genesis"
     assert load_yaml(read_text(w / "ticks/P-0001-genesis.md").split("---\n")[1])["paused"] is False
     assert b"\r" not in (w / "canon/general.md").read_bytes()
 

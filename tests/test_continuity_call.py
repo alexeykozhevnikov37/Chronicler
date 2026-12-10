@@ -15,7 +15,7 @@ def test_audit_merges_canon_and_returns_verdict(ctx):
     v, rec = run_continuity_call(ctx, {"mode": "audit"}, "audit", changed_domains=["economy"],
                                  roles_in_pass=["economy"], mandatory_ids=set())
     assert v.result == "pass" and rec.merged == ["canon/general.md"] and rec.commit
-    assert ctx.repo._m("log", "-1", "--format=%s").strip().endswith("| Continuity: pass")
+    assert ctx.repo.last_subject().endswith("| Continuity: pass")
     assert ctx.ran == [] and ctx.repo.call_branches() == []
 
 

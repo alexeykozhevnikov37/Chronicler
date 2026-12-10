@@ -23,7 +23,7 @@ def test_failed_tick_abandons_prompt(app):
     with pytest.raises(StepError, match="Economy failed"):
         run_step(app, Span(years=10))
     assert app.repo.head() == head and app.repo.live_prompts() == live
-    assert not app.repo._m("status", "--porcelain").strip()
+    assert app.repo.is_clean()
     assert app.repo.call_branches() == []
 
 
@@ -60,7 +60,7 @@ def test_note_inside_prompt_and_rewound(app):
     app.client = FakeClient(scripted_agent(quiet_all()))
     note = NoteChange("- [n-01] Name towns in the old tongue. (source: P-0002)\n", "Noted.")
     r = run_step(app, Span(years=1), note=note)
-    subjects = app.repo._m("log", "--format=%s", f"P-0001..P-{r.prompt:04d}").splitlines()
+    subjects = app.repo.subjects(f"P-0001..P-{r.prompt:04d}")
     assert any(s.endswith("| note") for s in subjects)
     assert "old tongue" in brief_of([c for c in app.client.calls if role_of(c) == "economy"][0])["world_notes"]
     app.repo.rewind()
@@ -77,7 +77,7 @@ def test_last_span_and_hooks(app):
     assert s.last_span == {"years": 60, "months": 0, "days": 0} and s.open_threads == "after 1"
     assert seen == [(1, {"years": 60, "months": 0, "days": 0})]
     assert r.tick.period.end == WorldDate(160, 1, 1)
-    assert app.repo._m("log", "-1", "--format=%s").strip() == "[testia] P2 160-01-01 | end of step"
+    assert app.repo.last_subject() == "[testia] P2 160-01-01 | end of step"
     assert app.repo.head() == app.repo.head("P-0002")
 
 
@@ -105,7 +105,7 @@ def test_end_of_step_failure_abandons_prompt(app, exc):
     with pytest.raises(StepError, match="Chronicler failed") if isinstance(exc, CallFailed) else pytest.raises(Stopped):
         run_step(app, Span(years=10))
     assert app.repo.head() == head and app.repo.live_prompts() == live
-    assert load_state(app.main_world).last_span is None and not app.repo._m("status", "--porcelain").strip()
+    assert load_state(app.main_world).last_span is None and app.repo.is_clean()
 
 
 def test_end_of_step_failure_abandons_intervention(app):

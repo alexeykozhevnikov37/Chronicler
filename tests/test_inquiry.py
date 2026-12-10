@@ -164,7 +164,7 @@ def test_late_trip_resets_to_raising_agent(app):
     assert r.paused["inquiry"]["question"] == "Late boundary trip by Population on b-1."
     assert "Population: The highlands are settled." in r.paused["lead_up"]
     answer_inquiry(app, Answer("define", "The clans rule."))
-    assert any("reset tick to before Population" in s for s in app.repo._m("log", "--format=%s").splitlines())
+    assert any("reset tick to before Population" in s for s in app.repo.subjects())
     pops = [brief_of(c) for c in app.client.calls if is_first_turn(c) and role_of(c) == "population"]
     assert len(pops) == 2 and pops[1]["mandatory"][-1]["id"] == "I-1" and "revision" not in pops[1]
     record = (app.main_world / "ticks/0001.md").read_text(encoding="utf-8")

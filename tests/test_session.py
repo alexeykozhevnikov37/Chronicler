@@ -66,7 +66,7 @@ def test_inquiry_options_never_recorded(session):
     m = session.answer_inquiry(Choice(1, "The clans rule."))
     assert m.state == "done" and m.parts[-2].chosen["option"] == 1
     repo = session.app.repo
-    blob = repo._m("log", "-p", "--format=%s%n%b", "--all")
+    blob = repo.history_text()
     assert not any(s in blob for s in ("SECRET-A", "SECRET-B", "SECRET-C"))
     later = session.app.client.calls[[kind_of(c) for c in session.app.client.calls].index("inquiry_block") + 1:]
     assert not any("SECRET" in json.dumps(c["messages"], default=vars) for c in later)

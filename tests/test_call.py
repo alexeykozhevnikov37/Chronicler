@@ -46,7 +46,7 @@ def test_call_merges_and_files(ctx):
         schedule=[{"date": "112-01-01", "about": ["karth"], "what": "Council elections."}])}))
     rec = run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
     assert rec.merged == ["factions/karth.md", OBS] and ctx.repo.call_branches() == []
-    assert ctx.repo._m("log", "-1", "--format=%s").startswith("[testia] T1 110-01-01 | Factions:")
+    assert ctx.repo.last_subject().startswith("[testia] T1 110-01-01 | Factions:")
     assert ctx.inbox.pending_for("population")[0].text == "Levy of 500 men."
     assert ctx.inbox.pending_for("population")[0].source == rec.name
     assert ctx.state.schedule[0]["by"] == "factions" and ctx.index.active["karth"].as_of == "110-01-01"
@@ -83,7 +83,7 @@ def test_failed_call_leaves_master_and_folder_clean(ctx):
         run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
     assert e.value.reason == "invalid_report"
     assert ctx.repo.head() == head and ctx.repo.call_branches() == []
-    assert not ctx.repo._a("status", "--porcelain").strip()
+    assert ctx.repo.is_clean(agent=True)
 
 
 def _write(files, path, summary):
@@ -256,7 +256,7 @@ def test_tick_call_writes_its_report_file(ctx):
     rf = load_report(ctx.repo.main / W, "factions")
     assert rf.headline == "Karth raises levies." and rf.tick == 1 and rf.entities == ["karth"]
     assert rf.period == {"from": "100-01-02", "to": "110-01-01"}
-    assert ctx.repo._m("log", "-1", "--format=%s").strip().endswith("Factions: Karth raises levies.")
+    assert ctx.repo.last_subject().endswith("Factions: Karth raises levies.")
 
 
 def test_second_call_appends_a_correction(ctx):

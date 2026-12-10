@@ -163,6 +163,23 @@ class Repo:
     def _dirty(self, cwd) -> bool:
         return bool(_git(cwd, "status", "--porcelain").strip())
 
+    def subjects(self, rev_range: str = "HEAD") -> list[str]:
+        """Commit subjects, newest first: one ref (it and its ancestors) or `a..b`."""
+        return self._m("log", "--format=%s", rev_range).splitlines()
+
+    def last_subject(self) -> str:
+        return self._m("log", "-1", "--format=%s").strip()
+
+    def is_clean(self, agent: bool = False) -> bool:
+        return not self._dirty(self.agent if agent else self.main)
+
+    def commit_count(self, rev_range: str) -> int:
+        return int(self._m("rev-list", "--count", rev_range).strip())
+
+    def history_text(self) -> str:
+        """Subjects, bodies and patches of every commit on every ref."""
+        return self._m("log", "-p", "--format=%s%n%b", "--all")
+
     def _commit_all(self, cwd, message: str) -> str | None:
         if not self._dirty(cwd):   # one query instead of add + diff when nothing changed
             return None

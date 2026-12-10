@@ -34,7 +34,7 @@ def test_restore_tree_at_the_root_keeps_git_and_local_files(root_repo):
     head = root_repo.restore_tree(base, "", "reset")
     assert head is not None and not (root_repo.main / "factions" / "new.md").exists()
     assert (root_repo.main / "world.yaml").exists() and (root_repo.local_dir / "keep.txt").exists()
-    assert root_repo._m("status", "--porcelain").strip() == ""
+    assert root_repo.is_clean()
     assert root_repo.restore_tree(base, "", "again") is None
 
 

@@ -19,5 +19,6 @@ packages = ["chronicler", "chronicler.ui"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["git: needs real git; skipped by default after Task 5"]
 tmp_path_retention_policy = "none"
 tmp_path_retention_count = 0

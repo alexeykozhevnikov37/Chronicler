@@ -64,7 +64,7 @@ def test_one_step_one_tick(app):
     st = load_state(app.main_world)
     assert st.date == "110-01-01" and st.counters["tick"] == 2
     assert read_recent(app.main_world, 2, 1)[0]["tick"] == 1
-    subjects = app.repo._m("log", "--format=%s").splitlines()
+    subjects = app.repo.subjects()
     assert "[testia] T1 110-01-01 | start" in subjects
     assert subjects[0] == "[testia] P2 110-01-01 | end of step"
     assert subjects[1] == "[testia] T1 110-01-01 | end of tick"
