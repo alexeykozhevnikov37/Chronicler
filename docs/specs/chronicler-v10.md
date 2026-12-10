@@ -64,7 +64,7 @@ Canon is kept in six files (§7.3). Population and Conflict have no canon file o
 The moving figures of a domain (headcounts, prices, output, rates, shares, the sizes of forces) live in that domain's observations file (§7.10). Population is the only source of headcounts, through `observations/population.md`; every other agent copies a headcount from there.
 
 - Arcana is skipped when `magic` is `none`.
-- The model for each role is configuration. Defaults: domain agents (1–7) on Claude Haiku 5.5 (`claude-haiku-5-5`); Continuity and the Chronicler model on Claude Sonnet 5.5 (`claude-sonnet-5-5`). The simple Chronicler calls (intake, span, recall) default to Haiku 5.5; any kind of Chronicler call can be given its own model (`chronicler_<kind>`). Every system prompt file is checked when the application starts, and a missing one stops it.
+- The model for each role is configuration. Defaults: domain agents (1–7) on Claude Haiku 5.5 (`claude-haiku-5-5`); Continuity and the Chronicler model on Claude Sonnet 5.5 (`claude-sonnet-5-5`). The simple Chronicler calls (intake, span, recall) default to Haiku 5.5; the choice of requests for second calls (§10.3 step 3) uses the Chronicler model's main model; any kind of Chronicler call can be given its own model (`chronicler_<kind>`). Every system prompt file is checked when the application starts, and a missing one stops it.
 - A sub-agent never calls another agent and never runs git.
 
 Domain boundaries:

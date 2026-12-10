@@ -90,6 +90,7 @@ class TickState:
     moves: dict = field(default_factory=lambda: {"archived": [], "revived": [], "restored": []})
     mode: str = "tick"   # "explore" for a Detail pass
     question: str | None = None   # the user's question of a Detail pass
+    offered: list[dict] = field(default_factory=list)   # requests the Chronicler already chose among: `id`, `from`
     log_start: int = 0   # runtime only: `len(app.call_log)` when the tick starts or continues
 
     def to_dict(self) -> dict:
@@ -101,7 +102,7 @@ class TickState:
             "start_active": self.start_active, "next_role": self.next_role, "notes": self.notes,
             "revivals": self.revivals, "verdict": self.verdict, "done": self.done,
             "agents_done": self.agents_done, "spent": self.spent, "moves": self.moves,
-            "mode": self.mode, "question": self.question,
+            "mode": self.mode, "question": self.question, "offered": self.offered,
         })
 
     @classmethod
@@ -117,7 +118,7 @@ class TickState:
                    verdict=d.get("verdict"), done=list(d["done"] or []),
                    agents_done=bool(d.get("agents_done", False)), spent=int(d.get("spent", 0)),
                    moves=_moves(d.get("moves")), mode=str(d.get("mode") or "tick"),
-                   question=d.get("question"))
+                   question=d.get("question"), offered=list(d.get("offered") or []))
 
 
 @dataclass
@@ -268,10 +269,12 @@ def run_agents(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> list
 def run_followups(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> None:
     """Call again, once each, the earlier agents whose requests the Chronicler chose (§10.3 step 3)."""
     limits = app.cfg.limits
-    items = ctx.inbox.raised_in(ts.tick, ctx.ran)
+    seen = {o["id"] for o in ts.offered}
+    items = [i for i in ctx.inbox.raised_in(ts.tick, ctx.ran) if i.id not in seen]
     if not items or app.followups is None:
         return
     ids = set(app.followups(ts, ctx, items))
+    ts.offered += [{"id": i.id, "from": i.from_} for i in items]
     recent = _recent(app, ts)
     called = 0
     for role in ts.roles:
@@ -495,6 +498,8 @@ def cut_before(ts: TickState, role: str) -> None:
     ts.agents_done = False
     ts.verdict = None
     ts.revivals = []
+    # Requests of the agents that run again are written anew, under the same ids.
+    ts.offered = [o for o in ts.offered if o["from"] in before]
     ts.spent = len(ts.done)   # the kept calls are the only ones that count; `call_no` keeps growing
 
 

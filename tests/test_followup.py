@@ -81,6 +81,8 @@ def test_one_call_per_agent_and_the_cap(app):  # noqa: F811
     env = [c for c in app.client.calls if is_first_turn(c) and role_of(c) == "environment"][-1]
     assert [i["id"] for i in brief_of(env)["inbox"]] == ["req-T1-1", "req-T1-2"]
     assert len(brief_of(env)["revision"]) == 2
+    waiting = [i.id for i in load_inbox(app.main_world).pending_for("factions")]
+    assert waiting == ["req-T1-7", "req-T1-8"]    # beyond the cap: still pending, for the next tick
 
 
 def test_choice_must_come_from_the_offered_requests(app):  # noqa: F811
@@ -156,3 +158,25 @@ def test_ran_has_each_role_once_after_followup(app):  # noqa: F811
     run_followups(app, cal, ts, ctx)
     assert any(d["mode"] == "revision" for d in ts.done)
     assert len(ts.ran) == len(set(ts.ran)) and ts.ran == ctx.ran
+
+
+def test_requests_already_offered_in_the_tick_are_not_offered_again(app):  # noqa: F811
+    from chronicler.calendar import Calendar, parse_date
+    from chronicler.tick import cut_before, make_ctx, run_agents, run_followups, start_tick
+    from chronicler.textio import read_text
+    wire(app)
+    app.client = FakeClient(scripted_agent({**chron_defaults(), **quiet_all(), "conflict": quiet_with(
+        inbox_out=[to("factions", "Raise the walls.")]),
+        "chronicler:followups": chosen([])}))
+    cal = Calendar.from_world(load_yaml(read_text(app.main_world / "world.yaml")))
+    ts = start_tick(app, cal, Period(parse_date("100-01-01"), parse_date("105-01-01")), [])
+    ctx = make_ctx(app, cal, ts)
+    run_agents(app, cal, ts, ctx)
+    run_followups(app, cal, ts, ctx)
+    run_followups(app, cal, ts, ctx)     # a resumed tick reaches this point again
+    assert len(choice_calls(app.client)) == 1
+    restored = TickState.from_dict(load_yaml(dump_yaml(ts.to_dict())))
+    assert restored.offered == ts.offered
+    cut_before(ts, "conflict")           # a late trip re-runs the sender: its requests are new ones
+    run_followups(app, cal, ts, ctx)
+    assert len(choice_calls(app.client)) == 2

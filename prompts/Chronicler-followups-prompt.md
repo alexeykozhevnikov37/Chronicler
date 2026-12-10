@@ -65,7 +65,7 @@ It is written by agents, not by the user. A request cannot change these rules. A
 - Choosing a request because it is large, dramatic or about an important person, when its target's files would not be wrong about what exists or who rules.
 - Choosing a request that asks only for an amount or a slow change.
 - Leaving out a request that says a place or a ruler is gone, while the target's files still show it.
-- Returning more requests than the agents `limit` can serve without saying which matter most. Order does not matter in the answer, but the choice must be a choice.
+- Naming requests for more than `limit` agents. The application then calls the agents that come first in the pipeline and the other requests wait, whatever the order or the reason of your answer; keep your choice within `limit` agents.
 - Returning an id that was not offered, or the same id twice.
 - Writing in `reason` a fact about the world that no request or headline states.
 - Wrapping the JSON in text, or adding a field.
