@@ -345,7 +345,7 @@ Reading a later agent's file means reading last tick's state.
 | `narration` | Density and tone adjustments from the user | On request |
 | `ongoing_shown` | The most important ongoing conditions for the status line (§17.3): at most 7, each with `entity` and `what`, chosen by the Chronicler model from the `ongoing` items of active entities | End of each tick |
 | `last_span` | The span of the last step, as `years`, `months`, `days` | End of each step |
-| `texture_pool` | Up to 10 unused minor events with their event ids. An item leaves when used or after 10 ticks. | End of each tick |
+| `texture_pool` | Up to 10 unused lines of colour, each copied closely from a report of the tick it was added (at most `summary_chars` characters), as `{id, text, added_tick}`. The app gives each line an id `tx-T<tick>-<n>`. An item leaves when used or after 10 ticks. | End of each tick |
 | `schedule` | Future events already determined, each with `date`, `about` and `what` | After each call |
 | `paused` | Set while a step waits on an Inquiry (§10.9) | At pause and resume |
 | `counters` | Next tick, decree and Inquiry numbers | When an id is taken |
@@ -386,7 +386,7 @@ It is written before the audit. Nothing reads old records by default; Recall sea
 
 ### 7.8 Chronicle
 
-One entry per step, named by the prompt that completed it. Its frontmatter lists the prompts and the tick covered and `facts_used`; the app checks that every id resolves. The Chronicler model is given the last two entries.
+One entry per step, named by the prompt that completed it. Its frontmatter lists the prompts and the tick covered and `facts_used`; the app checks that every id resolves: `facts_used` holds entity ids (active or tombstoned) and canon ids, and no others. The Chronicler model is given the last two entries and the reports of the tick (§7.11), with their corrections.
 
 Entry 0, `chronicle/P-0001-<start date>.md`, is written at Genesis and holds the prolog from the confirmed sheet. `world.yaml` does not carry it, so it is not loaded into every agent's context.
 
@@ -694,7 +694,7 @@ The tick:
 2. **Agents 1–7 in order.** For each: build the dossier and the brief, run the call (§10.1), and pause if the report lists an Inquiry (§10.9).
 3. **Follow-up round.** The app collects the urgent requests addressed to agents that have already run and serves at most 3, one per agent, highest importance first, each as a `revision` call. Requests raised in a follow-up are ordinary. Unserved urgent requests wait for the next tick.
 4. **Audit.** Build the packet, call Continuity, merge its branch, record the verdict and apply it (§9.1).
-5. **End.** The Chronicler model writes the tick digest and open threads and picks texture; the app advances `date`, ages the texture pool and commits.
+5. **End.** The Chronicler model reads this tick's reports with their corrections and the verdict notes, writes the tick digest and open threads and copies texture lines from the reports; the app advances `date`, ages the texture pool and commits.
 
 After the tick: the Chronicler model writes the chronicle entry; the app checks `facts_used`, tags `P-NNNN`, pushes when there is a remote, and shows the narrative as the message's response.
 
@@ -857,14 +857,14 @@ The note takes effect from the next call. It does not rename or rewrite what alr
 
 The Chronicler model writes one chronicle entry per step, and the app shows it as the narrative.
 
-- **Spine:** the events that drive the step, in order, mostly importance 4–5 plus any tied to open threads.
-- **Margins:** minor events and flavour as background, about a quarter of the text, adjustable in `narration`.
-- **Hindsight** is allowed only along a real `caused_by` link.
+- **Spine:** what the reports of the tick say drove the step, in order, the most weighty first, plus anything tied to open threads. The Chronicler model reads the reports with their corrections, not event lists.
+- **Margins:** the smaller matters in the reports and flavour as background, about a quarter of the text, adjustable in `narration`.
+- **Hindsight** is allowed only along a cause that a report states.
 - **Narrator rule:** wording and order are free. Names, numbers and causes come only from reports and files.
 - **Coloring:** light, sound, weather in season, gesture and the mood of a crowd need no source if they assert no name, number, cause or motive and nothing a later step could contradict. Coloring is never evidence and never goes into `facts_used`.
-- **Scenes:** every event that deserves it is rendered concretely, as many as the step needs; margins and long spans are summarised. A quiet step says what stayed the same and carries the texture pool and the traits.
+- **Scenes:** every matter that deserves it is rendered concretely, as many as the step needs; margins and long spans are summarised. A quiet step says what stayed the same and carries the texture pool.
 - **Tone:** the user's tone setting (§17.8) names a guideline file `tone/Tone-<tone>.md`, outside `prompts/`; for `other` the guideline is the user's one-line note. When it has text, the app puts it before the chronicle input; the prolog follows the same guideline. The setting may change at any time, in any world; it applies to the calls that start after the change, and no world stores it.
-- **Traits:** the app adds the `traits` (`what`, `because`) of the active entities named in the events' `affects` to the chronicle input; a claim built on one cites the entity id in `facts_used`. A tombstoned or ended entity brings none.
+- **Traits:** the app adds no traits to the chronicle input. A claim built on an entity's file cites the entity id in `facts_used`.
 - The narrative never suggests the user's next action.
 - World effects do not depend on narration. Agents record consequences whether or not they are told.
 

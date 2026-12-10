@@ -20,11 +20,11 @@ def test_schedule_due(world):
 
 def test_texture(world):
     s = load_state(world)
-    s.texture_pool = [{"event": f"e{i}", "text": "t", "added_tick": i} for i in range(1, 15)]
+    s.texture_pool = [{"id": f"tx-T{i}-1", "text": "t", "added_tick": i} for i in range(1, 15)]
     s.age_texture(tick=14, limits=Limits())
     assert len(s.texture_pool) == 10 and s.texture_pool[0]["added_tick"] == 5
-    s.use_texture(["e14"])
-    assert all(t["event"] != "e14" for t in s.texture_pool)
+    s.use_texture(["tx-T14-1"])
+    assert all(t["id"] != "tx-T14-1" for t in s.texture_pool)
 
 def test_last_span_and_ongoing_shown_roundtrip(world):
     s = load_state(world)

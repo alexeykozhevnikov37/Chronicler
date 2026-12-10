@@ -46,9 +46,9 @@ class State:
         kept.sort(key=lambda t: t["added_tick"])
         self.texture_pool = kept[-limits.texture_pool:] if limits.texture_pool > 0 else []
 
-    def use_texture(self, event_ids: list[str]) -> None:
-        used = set(event_ids)
-        self.texture_pool = [t for t in self.texture_pool if t["event"] not in used]
+    def use_texture(self, ids: list[str]) -> None:
+        used = set(ids)
+        self.texture_pool = [t for t in self.texture_pool if t["id"] not in used]
 
 
 def load_state(world: Path) -> State:
