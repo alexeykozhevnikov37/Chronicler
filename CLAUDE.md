@@ -17,6 +17,6 @@ A Python app that simulates an imaginary world through time with language models
 - Text files are UTF-8, use `\n` and end with a newline.
 - A change of behavior edits the spec section it touches in the same commit.
 - Run the tests with `python -m pytest tests -q`. UI tests run offscreen and need no display.
-- Navigate the codebase only using Serena tools. Don't use Grep or Read for that. If Serena is not activated, immediately escalate it to the user.
-- If you are about to use Grep or Read for code-related tasks. Can it be done with Serena tools? If so, use Serena tool. If not, use something else.
+- Read, search and edit code only with Serena tools. Never use Read, Grep or Edit on code files. Markdown (spec, prompts, plans) is read with Read.
+- If Serena cannot be used on the code you are working on, stop. This covers Serena not being activated and Serena not seeing the files, for example in a git worktree that its project ignores. Do not read or change the code by any other means; escalate to the user immediately and wait.
 - Write a new text in CLAUDE.md only if it is useful for the majority of tasks in the project.
