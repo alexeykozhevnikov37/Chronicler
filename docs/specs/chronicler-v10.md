@@ -3,7 +3,7 @@
 A Python desktop application that advances an imaginary world through time with the help of language models, stores it in a git repository and reports it to the user as narrative history.
 Items marked [Open] are collected in §16. All numbers are starting values to tune and live in configuration.
 
-Changes from v9 in brief: a step is always one tick, however long its span; the Chronicler is a desktop application (§17) in which the user picks an action (Observe, Intervene, Explore, Undo) instead of typing commands; each world is its own git repository and the remote is optional; a span of zero is never allowed, so there is no zero-time decree; an Inquiry offers the user's own answer and three generated ones, and an unclear answer is sent back; a decree that needs confirmation is settled the same way; Explore may ask one clarifying question; Genesis ends with a confirmation sheet and a prolog; call timings are recorded. Plan 9 changed how the world is kept and told: canon is kept in six files and holds only what stays true; the moving figures of each domain live in observations files; an agent's account of a period is a free-text report with a headline and the ids of the entities it is about, and the app keeps the latest report of each agent as a file, so there are no events; the requests that must be applied in the same tick are chosen by the Chronicler model; Genesis writes the world in nine calls; and Explore is answered by one or two domain agents, with no separate recall call. `docs/specs/UI-spec.txt` is the source of these changes; where it and v9 disagreed, it won.
+Changes from v9 in brief: a step is always one tick, however long its span; the Chronicler is a desktop application (§17) in which the user picks an action (Observe, Intervene, Explore, Undo) instead of typing commands; each world is its own git repository and the remote is optional; a span of zero is never allowed, so there is no zero-time decree; an Inquiry offers the user's own answer and three generated ones, and an unclear answer is sent back; a decree that needs confirmation is settled the same way; Explore may ask one clarifying question; Genesis ends with a confirmation sheet and a prolog; call timings are recorded. `docs/specs/UI-spec.txt` is the source of these changes; where it and v9 disagreed, it won. Plan 9 changed how the world is kept and told: canon is kept in six files and holds only what stays true; the moving figures of each domain live in observations files; an agent's account of a period is a free-text report with a headline and the ids of the entities it is about, and the app keeps the latest report of each agent as a file, so there are no events; the requests that must be applied in the same tick are chosen by the Chronicler model; Genesis writes the world in nine calls; and Explore is answered by one or two domain agents, with no separate recall call.
 
 ---
 
@@ -64,7 +64,7 @@ Canon is kept in six files (§7.3). Population and Conflict have no canon file o
 The moving figures of a domain (headcounts, prices, output, rates, shares, the sizes of forces) live in that domain's observations file (§7.10). Population is the only source of headcounts, through `observations/population.md`; every other agent copies a headcount from there.
 
 - Arcana is skipped when `magic` is `none`.
-- The model for each role is configuration. Defaults: domain agents (1–7) on Claude Haiku 5.5 (`claude-haiku-5-5`); Continuity and the Chronicler model on Claude Sonnet 5.5 (`claude-sonnet-5-5`). The simple Chronicler calls (intake, span and the reply of Explore) default to Haiku 5.5; the choice of requests for second calls (§10.3 step 3) uses the Chronicler model's own model, the same as the other Chronicler calls without a setting of their own; any kind of Chronicler call can be given its own model (`chronicler_<kind>`). Every system prompt file is checked when the application starts, and a missing one stops it.
+- The model for each role is configuration. Defaults: domain agents (1–7) on Claude Haiku 5.5 (`claude-haiku-5-5`); Continuity and the Chronicler model on Claude Sonnet 5.5 (`claude-sonnet-5-5`). The simple Chronicler calls (intake, span and the reply of Explore) default to Haiku 5.5; the choice of requests for second calls (§10.3 step 3) uses the same model as the other Chronicler calls; any kind of Chronicler call can be given its own model (`chronicler_<kind>`). Every system prompt file is checked when the application starts, and a missing one stops it.
 - A sub-agent never calls another agent and never runs git.
 
 Domain boundaries:
@@ -360,6 +360,7 @@ Item fields: `id`, `from`, `to`, `kind`, `about`, `when`, `source`, `text`, `cre
 | `effect` | An agent's report | Change your files because of what I did |
 | `due` | The schedule | Something you scheduled has come due |
 | `unlink` | The archive sweep | An entity you link to has ended |
+| `violation` | The audit | A ruling of the audit that was not fixed; fix the named file as the ruling states |
 
 Rules:
 
@@ -412,7 +413,11 @@ The following observations are true on 431-06-30.
 - **Format:** the first line is the sentence `The following observations are true on <date>.`, with a date in the form `Y-MM-DD`. Then come lines that start with `- `: at most `Limits.observations_max` (40) lines, each at most `Limits.observation_chars` (200) characters, one sentence each. A line may list one measure for several entities.
 - **Content:** facts of the owner's domain that move. They may be about one entity or about the whole domain. A condition with a start and an end that belongs to one entity stays in that entity's `ongoing` list.
 - **Writing:** the owner rewrites the whole file in every tick call. It works out every number again for the whole span and does not carry it over; it removes a line that is no longer true or no longer worth a line; it changes a trend when conditions call for it (a trend may last while its causes last); and it writes the header with the last day of the period. Only the owner writes the file. At Genesis each domain call writes its first file, dated the start date; the statistics of a known world at its start date go here.
-- **Lint:** in a tick call of a domain agent the file of that agent must exist, its header must carry the last day of the period, and the format and the caps must hold. A failure gets the usual lint revision; this is what forces the rewrite. The rule looks only at the file of the agent that was called: the files of agents that have not yet run in the tick keep their older date. A revision call, which continues a simulated period, does not have to write the file again. In an explore call the file may not be created, the header must stay as it is and at most `Limits.explore_observation_rows` (1) line may change, where a reworded line counts once. The check of the whole world (Genesis) validates every file and compares its header with the date in `state.yaml`; a world with no observations files passes it.
+- **Lint:**
+  - In a tick call of a domain agent the file of that agent must exist, its header must carry the last day of the period, and the format and the caps must hold. A failure gets the usual lint revision; this is what forces the rewrite. The rule looks only at the file of the agent that was called: the files of agents that have not yet run in the tick keep their older date.
+  - A revision call, which continues a simulated period, does not have to write the file again.
+  - In an explore call the file may not be created, the header must stay as it is and at most `Limits.explore_observation_rows` (1) line may change, where a reworded line counts once.
+  - The check of the whole world (Genesis) validates every file and compares its header with the date in `state.yaml`; a world with no observations files passes it.
 - **Reading:** every domain agent starts every call with all the observations files that exist, in pipeline order. The header shows which were written in this tick (by agents that ran earlier) and which in the last one.
 - **Standing:** an observation is the owner's statement of a figure, and other agents copy figures from it. It never establishes that something exists, has ended or has changed hands; that is the job of the entity files.
 - **Not read:** no Chronicler model call reads these files. Continuity does not read them: they are not in its minimal set or its packet, and its tools refuse them. They are not audited. A change to one is not a change of its domain, so it does not make Continuity read that domain's canon and technology files. A figure reaches the narrative only through a report.
@@ -443,7 +448,7 @@ The levy was 400 men, not 500. This replaces the figure in the first paragraph.
 
 - **Format:** YAML frontmatter with the role, the tick, the period (`from` and `to`), the headline and the entity ids, then the text of the report. Each correction follows under a `## Correction` heading, in the order it was made. The file ends with a newline.
 - **Writing:** only the app writes these files, never an agent. After a tick call the app writes the file with the report as returned (after the lint revisions, the last valid report). A zero-time pass writes no report file, and neither does an explore call or a Genesis call, so the files always describe the last tick that moved time.
-- **Corrections:** a second call of the same role in the same tick (a follow-up, an audit fix, an Inquiry answer) returns a short correction: what changed, and which earlier statement it replaces. The app appends its text to the file under a `## Correction` heading and adds its entity ids to the list, without repeats. The summary and the narrative read the corrections, and a correction wins over the text it replaces. A lint revision continues the same conversation and returns the whole report again, which replaces the first report; it is not a correction. A second call in a later tick starts a new file.
+- **Corrections:** a second call of the same role in the same tick (a follow-up, an audit fix, an Inquiry answer) returns a short correction: what changed, and which earlier statement it replaces. The app appends its text to the file under a `## Correction` heading and adds its entity ids to the list, without repeats. The summary and the narrative read the corrections, and a correction wins over the text it replaces. A lint revision continues the same conversation and returns the whole report again, which replaces the first report; it is not a correction. A second call in a later tick starts a new file. In the rare case that a role's first call in a tick is a second call (a `revision`), the app writes a new report file whose text is that correction, and the role's tick call, if it comes, replaces it.
 - **Reading:** every domain agent starts a tick call with all the report files that exist, in pipeline order, its own included. Economy therefore reads this tick's reports of Environment, Arcana and Population, the last tick's reports of Culture, Factions and Conflict, and its own last report.
 - **Not read:** Continuity does not read the files: they are not in its minimal set, and its tools refuse the folder. Continuity gets the reports of the pass in its packet. The index ignores the folder.
 - **Access:** a domain agent reads all of them and writes none (§8.4, §12). The app writes them and they are committed with the next commit of the main folder.
@@ -468,7 +473,7 @@ The levy was 400 men, not 500. This replaces the figure in the first paragraph.
 | `recently_ended` | Relevant tombstones from the last 5 ticks |
 | `revision` | Filled in a narrow call: errors to fix or items to apply |
 | `question`, `date` | Explore only |
-| `answers` | Explore only, when an agent was asked before this one: the answers of those agents, each with its `role` and its `answer` |
+| `answers` | Explore only, in the agent's first call, when an agent was asked before this one: the answers of those agents, each with its `role` and its `answer` |
 | `paused` | Explore only: `true` when the call may not write, because a step is paused (§10.6) |
 
 ### 8.2 Brief for Continuity
@@ -506,8 +511,10 @@ A sub-agent reaches files only through three tools, and a domain agent has a fou
 |---|---|
 | `read_necessary_files` | Returns the role's minimal set in one result. The app inserts this call and its result into the conversation at the start of every call; the agent does not choose whether to call it. |
 | `read_files(paths)` | Returns `{files: {path: text}, errors: {path: reason}}` for the paths given. Each path passes the role's policy and the world-folder check on its own: a path that fails appears in `errors` only and the others are returned. At most `Limits.tool_batch_files` paths per call; there is no limit on the number of calls. |
-| `list_files(folder)` | Domain agents only; Continuity does not have it. `folder` is one of the seven domain folders; any other value is an error result. Returns one line per active entity file of that folder, `<path> | <name> | <type>`, sorted by path, or `(no files)` for an empty folder. A file whose frontmatter cannot be parsed is listed by its path alone. The folder is read from the agent folder, so a file the agent wrote in the same call is listed. Archived files are not listed. In an `explore` call (§8.6) the folder may also be `chronicle`, which lists the chronicle entries by path, or `_archive/<the agent's own folder>`, which lists the agent's archived files as `<path> | <name> | <type>`; the match is exact, so no other path, no other role's archive and nothing with `..`, a backslash or a leading `/` is accepted. In any other call both are refused. A listing is not a read: it is not written to the read log and does not make a file a seed (§10.4). |
+| `list_files(folder)` | Domain agents only; Continuity does not have it. `folder` is one of the seven domain folders; any other value is an error result. Returns one line per active entity file of that folder, `<path> | <name> | <type>`, sorted by path, or `(no files)` for an empty folder. A file whose frontmatter cannot be parsed is listed by its path alone. The folder is read from the agent folder, so a file the agent wrote in the same call is listed. Archived files are not listed. A listing is not a read: it is not written to the read log and does not make a file a seed (§10.4). |
 | `write_files(files)` | Writes a batch of whole files, each `{path, content}`, inside the role's write area. The batch is all or nothing: the app checks every entry first (path, write area, content is a string, no path twice, the distinct-file cap of a revision or Explore call counted over the whole batch, no writes in a preflight call) and writes nothing if any entry fails; the error names every bad entry. At most `Limits.tool_batch_files` files per call. |
+
+In an explore call (§8.6) `list_files` also accepts `chronicle`, which lists the chronicle entries by path, and `_archive/<the agent's own folder>`, which lists the agent's archived files as `<path> | <name> | <type>`. The match is exact: no other path, no other role's archive and nothing with `..`, a backslash or a leading `/` is accepted, and any other path is refused. In any other call both are refused.
 
 Minimal set:
 
@@ -520,7 +527,7 @@ Policy:
 |---|---|---|
 | Domain agent | Its minimal set, any active entity file of any domain, every observations file and every report file; in an `explore` call also the chronicle entries (`chronicle/<x>.md`) and the archived files of its own folder (`_archive/<its folder>/<x>.md`) | Its own folder, its own technology file, its own observations file; no report file |
 | Continuity | All canon, all technology, any active entity file, `_archive/`; no observations file, no report file | `canon/`, `technology/general.yaml` |
-| No sub-agent | `world_notes.md` (its text is in the brief), `state.yaml`, `inbox.yaml`, `index.yaml`, `ticks/`, `chronicle/`, `genesis/` | Anything else |
+| No sub-agent | `world_notes.md` (its text is in the brief), `state.yaml`, `inbox.yaml`, `index.yaml`, `ticks/`, `chronicle/` (except in an explore call, as the row for a domain agent says), `genesis/` | Anything else |
 
 Read log:
 
@@ -677,7 +684,7 @@ A call that fails outright is handled by §10.10.
 | Undo | Rewind (§10.7) | None |
 | A choice in an Inquiry block | Answer to the Inquiry (§10.9) | Preflight |
 
-While `paused` is set, the World screen offers only the Inquiry block and Explore, which then runs read-only: the agents answer from what is recorded and may not write (§10.6).
+While `paused` is set, the World screen offers only the Inquiry block, Explore and Undo; Explore then runs read-only: the agents answer from what is recorded and may not write (§10.6).
 
 **Span.** The user enters years, months and days, as whole numbers (§17.3). A span with every part zero or empty is never valid. A span left empty is chosen by the Chronicler model. The span of a step is at least 1 day and at most 1,000,000 years in every world (`Limits.span_min_days`, `Limits.span_max_years`). Either way the span is checked before anything runs; a span above the longest is refused with "The time span is too long" and nothing runs.
 
@@ -833,7 +840,7 @@ An Inquiry is raised only when the simulation needs a fact that only the user ca
    The brief and the options are stored only in the message log (§17.4).
 4. **Answer.** While the answer is weighed, the World screen shows "The Chronicler thinks about Fate". Options 1–3 are a definition: it is preflighted (§9.2). `unclear`, `declined` or `needs_confirmation` returns to the same Inquiry block, with the same brief and options, and Continuity's `notes` as the error; `needs_confirmation` here does not open a confirmation block, the user rewrites or picks another option. Option 4 is a veto: what was about to happen does not happen and the boundary stays open; it is not preflighted.
 5. **Resume.** The answer becomes a mandatory item. For a definition, the raising agent applies it in a `revision` call; for a veto, no call is made. The tick continues with the agents after it. The audit records the answer and, for a definition, resolves the boundary.
-5. **Late trip.** Continuity names the `agent` whose call crossed the boundary and the `boundary`. After the answer, the tick is reset to the commit before that agent's call, which takes that agent's report file back with it, and re-run from there. [Open]
+6. **Late trip.** Continuity names the `agent` whose call crossed the boundary and the `boundary`. After the answer, the tick is reset to the commit before that agent's call, which takes that agent's report file back with it, and re-run from there. [Open]
 
 ### 10.10 A call that fails outright
 
@@ -937,11 +944,10 @@ At Genesis the Chronicler model also writes the first version of `world.yaml`, c
 | Request left unanswered | 3 ticks, then a violation |
 | `recently_ended` | Last 5 ticks |
 | `revision` call / `explore` call | 3 files / 5 files written |
-| Explore | 2 domain agents, 1 revision each, 2 audits |
-| Genesis | 1 image, 3 questions before the first sheet and 3 after each denial, 9 calls for the files (world, 7 domains, general canon; 8 in a world without magic), 40 entity files per domain call, 1 correction of the files |
+| Explore | 1 clarifying question; 2 domain agents; for the whole pass 1 revision after the first audit, then a second audit |
+| Genesis | 1 image, 3 questions before the first sheet and 3 after each denial, 9 calls for the files (world, 7 domains, general canon; 8 in a world without magic), 40 entity files per domain call, 1 correction after the lint and 1 after the audit |
 | Choice block | Brief of 3 sentences; 3 generated options of 200 characters each |
 | Confirmation block | 1 more preflight per chosen text |
-| Explore | 1 clarifying question |
 | Status line | 7 ongoing items shown |
 | Load world list | 5 rows visible before it scrolls |
 | Calls per tick | See §10.3 |
@@ -975,7 +981,7 @@ Model calls. This list is closed: anything not on it is code.
 | Audit, preflight | Continuity | §9 |
 | Intake of an Intervene text | Chronicler model | §10.2 |
 | Span choice, when the user left the span empty | Chronicler model | §10.2 |
-| Brief and generated options of an Inquiry block, a confirmation block or a decree-cap block | Chronicler model | §10.9, §10.5 |
+| Brief and generated options of an Inquiry block or a confirmation block | Chronicler model | §10.9, §10.5 |
 | Explore clarifying question | Chronicler model | §10.6 |
 | Choice of the requests applied in the same tick | Chronicler model | §10.3 step 3 |
 | Tick digest, open threads, texture lines, the ongoing conditions shown in the status line | Chronicler model | End of each tick |
