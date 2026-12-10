@@ -22,8 +22,8 @@ def test_findings(world):
     (world / "factions/karth.md").write_text((world / "factions/karth.md").read_text(encoding="utf-8")
                                              + "Heir of old-king.\n", encoding="utf-8")
     ib = Inbox()
-    ib.add(1, "conflict", "factions", "effect", [], "100-01-01", "x", False, "t")
-    ib.add(3, "continuity", "economy", "violation", [], "100-01-01", "x", False, "t")
+    ib.add(1, "conflict", "factions", "effect", [], "100-01-01", "x", "t")
+    ib.add(3, "continuity", "economy", "violation", [], "100-01-01", "x", "t")
     f = mechanical_findings(world, ix, ib, 4, WorldDate(110, 1, 1), Limits(), ["factions/karth.md"])
     assert f["expired"] == ["d-2"] and f["orphaned"] == ["d-3"] and f["pinned"] == ["p-1"]
     assert f["tombstone_mentions"] == [{"path": "factions/karth.md", "id": "old-king"}]
@@ -101,7 +101,7 @@ def _packet(ctx, ix, calls):
 
 
 def test_packet_calls_pending_and_ordering(ctx):  # noqa: F811
-    ctx.inbox.add(1, "conflict", "factions", "effect", ["karth"], "100-01-01", "x", True, "Do it.")
+    ctx.inbox.add(1, "conflict", "factions", "effect", ["karth"], "100-01-01", "x", "Do it.")
     calls = [_summary("factions", ["factions/karth.md"], None, "a"),
              _summary("continuity", [], None, "b"), _summary("economy", ["x"], None, "c"),
              _summary("culture", [], None, "d")]
@@ -110,7 +110,7 @@ def test_packet_calls_pending_and_ordering(ctx):  # noqa: F811
     assert [c["name"] for c in p["calls"]] == ["a", "c", "d"]
     assert all(c["diff"] == "" for c in p["calls"])
     assert p["pending"] == [{"id": "req-T1-1", "from": "conflict", "to": "factions", "kind": "effect",
-                             "about": ["karth"], "when": "100-01-01", "urgent": True, "text": "Do it."}]
+                             "about": ["karth"], "when": "100-01-01", "text": "Do it."}]
 
 
 def test_about_status_ended_and_tombstone(world):

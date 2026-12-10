@@ -52,14 +52,6 @@ def test_retry_then_success_and_double_failure(ctx):
     assert (e.value.role, e.value.reason) == ("economy", "api")
 
 
-def test_ordinary_files_requests_not_urgent(ctx):
-    ctx.ran[:] = ["population"]
-    ctx.client = FakeClient(scripted_agent({"factions": quiet_with(inbox_out=[
-        {"to": "population", "kind": "effect", "about": ["karth-city"], "when": "105-01-01", "urgent": True, "text": "Now."}])}))
-    run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [], ordinary=True)
-    assert ctx.inbox.pending_for("population")[0].urgent is False
-
-
 def test_revision_mode_caps_own_files(ctx):
     ctx.client = FakeClient(scripted_agent({"factions": lambda f, kw: [
         response(tool("write_files", {"files": [{"path": f"factions/f{i}.md", "content": "x\n"}

@@ -1,4 +1,4 @@
-"""inbox.yaml: requests between agents (§7.6) and follow-up selection (§10.3)."""
+"""inbox.yaml: requests between agents (§7.6) and the requests a second call may serve (§10.3)."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -21,7 +21,6 @@ class InboxItem:
     about: list[str]
     when: str
     source: str
-    urgent: bool
     text: str
     created_tick: int
     status: str = "pending"
@@ -33,7 +32,7 @@ class Inbox:
     items: list[InboxItem] = field(default_factory=list)
 
     def add(self, tick: int, from_: str, to: str, kind: str, about: list[str],
-            when: str, source: str, urgent: bool, text: str) -> InboxItem:
+            when: str, source: str, text: str) -> InboxItem:
         if kind not in KINDS:
             raise ValueError(f"unknown inbox kind: {kind}")
         if to not in ROLES:
@@ -52,7 +51,7 @@ class Inbox:
         used = [int(i.id[len(prefix):]) for i in self.items
                 if i.id.startswith(prefix) and i.id[len(prefix):].isdigit()]
         item = InboxItem(f"{prefix}{max(used, default=0) + 1}", from_, to, kind, list(about),
-                         when, source, bool(urgent), text, tick)
+                         when, source, text, tick)
         self.items.append(item)
         return item
 
@@ -68,17 +67,10 @@ class Inbox:
                 return
         raise KeyError(id)
 
-    def urgent_for_followup(self, already_ran: list[str], importance: dict[str, int],
-                            max_calls: int = 3) -> list[InboxItem]:
-        best: dict[str, InboxItem] = {}
-        for i in self.items:
-            if i.status != "pending" or not i.urgent or i.to not in already_ran:
-                continue
-            cur = best.get(i.to)
-            if cur is None or importance.get(i.id, 0) > importance.get(cur.id, 0):
-                best[i.to] = i
-        ranked = sorted(best.values(), key=lambda i: -importance.get(i.id, 0))
-        return ranked[:max_calls]
+    def raised_in(self, tick: int, ran: list[str]) -> list[InboxItem]:
+        """Pending requests of kind `effect` created in `tick` whose target has already run."""
+        return [i for i in self.items if i.status == "pending" and i.kind == "effect"
+                and i.created_tick == tick and i.to in ran]
 
     def overdue(self, tick: int, limits: Limits) -> list[InboxItem]:
         return [i for i in self.items
@@ -92,7 +84,7 @@ def load_inbox(world: Path) -> Inbox:
         InboxItem(
             id=str(d["id"]), from_=str(d["from"]), to=str(d["to"]), kind=str(d["kind"]),
             about=list(d.get("about") or []), when=str(d.get("when", "")),
-            source=str(d.get("source", "")), urgent=bool(d.get("urgent", False)),
+            source=str(d.get("source", "")),
             text=str(d.get("text", "")), created_tick=int(d["created_tick"]),
             status=str(d.get("status", "pending")), note=str(d.get("note", "")),
         ) for d in data
@@ -102,7 +94,7 @@ def load_inbox(world: Path) -> Inbox:
 def save_inbox(world: Path, inbox: Inbox) -> None:
     rows = [{
         "id": i.id, "from": i.from_, "to": i.to, "kind": i.kind, "about": i.about,
-        "when": i.when, "source": i.source, "urgent": i.urgent, "text": i.text,
+        "when": i.when, "source": i.source, "text": i.text,
         "created_tick": i.created_tick,
     } for i in inbox.items if i.status == "pending"]
     write_text(Path(world) / "inbox.yaml", dump_yaml(rows))

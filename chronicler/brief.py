@@ -19,7 +19,7 @@ def build_brief(*, role: str, mode: str, cal: Calendar, period: Period | None, m
                    period_dict(cal, period)),
         "mandatory": mandatory,
         "inbox": [{"id": i.id, "from": i.from_, "kind": i.kind, "about": i.about,
-                   "when": i.when, "urgent": i.urgent, "text": i.text} for i in inbox],
+                   "when": i.when, "text": i.text} for i in inbox],
         "open_threads": state.open_threads,
         "last_tick_digest": state.last_tick_digest,
         "world_notes": world_notes,

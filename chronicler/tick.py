@@ -14,7 +14,7 @@ from .chron import ChronEnv
 from .config import AppConfig
 from .dossier import Dossier, DossierItem, build_dossier
 from .gitops import Repo
-from .inbox import load_inbox, save_inbox
+from .inbox import InboxItem, load_inbox, save_inbox
 from .index import archive_sweep, build_index, restore, write_index
 from .packet import build_packet, call_summary, changed_domains
 from .record import CallRecord, PassRecord, ids_in, last_reads, read_recent, write_record
@@ -40,6 +40,8 @@ class App:
     # Plan 4 sets the hooks: the Chronicler model's end-of-tick call and the step's last work.
     end_of_tick: "Callable[[TickState, CallContext], None] | None" = None
     end_of_step: "Callable[[StepState], None] | None" = None
+    # The Chronicler's choice of the requests to apply in the same tick: ids of the chosen items.
+    followups: "Callable[[TickState, CallContext, list[InboxItem]], list[str]] | None" = None
 
     @property
     def env(self) -> ChronEnv:
@@ -169,11 +171,11 @@ def start_tick(app: App, cal: Calendar, period: Period, mandatory: list[dict]) -
         if any(i.status == "pending" and i.kind == "unlink" and i.to == owner and i.about == about
                for i in inbox.items):
             continue
-        inbox.add(tick, "archive", owner, "unlink", about, end, "archive", False,
+        inbox.add(tick, "archive", owner, "unlink", about, end, "archive",
                   f"{ended} has ended; move your link from {linker} to refs.")
     for entry in state.pop_due(period):
         inbox.add(tick, "schedule", entry["by"], "due", list(entry.get("about") or []),
-                  entry["date"], "schedule", False, entry["what"])
+                  entry["date"], "schedule", entry["what"])
     save_inbox(world, inbox)
     save_state(world, state)
     index = build_index(world)
@@ -264,25 +266,34 @@ def run_agents(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> list
 
 
 def run_followups(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> None:
+    """Call again, once each, the earlier agents whose requests the Chronicler chose (§10.3 step 3)."""
     limits = app.cfg.limits
-    items = ctx.inbox.urgent_for_followup(ctx.ran, {}, limits.followups_per_tick)
+    items = ctx.inbox.raised_in(ts.tick, ctx.ran)
+    if not items or app.followups is None:
+        return
+    ids = set(app.followups(ts, ctx, items))
     recent = _recent(app, ts)
-    for item in items:
+    called = 0
+    for role in ts.roles:
+        mine = [i for i in items if i.id in ids and i.to == role]
+        if not mine:
+            continue
+        if called >= limits.followups_per_tick:
+            break
         if ctx.spent + 1 >= limits.calls_per_tick:
             ts.notes.append("call ceiling reached; follow-ups left for the next tick")
             break
-        revision = [f"Apply the urgent request {item.id} now: {item.text}"]
-        brief, dossier = _brief_and_dossier(app, cal, ts, ctx, recent, item.to, [item],
-                                            [], revision)
+        revision = [f"Apply the request {i.id} now: {i.text}" for i in mine]
+        brief, dossier = _brief_and_dossier(app, cal, ts, ctx, recent, role, mine, [], revision)
         own, foreign = [i.path for i in dossier.own], dossier.foreign_paths
         try:
             rec = call_with_retry(
-                ctx, item.to,
-                lambda: run_agent_call(ctx, item.to, brief, own, foreign, mode="revision", ordinary=True),
+                ctx, role, lambda: run_agent_call(ctx, role, brief, own, foreign, mode="revision"),
                 ts.notes)
         finally:
             _sync(ts, ctx)
         _finish_call(ts, ctx, rec)
+        called += 1
 
 
 def run_audit(app: App, cal: Calendar, ts: TickState, ctx: CallContext) -> Verdict:
@@ -352,7 +363,7 @@ def apply_verdict(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
         if not served:
             ctx.inbox.add(ts.tick, "continuity", v["agent"], "violation",
                           [file_id] if file_id else [], str(ts.period.end),
-                          f"audit-{ts.pass_id}", False, text)
+                          f"audit-{ts.pass_id}", text)
     save_inbox(world, ctx.inbox)
     ts.revivals = [r["id"] for r in verdict.revivals if r["approved"]]
     ts.moves["revived"] = _union_ids(ts.moves["revived"], ts.revivals)

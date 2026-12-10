@@ -42,12 +42,13 @@ def test_call_merges_and_files(ctx):
     ctx.ran[:] = ["environment", "population"]
     ctx.client = FakeClient(scripted_agent({"factions": quiet_with(
         inbox_out=[{"to": "population", "kind": "effect", "about": ["karth-city"], "when": "105-01-01",
-                    "urgent": False, "text": "Levy of 500 men."}],
+                    "text": "Levy of 500 men."}],
         schedule=[{"date": "112-01-01", "about": ["karth"], "what": "Council elections."}])}))
     rec = run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
     assert rec.merged == ["factions/karth.md", OBS] and ctx.repo.call_branches() == []
     assert ctx.repo._m("log", "-1", "--format=%s").startswith("[testia] T1 110-01-01 | Factions:")
     assert ctx.inbox.pending_for("population")[0].text == "Levy of 500 men."
+    assert ctx.inbox.pending_for("population")[0].source == rec.name
     assert ctx.state.schedule[0]["by"] == "factions" and ctx.index.active["karth"].as_of == "110-01-01"
     assert ctx.ran[-1] == "factions"
     assert rec.report["inbox_out"][0]["to"] == "population" and rec.turns == 2

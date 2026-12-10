@@ -5,7 +5,7 @@ from .prefs import TONES
 from .roles import DOMAIN_ROLES, ROLES
 
 CHRONICLER_KINDS = ("intake", "span", "inquiry_block", "confirm_block", "end_of_tick", "chronicle",
-                    "explore_route", "recall", "genesis-turn", "genesis-fix",
+                    "followups", "explore_route", "recall", "genesis-turn", "genesis-fix",
                     "genesis-world", "genesis-environment", "genesis-arcana", "genesis-population",
                     "genesis-economy", "genesis-culture", "genesis-factions", "genesis-conflict",
                     "genesis-general-canon")

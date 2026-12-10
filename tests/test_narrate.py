@@ -40,8 +40,9 @@ def test_end_of_tick_gets_the_reports_with_corrections(app):
         return quiet_with(headline="Karth raises levies.", report="Karth levied 500 men.")(files, kw)
 
     app.client = FakeClient(scripted_agent({**quiet_all(), **chron_defaults(), "factions": factions,
+        "chronicler:followups": lambda kw: [chron_json({"apply_now": ["req-T1-1"], "reason": ""})],
         "conflict": quiet_with(inbox_out=[{"to": "factions", "kind": "effect", "about": ["karth"],
-            "when": "105-01-01", "urgent": True, "text": "Check the levy."}])}))
+            "when": "105-01-01", "text": "Check the levy."}])}))
     run_step(app, Span(years=10))
     call = next(c for c in app.client.calls if "KIND=end_of_tick" in c["system"][0]["text"])
     payload = payload_of(call)

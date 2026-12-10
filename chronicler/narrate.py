@@ -7,6 +7,7 @@ from pathlib import Path
 from . import chron
 from .call import CallContext
 from .decree import canon_ids
+from .inbox import InboxItem
 from .index import build_index
 from .record import read_recent
 from .reports import reports_of_tick
@@ -96,6 +97,31 @@ def end_of_tick(app: App, ts: TickState, ctx: CallContext) -> None:
     state.ongoing_shown = [{"entity": i["entity"], "what": i["what"]} for i in shown]
 
 
+_FOLLOWUPS_SCHEMA = {
+    "type": "object", "required": ["apply_now", "reason"], "additionalProperties": False,
+    "properties": {"apply_now": _IDS, "reason": _STR}}
+
+
+def choose_followups(app: App, ts: TickState, ctx: CallContext, items: list[InboxItem]) -> list[str]:
+    """The ids of the requests, among `items`, that must be applied before the tick ends."""
+    world, offered = app.main_world, {i.id for i in items}
+
+    def check(data: dict) -> list[str]:
+        ids = data["apply_now"]
+        errors = [f"apply_now id {i!r} is not one of the offered requests" for i in ids if i not in offered]
+        errors += [f"apply_now lists {i!r} twice" for i in sorted(set(ids)) if ids.count(i) > 1]
+        return errors
+
+    payload = {"context": chron.context(world),
+               "period": {"start": str(ts.period.start), "end": str(ts.period.end)},
+               "requests": [{"id": i.id, "from": i.from_, "to": i.to, "about": i.about,
+                             "when": i.when, "text": i.text} for i in items],
+               "headlines": [{"role": r.role, "headline": r.headline}
+                             for r in reports_of_tick(world, ts.tick)],
+               "limit": app.cfg.limits.followups_per_tick}
+    return chron.ask(app.env, "followups", payload, _FOLLOWUPS_SCHEMA, check=check)["apply_now"]
+
+
 def _entry_path(world: Path, prompt: int, date: str | None = None) -> Path | None:
     if date is not None:
         return world / "chronicle" / f"P-{prompt:04d}-{date}.md"
@@ -136,5 +162,6 @@ def chronicle_text(world: Path, prompt: int) -> str | None:
 
 
 def wire(app: App) -> None:
+    app.followups = partial(choose_followups, app)
     app.end_of_tick = partial(end_of_tick, app)
     app.end_of_step = partial(end_of_step, app)

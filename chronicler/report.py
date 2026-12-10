@@ -33,7 +33,7 @@ REPORT_SCHEMA: dict = _obj(
     inbox_done=_arr(_obj(id=_STR, result={"type": "string", "enum": ["done", "rejected"]}, note=_STR)),
     inbox_out=_arr(_obj(to={"type": "string", "enum": list(DOMAIN_ROLES)},
                         kind={"type": "string", "const": "effect"}, about=_STRS, when=_STR,
-                        urgent={"type": "boolean"}, text=_STR, source=_STR)),
+                        text=_STR)),
     schedule=_arr(_obj(date=_STR, about=_STRS, what=_STR)),
     shared_proposals=_arr(_obj(target={"type": "string", "enum": ["canon", "technology"]},
                                text=_STR, reason=_STR)),
@@ -165,8 +165,6 @@ def validate_report(data: dict, *, role: str, pass_id: str, mode: str, period: P
                           f"({', '.join(ran_before)})")
         date_of(it, "when", p)
         need_text(it, "text", p)
-        if it["source"] and it["source"] not in event_ids:
-            errors.append(f"{p}.source: {it['source']!r} is not an event of this report")
 
     for i, it in enumerate(data["schedule"]):
         p = f"schedule[{i}]"

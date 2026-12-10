@@ -103,7 +103,7 @@ Domain boundaries:
 | Report | The structured output of one agent call. |
 | Event | Something that happened, stated in a report. Later agents receive the relevant ones. |
 | Request | An inbox item asking another owner to change its files. |
-| Follow-up | A short second call of an agent in the same tick, to apply an urgent request. |
+| Follow-up | A short second call of an agent in the same tick, to apply requests the Chronicler model chose. |
 | Main folder | The app's checkout of the repository, always on `master`. |
 | Agent folder | A permanent second worktree of the same repository, in which sub-agents' files are written. |
 | Call branch | The local git branch one agent call works on. |
@@ -354,7 +354,7 @@ A schedule entry that falls within a tick's period becomes a `due` inbox item fo
 
 ### 7.6 `inbox.yaml`
 
-Item fields: `id`, `from`, `to`, `kind`, `about`, `when`, `source`, `urgent`, `text`, `created_tick`.
+Item fields: `id`, `from`, `to`, `kind`, `about`, `when`, `source`, `text`, `created_tick`. `source` is the name of the call whose report wrote the request (for example `T37-4-economy`), or `archive`, `schedule` or `audit-T37` for the app's own items; the app fills it, never the agent.
 
 | Kind | Origin | Meaning |
 |---|---|---|
@@ -365,8 +365,7 @@ Item fields: `id`, `from`, `to`, `kind`, `about`, `when`, `source`, `urgent`, `t
 Rules:
 
 - A request goes only to an agent that ran earlier in the tick. Environment sends none; Conflict may send to all six.
-- An ordinary request is applied in the next tick, dated by `when`.
-- An urgent request is applied in the same tick's follow-up round. It is urgent only if the target's files would otherwise be wrong about who or what exists or is in charge. Amounts are never urgent.
+- A request is applied in the next tick, dated by `when`, unless the Chronicler model chooses it for a second call in the same tick (§10.3 step 3). It chooses only requests without which the target's files would be wrong about what exists or who is in charge when the tick ends. Amounts and slow effects wait. A request not chosen stays pending and appears in the target's brief in the next tick.
 - A pending item appears in its target's brief every tick until the agent answers it `done` or `rejected` with a reason.
 - An item unanswered for 3 ticks becomes a violation. No item is dropped.
 - A pending request excuses a mismatch between files. An effect on an earlier agent's domain with no request is a violation.
@@ -489,7 +488,7 @@ The report is the agent's final message: one JSON object. Its JSON schema is fix
 | `entities` | The ids of the entities the report is about, each listed once. Each must be an active entity, a tombstone or an entity file written in the same call. |
 | `events` | Each with `id`, `date`, `summary`, `caused_by`, `affects`, `importance` (1–5). Stays until the events are removed. |
 | `inbox_done` | Answers to inbox items: `id`, `result` (`done` or `rejected`), `note` |
-| `inbox_out` | Requests: `to`, `kind`, `about`, `when`, `urgent`, `text` |
+| `inbox_out` | Requests: `to`, `kind`, `about`, `when`, `text` |
 | `schedule` | Entries with `date`, `about`, `what` |
 | `shared_proposals` | Entries with `target` (`canon` or `technology`), `text`, `reason`. Also used to ask for a revival. |
 | `inquiries` | A question and the boundary it touches |
@@ -552,7 +551,7 @@ Limits enforced by the tools:
 | Call | For | Limits |
 |---|---|---|
 | `tick` | Normal simulation of a period | — |
-| `tick` with `revision` | Fixing lint errors, applying an audit correction, a follow-up for urgent requests, applying an Inquiry answer. The period is already simulated. | At most 3 files |
+| `tick` with `revision` | Fixing lint errors, applying an audit correction, a second call for the requests the Chronicler model chose, applying an Inquiry answer. The period is already simulated. | At most 3 files |
 | `explore` | Adding description of the present state so a question can be answered | At most 5 files. No events, status changes or technology changes, no new entity files, and no change to `links`, `ongoing` or `as_of`. In the agent's observations file it may change one line and not the header (§7.10); the file counts as one of the 5. |
 | `audit` | Continuity, at the end of every pass | — |
 | `preflight` | Continuity, before a decree or Inquiry answer reaches the agents | No write tool |
@@ -689,7 +688,7 @@ The tick:
 
 1. **Start.** Open the pass record. Rebuild the index, which archives ended entities and restores approved revivals. Move due schedule entries to the inbox. Commit.
 2. **Agents 1–7 in order.** For each: build the dossier and the brief, run the call (§10.1), and pause if the report lists an Inquiry (§10.9).
-3. **Follow-up round.** The app collects the urgent requests addressed to agents that have already run and serves at most 3, one per agent, highest importance first, each as a `revision` call; until the Chronicler model chooses them, every urgent request ranks the same. Requests raised in a follow-up are ordinary. Unserved urgent requests wait for the next tick.
+3. **Second calls.** An agent that runs later may write a request to an agent that ran earlier. When this tick's agents wrote any such request, one Chronicler model call gets those requests (`id`, `from`, `to`, `about`, `when`, `text`), the headlines of this tick's reports and the limit, and returns the ids of the requests that must be applied in this tick: those without which the earlier agent's files would be wrong about what exists or who is in charge when the tick ends. The model may return only offered ids, each once; an answer that breaks this is sent back once. The app calls each earlier agent that has a chosen request once, in pipeline order, as a `revision` call with the chosen requests in its brief, for at most `Limits.followups_per_tick` (3) agents and within the ceiling. A request written during a second call, a request not chosen and a request beyond the limit stay pending until the next tick, where they appear in the earlier agent's brief and their entities enter its dossier. With no request, there is no call.
 4. **Audit.** Build the packet, call Continuity, merge its branch, record the verdict and apply it (§9.1).
 5. **End.** The Chronicler model reads this tick's reports with their corrections and the verdict notes, writes the tick digest and open threads and copies texture lines from the reports; the app advances `date`, ages the texture pool and commits.
 
@@ -700,7 +699,7 @@ Call limits, enforced by the app:
 | Call type | Limit |
 |---|---|
 | Scheduled calls | 8 per tick, 7 without magic |
-| Follow-ups | 1 per agent, 1 round, 3 per tick |
+| Second calls | 1 per agent, 1 round, 3 per tick (`followups_per_tick`) |
 | Revision after the lint | 1 per call |
 | Revision after the audit | 1 per violation, 3 per tick |
 | Inquiries | 2 per step; extra ones are deferred |
@@ -958,19 +957,20 @@ Model calls. This list is closed: anything not on it is code.
 
 | Call | Role | When |
 |---|---|---|
-| Domain simulation, revisions, follow-ups, `explore` | Agents 1–7 | §10.1 |
+| Domain simulation, revisions, second calls, `explore` | Agents 1–7 | §10.1 |
 | Audit, preflight | Continuity | §9 |
 | Intake of an Intervene text | Chronicler model | §10.2 |
 | Span choice, when the user left the span empty | Chronicler model | §10.2 |
 | Brief and generated options of an Inquiry block, a confirmation block or a decree-cap block | Chronicler model | §10.9, §10.5 |
 | Explore clarifying question | Chronicler model | §10.6 |
+| Choice of the requests applied in the same tick | Chronicler model | §10.3 step 3 |
 | Tick digest, open threads, texture picks, the ongoing conditions shown in the status line | Chronicler model | End of each tick |
 | Chronicle entry and narrative | Chronicler model | End of a step |
 | Recall; choice of Explore path and of the owner for Detail | Chronicler model | §10.6 |
 | Wording of an Inquiry | Chronicler model | §10.9 |
 | Genesis questions; the world files; for each domain its canon, observations and starting entity files; the general canon | Chronicler model | §10.8 |
 
-Done by code: checking spans; writing `world_notes.md` from Intake's notes, with its numbering, sources and confirmation line; matching a typed decree reference; date arithmetic; the lock and the guard; every git operation; the order of agents and skipping Arcana; dossier building; brief and packet assembly; the tools and their policies; the read log; report validation; the lint; filing reports; inbox and schedule movement and the 3-tick rule; follow-up selection; call limits; the index, archive sweep and revival moves; mechanical findings for the packet; applying the verdict's revisions; the `facts_used` check; counters; commit subjects; tags; Rewind; failure handling.
+Done by code: checking spans; writing `world_notes.md` from Intake's notes, with its numbering, sources and confirmation line; matching a typed decree reference; date arithmetic; the lock and the guard; every git operation; the order of agents and skipping Arcana; dossier building; brief and packet assembly; the tools and their policies; the read log; report validation; the lint; filing reports; inbox and schedule movement and the 3-tick rule; the second calls themselves (grouping, order, the limit); call limits; the index, archive sweep and revival moves; mechanical findings for the packet; applying the verdict's revisions; the `facts_used` check; counters; commit subjects; tags; Rewind; failure handling.
 
 The user's replies to the system's own questions are choices in a choice block (§17.5) or text. Text that states a fact (an Inquiry answer, a confirmation answer) is judged only by preflight, which may find it `unclear`; text that names a decree to replace is matched by code; text that answers a Genesis or Explore question is read by the Chronicler model that asked it.
 

@@ -226,9 +226,7 @@ Return only one JSON object, with no text before or after it. Every key below is
         "entity-id"
       ],
       "when": "433-09-01",
-      "urgent": false,
-      "text": "...",
-      "source": "evt-T37-cul-1"
+      "text": "..."
     }
   ],
   "schedule": [],
@@ -240,7 +238,7 @@ Return only one JSON object, with no text before or after it. Every key below is
 
 - `events`: `id` is `evt-T<tick>-cul-<n>`. `date` is the day it happened, inside the period. `summary` is one line that stands alone: what, among whom, where, date. `caused_by` lists earlier event ids, including upstream ones. `importance` is 1-5: how much of the world's belief and custom it changes.
 - `inbox_done`: `result` is `done` or `rejected`.
-- `inbox_out`: only to `environment`, `arcana`, `population` or `economy`; leave empty when nothing of theirs must change. `to` is a role id in lowercase. `urgent` is true only if something that agent owns is destroyed or created. `text` is what people did, in terms that agent can apply. `source` is the id of the event in this report that caused the request, or `""`.
+- `inbox_out`: only to `environment`, `arcana`, `population` or `economy`; leave empty when nothing of theirs must change. `to` is a role id in lowercase. `text` is what people did, in terms that agent can apply.
 - `schedule`: each entry has `date`, `about` and `what`; only what is already determined.
 - `shared_proposals`: each entry has `target` (`canon` or `technology`), `text` and `reason`; also how you ask to revive an ended entity.
 - `inquiries`: each entry has the `question`, and the `boundary` id it touches.

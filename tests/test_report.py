@@ -25,8 +25,7 @@ def ok():
 
 
 def out(**kw):
-    d = {"to": "economy", "kind": "effect", "about": [], "when": "105-01-01", "urgent": False,
-         "text": "x", "source": ""}
+    d = {"to": "economy", "kind": "effect", "about": [], "when": "105-01-01", "text": "x"}
     d.update(kw)
     return d
 
@@ -51,10 +50,9 @@ def test_parse_json():
 
 def test_valid_report():
     d = ok()
-    d["inbox_out"] = [out(to="population", about=["karth-city"], text="Levy raised.",
-                          source="evt-T3-fac-1")]
+    d["inbox_out"] = [out(to="population", about=["karth-city"], text="Levy raised.")]
     r, errs = validate(d)
-    assert errs == [] and r.inbox_out[0]["to"] == "population" and r.inbox_out[0]["source"] == "evt-T3-fac-1"
+    assert errs == [] and r.inbox_out[0]["to"] == "population" and set(r.inbox_out[0]) == {"to", "kind", "about", "when", "text"}
     assert r.schedule == [] and r.log == "nothing odd" and r.events == d["events"]
 
 
@@ -92,7 +90,9 @@ def test_schema_is_valid_and_strict():
     (lambda d: d["events"][0].update(extra=1), "events[0]"),
     (lambda d: d.update(inbox_out=[out(to="Population")]), "inbox_out[0].to"),
     (lambda d: d.update(inbox_out=[out(kind="other")]), "inbox_out[0].kind"),
-    (lambda d: d.update(inbox_out=[{k: v for k, v in out().items() if k != "source"}]), "inbox_out[0]"),
+    (lambda d: d.update(inbox_out=[{k: v for k, v in out().items() if k != "text"}]), "inbox_out[0]"),
+    (lambda d: d.update(inbox_out=[out(urgent=True)]), "inbox_out[0]"),
+    (lambda d: d.update(inbox_out=[out(source="")]), "inbox_out[0]"),
     (lambda d: d.update(inbox_done=[{"id": ["req-T1-1"], "result": "done", "note": ""}]), "inbox_done[0].id"),
     (lambda d: d.update(inbox_done=[{"id": "req-T1-1", "result": "maybe", "note": "x"}]), "inbox_done[0].result"),
     (lambda d: d.update(shared_proposals=[{"target": "law", "text": "x", "reason": "y"}]), "shared_proposals[0].target"),
@@ -127,7 +127,6 @@ def test_all_schema_errors_collected_and_semantics_skipped():
     (lambda d: d.update(inbox_out=[out(to="arcana")]), "inbox_out[0].to"),
     (lambda d: d.update(inbox_out=[out(when="105-13-01")]), "inbox_out[0].when"),
     (lambda d: d.update(inbox_out=[out(text=" ")]), "inbox_out[0].text"),
-    (lambda d: d.update(inbox_out=[out(source="evt-T3-fac-9")]), "inbox_out[0].source"),
     (lambda d: d.update(schedule=[{"date": "109-01-01", "about": [], "what": "x"}]), "schedule[0].date"),
     (lambda d: d.update(schedule=[{"date": "112-01-01", "about": [], "what": ""}]), "schedule[0].what"),
     (lambda d: d.update(shared_proposals=[{"target": "canon", "text": "", "reason": "y"}]), "shared_proposals[0].text"),

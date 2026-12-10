@@ -173,7 +173,7 @@ def _now() -> str:
 
 
 def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[str],
-                   dossier_foreign: list[str], mode: str = "tick", *, ordinary: bool = False) -> CallRecord:
+                   dossier_foreign: list[str], mode: str = "tick") -> CallRecord:
     cfg, repo, limits = ctx.cfg, ctx.repo, ctx.cfg.limits
     main_w, agent_w = cfg.repo / cfg.world_rel, cfg.agent / cfg.world_rel
     end = str(ctx.period.end)
@@ -222,8 +222,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
     for it in report.inbox_done:
         ctx.inbox.answer(it["id"], it["result"], it.get("note") or "")
     for it in report.inbox_out:
-        ctx.inbox.add(ctx.tick, role, it["to"], "effect", it["about"], it["when"],
-                      it.get("source") or name, False if ordinary else it["urgent"], it["text"])
+        ctx.inbox.add(ctx.tick, role, it["to"], "effect", it["about"], it["when"], name, it["text"])
     ctx.state.add_schedule(report.schedule, by=role)
     if not ctx.zero_time:
         (write_report if mode == "tick" else append_correction)(

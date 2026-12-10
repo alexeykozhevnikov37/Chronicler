@@ -112,7 +112,7 @@ def test_request_and_due_cross_ticks(app):
     def conflict(files, kw):
         if tick_one(brief_of(kw)):
             return quiet_with(inbox_out=[{"to": "factions", "kind": "effect", "about": ["karth"],
-                                          "when": "103-01-01", "urgent": False, "text": "Raise levies."}])(files, kw)
+                                          "when": "103-01-01", "text": "Raise levies."}])(files, kw)
         return quiet_with()(files, kw)
 
     def economy(files, kw):

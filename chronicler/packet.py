@@ -151,7 +151,7 @@ def build_packet(*, repo: Repo, cfg: AppConfig, world: Path, pass_id: str, perio
         "mandatory": list(mandatory),
         "calls": out_calls,
         "pending": [{"id": i.id, "from": i.from_, "to": i.to, "kind": i.kind, "about": i.about,
-                     "when": i.when, "urgent": i.urgent, "text": i.text}
+                     "when": i.when, "text": i.text}
                     for i in inbox.items if i.status == "pending"],
         "index": _index_slice(world, index, merged),
         "findings": mechanical_findings(world, index, inbox, tick, today, cfg.limits, merged),

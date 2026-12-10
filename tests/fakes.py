@@ -107,7 +107,6 @@ def report_text(**fields) -> str:
             "events": [], "inbox_done": [], "inbox_out": [], "schedule": [],
             "shared_proposals": [], "inquiries": [], "log": ""}
     data.update(fields)
-    data["inbox_out"] = [{"source": "", **it} for it in data["inbox_out"]]
     return json.dumps(data)
 
 
@@ -226,6 +225,7 @@ def chron_defaults() -> dict:
                           "does_not_happen": "Nothing comes of it."},
         "confirm_block": {"brief": "Which reading do you mean?", "versions": ["The strict one.", "The loose one."],
                           "withdraw": "Withdraw the decree."},
+        "followups": {"apply_now": [], "reason": ""},
         "end_of_tick": {"digest": "", "open_threads": "", "texture": [], "used_texture": [],
                         "ongoing_shown": []},
         "chronicle": {"title": "", "narrative": "", "facts_used": []},

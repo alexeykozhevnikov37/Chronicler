@@ -195,7 +195,8 @@ def test_late_trip_reruns_every_role_after_the_raiser_despite_the_ceiling(app):
     conflict = quiet_with(
         headline="Velm is conquered.", entities=["velm"],
         inbox_out=[{"to": "factions", "kind": "effect", "about": ["velm"], "when": "105-01-01",
-                    "urgent": True, "text": "Velm is now ruled by Karth.", "source": ""}])
+                    "text": "Velm is now ruled by Karth."}])
+    app.followups = lambda ts, ctx, items: [i.id for i in items]
     app.client = FakeClient(scripted_agent({
         **quiet_all(), "continuity": late_once("population", "b-1"),
         "population": quiet_with(**POP_REPORT), "conflict": conflict}))
