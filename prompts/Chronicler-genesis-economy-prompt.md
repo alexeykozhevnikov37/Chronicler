@@ -101,8 +101,8 @@ Body text.
 `canon/economy.md` holds only lines, at most 40, and may be empty. Economy canon is small: it holds the currencies in use and the standing rules of trade that the Economy agent applies; most of the economy moves, and what moves belongs in the observations. One line per fact, on one line:
 
 ```
-- [eco-1] (about: ) Salt is weighed in the tolls of every river of the Reach. (source: genesis)
-- [eco-2] (about: velm-mark) The velm mark is the only coin that the great fairs accept. (source: genesis)
+- [eco-1] (about: ) Velm salt is always sold by the sealed sack. (source: genesis)
+- [eco-2] (about: velm-mark) The velm mark is the coin in which the great fairs set their prices. (source: genesis)
 ```
 
 - The whole line, including `- [id] (about: ...)` and its source tag, is at most 700 characters.

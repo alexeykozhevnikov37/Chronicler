@@ -102,7 +102,7 @@ Body text.
 
 ```
 - [fac-1] (about: reach-league) The league's council is chosen by the guilds of its member cities, one seat for each. (source: genesis)
-- [fac-2] (about: ) A crown passes only through the male line of the ruling house. (source: imagined)
+- [fac-2] (about: ) A member city may recall its seat in the council by a vote of its guilds. (source: imagined)
 ```
 
 - The whole line, including `- [id] (about: ...)` and its source tag, is at most 700 characters.

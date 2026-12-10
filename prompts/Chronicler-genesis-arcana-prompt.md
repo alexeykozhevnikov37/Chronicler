@@ -102,7 +102,7 @@ Body text.
 
 ```
 - [arc-1] (about: ember-well) The well gives its power only to a worker who gives up a night's sleep for it. (source: genesis)
-- [arc-2] (about: ) No spell is cast on running water. (source: imagined)
+- [arc-2] (about: ) A working drawn from the Ember Well fades within a day if it is not used. (source: imagined)
 ```
 
 - The whole line, including `- [id] (about: ...)` and its source tag, is at most 700 characters.

@@ -102,7 +102,7 @@ Body text.
 
 ```
 - [env-1] (about: grey-sea) Its tides never rise higher than a man's height, in any season. (source: genesis)
-- [env-2] (about: ) Rivers of the northern plain freeze from the first frost to the thaw. (source: imagined)
+- [env-2] (about: ) Fog on the Grey Sea never lifts before noon in winter. (source: imagined)
 ```
 
 - The whole line, including `- [id] (about: ...)` and its source tag, is at most 700 characters.
