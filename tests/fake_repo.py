@@ -243,8 +243,9 @@ class FakeRepo(Repo):
 
     def history_text(self) -> str:
         m = self._model
+        reachable = {c.sha for sha in [*m.refs.values(), *m.tags.values()] for c in self._chain(m.commits[sha])}
         parts = []
-        for c in reversed(list(m.commits.values())):
+        for c in reversed([c for c in m.commits.values() if c.sha in reachable]):   # like log --all
             parent = m.commits[c.parent].tree if c.parent else {}
             parts.append(f"{c.message}\n\n{_diff_trees(parent, c.tree)}")
         return "".join(parts)
@@ -307,7 +308,7 @@ class FakeRepo(Repo):
 
     def commit_call(self, message: str) -> str | None:
         m = self._model
-        if m.agent_call is None:
+        if m.agent_call is None:       # the app never commits while parked; real git would commit on a detached HEAD
             raise GitError("commit_call while the agent folder is parked")
         ref = self._call_ref(m.agent_call)
         tip = m.commits[m.refs[ref]]

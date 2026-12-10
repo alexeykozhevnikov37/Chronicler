@@ -344,3 +344,12 @@ def test_merge_writes_selected_files_into_main_and_ignores_other_dirty_files(any
     assert (repo.main / "junk.txt").exists()
     assert (repo.main / "world_notes.md").read_text(encoding="utf-8") == "edited\n"
     assert not repo.is_clean()
+
+
+def test_history_text_omits_finished_call_commits(any_repo):
+    any_repo.start_call("c1")
+    write_text(any_repo.agent / "factions" / "a.md", "orphan-call-line\n")
+    any_repo.commit_call("orphan subject")
+    any_repo.finish_call("c1")
+    text = any_repo.history_text()
+    assert "orphan-call-line" not in text and "orphan subject" not in text
