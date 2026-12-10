@@ -180,3 +180,23 @@ def test_requests_already_offered_in_the_tick_are_not_offered_again(app):  # noq
     cut_before(ts, "conflict")           # a late trip re-runs the sender: its requests are new ones
     run_followups(app, cal, ts, ctx)
     assert len(choice_calls(app.client)) == 2
+
+
+def test_late_trip_asks_the_choice_again_for_every_pending_request(app):  # noqa: F811
+    from chronicler.calendar import Calendar, parse_date
+    from chronicler.tick import cut_before, make_ctx, run_agents, run_followups, start_tick
+    from chronicler.textio import read_text
+    wire(app)
+    app.client = FakeClient(scripted_agent({**chron_defaults(), **quiet_all(), "factions": quiet_with(
+        inbox_out=[to("population", "Raise the walls.")]),
+        "chronicler:followups": chosen([])}))
+    cal = Calendar.from_world(load_yaml(read_text(app.main_world / "world.yaml")))
+    ts = start_tick(app, cal, Period(parse_date("100-01-01"), parse_date("105-01-01")), [])
+    ctx = make_ctx(app, cal, ts)
+    run_agents(app, cal, ts, ctx)
+    run_followups(app, cal, ts, ctx)
+    assert len(choice_calls(app.client)) == 1 and ts.offered
+    cut_before(ts, "conflict")           # the reset undoes every second call: the choice is made again
+    assert ts.offered == []
+    run_followups(app, cal, ts, ctx)
+    assert len(choice_calls(app.client)) == 2

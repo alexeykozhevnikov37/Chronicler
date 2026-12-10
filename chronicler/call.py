@@ -55,8 +55,8 @@ class CallContext:
             self.pass_id = f"T{self.tick}"
 
 
-def commit_subject(world: str, pass_id: str, end: str, role: str, headline: str) -> str:
-    summary = headline.strip() or "quiet period."
+def commit_subject(world: str, pass_id: str, end: str, role: str, headline: str, *, mode: str = "tick") -> str:
+    summary = headline.strip() or ("correction." if mode == "revision" else "quiet period.")
     return f"[{world}] {pass_id} {end} | {DISPLAY.get(role, role.capitalize())}: {summary}"
 
 
@@ -211,7 +211,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
         report = _converse(session, render_brief(brief), check, limits, "report")
         report, merged, commit = _lint_revise_merge(
             ctx, name, role, mode, box, session, check, report, dossier_own, notes,
-            lambda r: commit_subject(cfg.world, ctx.pass_id, end, role, r.headline), "report")
+            lambda r: commit_subject(cfg.world, ctx.pass_id, end, role, r.headline, mode=mode), "report")
         repo.finish_call(name)
     except Exception as e:
         repo.discard_call(name)

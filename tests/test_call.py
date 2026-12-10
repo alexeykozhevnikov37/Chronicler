@@ -226,6 +226,7 @@ def test_failed_call_entry_keeps_failed_reads(ctx):
 
 def test_commit_subject_without_a_headline():
     assert commit_subject("w", "T1", "100-02-01", "economy", "").endswith("Economy: quiet period.")
+    assert commit_subject("w", "T1", "100-02-01", "economy", "", mode="revision").endswith("Economy: correction.")
     assert commit_subject("v", "T37", "431-06-30", "economy", "Grain crisis in Karth.") == \
         "[v] T37 431-06-30 | Economy: Grain crisis in Karth."
 

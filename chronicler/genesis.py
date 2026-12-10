@@ -358,8 +358,16 @@ class GenesisFlow:
             role = next((r for r in DOMAIN_ROLES if CANON_FILE[r] == stem), None)
         return path_of(role) if role else None
 
+    @staticmethod
+    def _is_world_path(path: str) -> bool:
+        """A path named by a model is read only if it is a plain path inside the world folder."""
+        try:
+            return normalize_path(path) == path
+        except PathError:
+            return False
+
     def _fix(self, world: Path, errors: list[str], paths: list[str]) -> None:
-        named = list(dict.fromkeys(paths))
+        named = [p for p in dict.fromkeys(paths) if self._is_world_path(p)]
         # A figure moved out of a canon or entity file goes to the observations of its domain.
         named += [o for o in dict.fromkeys(self._observations_of(p) for p in named)
                   if o and o not in named and (world / o).is_file()]

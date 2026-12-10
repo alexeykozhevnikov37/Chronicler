@@ -294,6 +294,18 @@ def test_audit_violations_get_one_fix(settings, client_for):
     assert "no ruler" in read_text(settings.worlds_home / wid / "factions/velm.md")
 
 
+def test_a_violation_naming_a_path_outside_the_world_reads_nothing(settings, client_for):
+    settings.worlds_home.mkdir(parents=True, exist_ok=True)
+    (settings.worlds_home / "outside.md").write_text("SECRET\n", encoding="utf-8")
+    violation = {"agent": "factions", "file": "../outside.md", "rule": "a stray file",
+                 "stands": "nothing", "fix": "drop it"}
+    flow = flow_of(settings, client_for, full_script(**{
+        "continuity": continuity_with(audit={"violations": [violation]}),
+        "chronicler:genesis-fix": seq({"files": []})}))
+    flow.confirm()
+    assert "SECRET" not in str(_fix_payload(flow))
+
+
 def test_the_fix_may_move_a_figure_into_the_observations(settings, client_for):
     violation = {"agent": "factions", "file": "canon/factions.md", "rule": "a headcount in canon",
                  "stands": "canon holds no figures", "fix": "move it to the observations"}

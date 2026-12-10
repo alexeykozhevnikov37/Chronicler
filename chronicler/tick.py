@@ -18,6 +18,7 @@ from .inbox import InboxItem, load_inbox, save_inbox
 from .index import archive_sweep, build_index, restore, write_index
 from .packet import build_packet, call_summary, changed_domains
 from .record import CallRecord, PassRecord, ids_in, last_reads, read_recent, write_record
+from .policy import PathError, normalize_path
 from .reports import latest_reports, reports_of_tick
 from .roles import DISPLAY, DOMAIN_ROLES, owner_of
 from .runner import CallFailed
@@ -355,7 +356,7 @@ def apply_verdict(app: App, cal: Calendar, ts: TickState, ctx: CallContext,
         file_id = by_path.get(v["file"])
         served = False
         if n < limits.audit_revisions and ctx.spent < limits.calls_per_tick:
-            exists = (world / v["file"]).is_file()
+            exists = _is_world_path(v["file"]) and (world / v["file"]).is_file()
             mine = exists and owner_of(v["file"]) == v["agent"]
             dossier = Dossier([DossierItem(file_id or Path(v["file"]).stem, v["file"], "violation")],
                               [], []) if mine else Dossier()
@@ -499,6 +500,14 @@ def run_tick(app: App, cal: Calendar, period: Period, mandatory=(),
     return continue_tick(app, cal, start_tick(app, cal, period, list(mandatory)), step)
 
 
+def _is_world_path(path: str) -> bool:
+    """A path named by a model is looked up only if it is a plain path inside the world folder."""
+    try:
+        return normalize_path(path) == path
+    except PathError:
+        return False
+
+
 def cut_before(ts: TickState, role: str) -> None:
     """Forget the tick from the tick call of `role` on, so that `role` runs again (a late trip)."""
     ts.done = ts.done[:_raising_index(ts.done, role)]
@@ -508,8 +517,8 @@ def cut_before(ts: TickState, role: str) -> None:
     ts.agents_done = False
     ts.verdict = None
     ts.revivals = []
-    # Requests of the agents that run again are written anew, under the same ids.
-    ts.offered = [o for o in ts.offered if o["from"] in before]
+    # The reset undoes every second call, so each pending request is offered to the choice again.
+    ts.offered = []
     ts.spent = len(ts.done)   # the kept calls are the only ones that count; `call_no` keeps growing
 
 
