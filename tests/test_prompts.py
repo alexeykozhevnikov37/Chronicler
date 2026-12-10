@@ -54,6 +54,13 @@ def test_explore_prompt_cap_matches_limits():
     assert caps and {int(c) for c in caps} == {Limits().explore_files}
 
 
+def test_explore_prompt_states_its_limits():
+    text = read("Domain-explore-prompt.md")
+    assert f"at most {Limits().explore_files} files" in text
+    assert "one line" in text and "observations" in text
+    assert "`list_files`" in text
+
+
 def test_preflight_prompt_lists_all_four_statuses():
     text = read("Continuity-preflight-prompt.md")
     for status in ("accepted", "declined", "unclear", "needs_confirmation"):
@@ -197,6 +204,7 @@ ALL_FILES = sorted(p.name for p in PROMPTS.glob("*.md"))
 SELF_REFERENCES = {
     "Chronicler-end_of_tick-prompt.md": ["as described above"],
     "Chronicler-genesis-fix-prompt.md": ["a number above the highest", "the format below"],
+    "Chronicler-explore_answer-prompt.md": ["The examples below"],
     "Chronicler-recall-prompt.md": ['"Questions about a pass" below', "(see above)", "The examples below"],
     "Chronicler-span-prompt.md": ["on the scale below", "(see above)"],
     "Continuity-preflight-prompt.md": ["cases below", "four sources above", "Every key below"],
@@ -219,6 +227,13 @@ def test_every_chronicler_kind_has_a_written_prompt(kind):
 def test_no_prompt_without_a_kind():
     names = {f"Chronicler-{k}-prompt.md" for k in KINDS}
     assert set(CHRONICLER_FILES) <= names
+
+
+def test_route_prompt_has_no_recall_path():
+    text = read("Chronicler-explore_route-prompt.md")
+    assert "`ask`" in text
+    for gone in ("recall", "not_recorded", "records"):
+        assert gone not in text
 
 
 def test_chronicle_prompt_forbids_suggesting_the_next_action():

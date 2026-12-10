@@ -73,7 +73,7 @@ class Limits:
 
 
 # Chronicler calls with a prompt of their own that a cheaper model handles.
-EASY_CHRONICLER_KINDS = ("intake", "span", "recall")
+EASY_CHRONICLER_KINDS = ("intake", "span", "recall", "explore_answer")
 
 
 def chronicler_model_key(kind: str) -> str:
