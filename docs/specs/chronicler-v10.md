@@ -118,7 +118,6 @@ Written once at Genesis and immutable. Any change to it fails the lint. It holds
 | `magic_notes` | Free text that refines the magic level and overrides the defaults |
 | `start_date` | The first date, in the fixed date form |
 | `calendar` | `months`: an ordered list, each with `name` and `days`. `seasons`: a list, each with `name` and the months it covers. |
-| `prolog` | Free text written at Genesis: the world as it stands on `start_date`. It is chronicle entry 0. |
 
 There is no technology field. Technology lives in `technology/`.
 
@@ -242,7 +241,7 @@ Line format:
 
 - **`canon/general.md`** has three parts: world-level facts, open boundaries (each with `TRIPWIRE:` text), and decrees that touch more than one domain.
 - **Placement test:** would an agent of another domain contradict this if it did not know it? If yes, the line goes in `general.md`; otherwise in the owner's domain file. No line appears twice.
-- **No copy of `world.yaml`:** canon does not restate what `world.yaml` already says (magic level and notes, prolog, calendar, start date). A canon line adds a rule or consequence that `world.yaml` does not state. Continuity writes no such line, and at the Genesis audit it deletes one it finds.
+- **No copy of `world.yaml`:** canon does not restate what `world.yaml` already says (magic level and notes, calendar, start date). A canon line adds a rule or consequence that `world.yaml` does not state. Continuity writes no such line, and at the Genesis audit it deletes one it finds.
 - **Reading:** a domain agent starts with `general.md` and its own file. Continuity starts with `general.md` and the files of domains that changed. The Chronicler model is given `general.md`.
 - **Sources `genesis` and `imagined`:** at Genesis, a line that restates the user's own words or a Genesis default carries `(source: genesis)`; a line that comes from the sheet's Imagined details (§10.8) carries `(source: imagined)`. An `imagined` line is weaker than a decree: a decree that contradicts only `imagined` lines passes preflight (§9.2) with no confirmation block, and Continuity replaces the line in the audit by the rule that a later decree replaces a line. No agent overrides an `imagined` line; only the user can. No code reads the source tag; Continuity reads it from the line.
 - **Decrees:** a timed decree has a line with `until`, a permanent decree a line without. An instant decree has no line.
@@ -374,7 +373,7 @@ It is written before the audit. Nothing reads old records by default; Recall sea
 
 One entry per step, named by the prompt that completed it. Its frontmatter lists the prompts and the tick covered and `facts_used`; the app checks that every id resolves. The Chronicler model is given the last two entries.
 
-Entry 0, `chronicle/P-0001-<start date>.md`, is written at Genesis and holds the prolog from `world.yaml`.
+Entry 0, `chronicle/P-0001-<start date>.md`, is written at Genesis and holds the prolog from the confirmed sheet. `world.yaml` does not carry it, so it is not loaded into every agent's context.
 
 ### 7.9 `world_notes.md`
 
@@ -732,12 +731,12 @@ Genesis runs from the New world screen (§17.2). Nothing is written to disk unti
 2. **Questions.** The Chronicler model may ask the user up to three questions about the world, one at a time, each only after the previous answer. It may ask fewer, or none. The app counts them and stops at three. A legitimate example: "Does magic exist in this world, and how common is it?"
 3. **World sheet.** The Chronicler model fills the sheet: name, magic level, magic notes, prolog, world notes, Imagined details and calendar (months, days per month, seasons, starting date). Imagined details are for custom worlds only (a known world gets none): short statements of what Genesis invents beyond the user's words (regions, peoples, features, institutions, customs), each one line of at most `canon_line_chars`, at most `Limits.imagined_items`. They never contradict the user's words and never answer or hint at an open boundary; the Genesis audit checks that. The sheet screen shows them so the user can reject any of them with Deny and "Things to change", which is binding. Magic notes and world notes may be empty. The calendar is the standard one unless the user specified another or the known world has its own. The standard calendar has the twelve months January to December with their usual lengths (February has 28 days; there is no leap rule, §5) and four seasons: Winter (December, January, February), Spring (March, April, May), Summer (June, July, August) and Autumn (September, October, November). The user confirms or denies the sheet.
 4. **Changes.** On deny, the user writes "Things to change" and may also change the description and the map (never the name); the text may be empty when one of those changed. The Chronicler model may ask up to three more questions, then fills a new sheet, and step 3 repeats. There is no limit on rounds.
-5. **World files.** On confirm, the Chronicler model writes `world.yaml` from the sheet (name, magic, notes, calendar and prolog exactly as confirmed, plus the start date), the canon files with the open boundaries, the technology files and the first `state.yaml`, and `world_notes.md` from the sheet's world notes. Whatever the premise, answers and sheet leave unsaid, it decides. For a known world it writes what it knows of that world at the starting date, within the same caps; what does not fit is not canon and is left for agents to establish later.
+5. **World files.** On confirm, the Chronicler model writes `world.yaml` from the sheet (name, magic, notes and calendar exactly as confirmed, plus the start date; not the prolog, which only chronicle entry 0 holds), the canon files with the open boundaries, the technology files and the first `state.yaml`, and `world_notes.md` from the sheet's world notes. Whatever the premise, answers and sheet leave unsaid, it decides. For a known world it writes what it knows of that world at the starting date, within the same caps; what does not fit is not canon and is left for agents to establish later.
 6. **Entity files.** The Chronicler model writes the starting entity files of every domain folder itself. No domain agent is called during Genesis. From the first step on, each file belongs to its domain agent.
 7. **Repository.** The app creates the world repository and its agent folder (§6) and writes the files.
 8. **Checks.** The app validates and lints everything written: schema, calendar, dates, canon caps, paths, and that `world.yaml` matches the confirmed sheet (Imagined details excluded: they are not a `world.yaml` field). Continuity then audits the starting files once. A failure of either gets one correction by the Chronicler model. If the files still fail, Genesis stops, the new repository is deleted, and the user returns to the confirmed sheet with the error.
 9. **Record.** The premise, the image, the questions with their answers, every "Things to change" and the confirmed sheet, Imagined details included, are stored under `genesis/`; the Imagined details become canon lines with `(source: imagined)` and entity files. Sheets that were denied are not stored. The pass record is `ticks/P-0001-genesis.md`.
-10. The app builds the index, writes chronicle entry 0 from the prolog, tags `P-0001` and, with a remote, pushes. The World screen opens; the first message in the Chronicle panel is the Genesis message, whose response is the prolog.
+10. The app builds the index, writes chronicle entry 0 from the sheet's prolog, tags `P-0001` and, with a remote, pushes. The World screen opens; the first message in the Chronicle panel is the Genesis message, whose response is the prolog.
 
 ### 10.9 Inquiry
 

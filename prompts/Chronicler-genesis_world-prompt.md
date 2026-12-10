@@ -21,13 +21,13 @@ For every characteristic take the first that applies: what the user said (sheet,
 
 ## What you write
 
-Exactly 17 files: `world.yaml`, `state.yaml`, eight canon files and seven technology files. Paths are POSIX, relative to the world folder, exactly as written below (no `./`). Do not write `world_notes.md`, entity files or anything under `chronicle/`, `ticks/` or `genesis/`.
+Exactly 17 files: `world.yaml`, `state.yaml`, eight canon files and seven technology files. Paths are POSIX, relative to the world folder, exactly as written below (no `./`). Do not put the prolog in `world.yaml`. Do not write `world_notes.md`, entity files or anything under `chronicle/`, `ticks/` or `genesis/`.
 
 ### `world.yaml`
 
-Fields: `name`, `magic`, `magic_notes`, `start_date`, `calendar`, `prolog`.
+Fields: `name`, `magic`, `magic_notes`, `start_date`, `calendar`.
 
-- Copy `name`, `magic`, `magic_notes`, `prolog`, `start_date` (the sheet's `calendar.start_date`) and `calendar` (`months` and `seasons`, without `start_date`) from the sheet exactly, character for character. A copy that differs fails the check.
+- Copy `name`, `magic`, `magic_notes`, `start_date` (the sheet's `calendar.start_date`) and `calendar` (`months` and `seasons`, without `start_date`) from the sheet exactly, character for character. A copy that differs fails the check.
 - Write every string in `world.yaml`, `state.yaml` and the technology files as a double-quoted YAML scalar, ids and list items included. This is the safest way to keep the copy exact. A line break is the two characters `\n` inside the quotes, so in the JSON `content` you write `\\n`; a quote is `\\\"` and a backslash `\\\\`. An empty string is `""`, never a blank value. Integers (`days`, `counters`) stay unquoted.
 
 ### `state.yaml`
@@ -53,7 +53,7 @@ Use `(source: imagined)` only for a line that comes from the sheet's `imagined`;
 - `id` is unique across all eight files. To avoid clashes, give each file a prefix and number from 1: `gen-`, `env-`, `arc-`, `pop-`, `eco-`, `cul-`, `fac-`, `con-`.
 - `about` lists comma-separated ids of entities the line is about, or is empty: `(about: )`. Name an entity only if it exists as a file at the start date. The entity files are written from your files, so use ids of lowercase letters, digits and hyphens, and the same id for the same thing in every file, `known_by` included. Rules and boundaries usually have an empty `about`.
 - Placement test: would an agent of another domain contradict this if it did not know it? If yes, `general.md`; otherwise the file of the domain that owns the subject. No line appears twice.
-- Canon does not repeat `world.yaml`. Every agent already reads `world.yaml`, so a line that restates the sheet's `magic`, `magic_notes`, `prolog`, the calendar or the start date, in the same or other words, is left out. A line may state a consequence or a rule that `world.yaml` does not, and then only that new part.
+- Canon does not repeat `world.yaml`. Every agent already reads `world.yaml`, so a line that restates the sheet's `magic`, `magic_notes`, the calendar or the start date, in the same or other words, is left out. A line may state a consequence or a rule that `world.yaml` does not, and then only that new part.
 - Canon is true on any date in the coming centuries. A line about this moment only is not canon.
 - `canon/general.md` has the title `# General canon` and three sections with the headings `## World`, `## Boundaries` and `## Decrees`; every line sits under one.
   - World: world-level facts and rules, at most 40.
@@ -97,7 +97,7 @@ Return one JSON object, nothing else. `content` is the whole file text; an empty
 ```json
 {
   "files": [
-    {"path": "world.yaml", "content": "name: \"...\"\nprolog: \"First paragraph.\\n\\nSecond paragraph.\"\n"},
+    {"path": "world.yaml", "content": "name: \"...\"\nmagic: \"low\"\n"},
     {"path": "state.yaml", "content": "date: \"...\"\n"},
     {"path": "canon/general.md", "content": "# General canon\n\n## World\n- [gen-1] (about: ) ... (source: genesis)\n\n## Boundaries\n- [gen-2] (about: ) TRIPWIRE: ... (source: genesis)\n\n## Decrees\n"},
     {"path": "technology/general.yaml", "content": "[]\n"}

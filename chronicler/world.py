@@ -22,7 +22,7 @@ SHEET_SCHEMA: dict = _obj(
     ),
 )
 
-_WORLD_FIELDS = ("name", "magic", "magic_notes", "start_date", "calendar", "prolog")
+_WORLD_FIELDS = ("name", "magic", "magic_notes", "start_date", "calendar")
 
 
 def _calendar_errors(calendar, label: str) -> tuple[Calendar | None, list[str]]:
@@ -93,7 +93,9 @@ def validate_world_yaml(data: dict, sheet: dict) -> list[str]:
     for key in _WORLD_FIELDS:
         if key not in data:
             errors.append(f"world.yaml: missing field '{key}'")
-    for key in ("name", "magic", "magic_notes", "prolog"):
+    if "prolog" in data:
+        errors.append("world.yaml: must not contain the prolog; it lives in chronicle entry 0")
+    for key in ("name", "magic", "magic_notes"):
         if key in data and data[key] != sheet.get(key):
             errors.append(f"world.yaml: {key} must equal the confirmed sheet's")
     start = (sheet.get("calendar") or {}).get("start_date")

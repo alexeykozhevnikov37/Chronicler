@@ -51,8 +51,7 @@ def _world_files():
     out = {"world.yaml": dump_yaml({
         "name": "Valdoria", "magic": "low",
         "magic_notes": "Rare and costly.", "start_date": "100-01-01",
-        "calendar": {"months": MONTHS, "seasons": SEASONS},
-        "prolog": SHEET["prolog"]}),
+        "calendar": {"months": MONTHS, "seasons": SEASONS}}),
         "state.yaml": dump_yaml({
             "date": "100-01-01", "open_threads": "", "last_tick_digest": "", "narration": "",
             "texture_pool": [], "schedule": [], "paused": None,
@@ -301,7 +300,7 @@ def test_validate_world_yaml():
     for key, value, word in (("magic", "high", "magic"), ("prolog", "x", "prolog"), ("start_date", "101-01-01", "start_date"),
                              ("calendar", {"months": MONTHS[:6], "seasons": []}, "calendar")):
         assert word in "\n".join(validate_world_yaml({**data, key: value}, SHEET)), key
-    assert "prolog" in "\n".join(validate_world_yaml({k: v for k, v in data.items() if k != "prolog"}, SHEET))
+    assert validate_world_yaml({k: v for k, v in data.items() if k != "prolog"}, SHEET) == []
     assert validate_world_yaml({**data, "style": "x", "time_scale_limits": {}}, SHEET) == []
 
 

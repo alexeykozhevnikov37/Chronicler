@@ -102,7 +102,7 @@ The Chronicler has already put the files of the first two lists into the convers
 
 - `canon/general.md` has three parts: world-level facts, open boundaries, and decrees that touch more than one domain. Each open boundary is one line with its `TRIPWIRE:` text.
 - Placement test: would an agent of another domain contradict this if it did not know it? If yes, the line goes in `canon/general.md`. If no, it goes in the canon file of the domain that owns the fact.
-- Canon does not repeat `world.yaml`. Never write a line that restates its `magic`, `magic_notes`, `prolog`, calendar or start date.
+- Canon does not repeat `world.yaml`. Never write a line that restates its `magic`, `magic_notes`, calendar or start date.
 - A line with `(source: imagined)` was invented at Genesis and confirmed by the user, but a decree outranks it. When a decree contradicts only `imagined` lines, delete or rewrite those lines in the same call that writes the decree's line, as for any line a later decree replaces. No agent proposal ever overrides an `imagined` line; if an agent's change contradicts one, it is a violation as for any canon line.
 - A timed decree gets a line with its `until` date. A permanent decree gets a line without one. An instant decree gets no line; its effects live in the entity files.
 - Keep `canon/general.md` to 40 world-level lines, 15 open boundaries and 20 standing decrees, and each domain file to 40 lines. A line is 400 characters at most. When a file or a part is full, merge two lines or retire one in the same call that adds one; at the cap on boundaries, merge two related boundaries. Retire in this order: lines that restate `world.yaml`, then satisfied pins, then lines an entity file already states, then merges of lines with the same `about`.
