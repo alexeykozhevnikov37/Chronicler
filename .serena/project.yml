@@ -121,6 +121,7 @@ ls_additional_workspace_folders: []
 ignored_paths:
   - ".claude/**"
   - ".superpowers/**"
+  - ".worktrees/**"
   - ".codemie/**"
   - ".idea/**"
 
