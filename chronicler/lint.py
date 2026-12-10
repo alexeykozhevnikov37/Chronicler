@@ -306,19 +306,18 @@ def _rule_observations(ctx: _Ctx) -> list[LintError]:
         out += [LintError(p, "observations", f"{p}: {m}") for m in validate_observations(o, ctx.limits)]
     if ctx.mode == "tick" and ctx.period is not None and ctx.role in DOMAIN_ROLES:
         own, end = path_of(ctx.role), str(ctx.period.end)
-        if own not in ctx.obs_after:
-            if not (ctx.after / own).is_file():
-                out.append(LintError(own, "observations",
-                    f"{own}: a tick call must rewrite its observations file, dated the period end {end}"))
-            else:
-                out += _header_date(ctx, own, end)
+        if own not in ctx.obs_after and not (ctx.after / own).is_file():
+            out.append(LintError(own, "observations",
+                f"{own}: a tick call must rewrite its observations file, dated the period end {end}"))
         else:
             out += _header_date(ctx, own, end)
     if ctx.mode == "explore":
         for p, o in ctx.obs_after.items():
             b = ctx.obs_before.get(p)
             if b is None:
-                out.append(LintError(p, "observations", f"{p}: explore mode may not create an observations file"))
+                why = ("cannot read the earlier file to compare" if (ctx.before / p).is_file()
+                       else "explore mode may not create an observations file")
+                out.append(LintError(p, "observations", f"{p}: {why}"))
                 continue
             if o.date != b.date:
                 out.append(LintError(p, "observations", f"{p}: explore mode may not change the header"))
@@ -399,7 +398,7 @@ _FLAT_DIRS = {"chronicle": ".md", "ticks": ".md"}
 
 
 def _world_kind(path: str) -> str | None:
-    """`entity`, `canon`, `technology` or `other` for a path of the section 6 layout, else None."""
+    """`entity`, `canon`, `technology`, `observations` or `other` for a path of the section 6 layout, else None."""
     parts = path.split("/")
     if path in _TOP_FILES:
         return "other"

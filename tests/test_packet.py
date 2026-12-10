@@ -136,3 +136,12 @@ def test_observations_do_not_make_a_domain_changed():
     calls = [_summary("economy", ["observations/economy.md"], None, "a"),
              _summary("factions", ["observations/factions.md", "factions/karth.md"], None, "b")]
     assert changed_domains(calls) == ["factions"]
+
+
+def test_mechanical_findings_skip_observations(world):
+    from chronicler.textio import write_text
+    write_text(world / "observations" / "economy.md", "The following observations are true on 100-01-01.\n\n- karth-city grows.\n")
+    ix = build_index(world)
+    ix.tombstones["karth-city"] = _tomb("karth-city")
+    out = mechanical_findings(world, ix, Inbox(), 1, WorldDate(110, 1, 1), Limits(), ["observations/economy.md"])
+    assert out["tombstone_mentions"] == []

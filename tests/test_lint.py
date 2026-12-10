@@ -205,3 +205,10 @@ def test_world_lint_checks_observations(world):
     assert lint_world(world, Limits()) == []
     write_text(world / path_of("economy"), GOOD.format(d="101-01-01"))
     assert {(e.path, e.rule) for e in lint_world(world, Limits())} == {("observations/economy.md", "observations")}
+
+
+def test_explore_may_not_create_an_observations_file(world, tmp_path):
+    after = setup(world, tmp_path)
+    p = _obs(after, "economy")
+    errs = run(world, after, [p], role="economy", mode="explore", observe=False)
+    assert [(e.rule, "create" in e.message) for e in errs] == [("observations", True)]
