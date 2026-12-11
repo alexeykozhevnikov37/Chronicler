@@ -397,7 +397,8 @@ def test_deny_restarts_the_question_count(settings, client_for):
 
 def test_failed_turn_rolls_the_flow_back(settings, client_for):
     flow = GenesisFlow(settings, client_for({"chronicler:genesis-turn": seq(
-        {"question": "Q?", "sheet": None}, {"question": None, "sheet": None}, {"question": None, "sheet": None},
+        {"question": "Q?", "sheet": None},
+        *[{"question": None, "sheet": None}] * (settings.limits.report_corrections + 1),
         {"question": None, "sheet": SHEET})}), print, threading.Event())
     flow.start(Premise("Valdoria", "A grain world.", None))
     with pytest.raises(CallFailed):

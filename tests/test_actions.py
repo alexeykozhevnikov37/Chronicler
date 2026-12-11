@@ -219,7 +219,7 @@ def test_empty_option_one_is_refused_in_both_blocks(app):
 
 
 def test_chronicler_failures_leave_nothing(app):
-    bad = lambda kw: [chron_json({"nope": 1})] * 2
+    bad = lambda kw: [chron_json({"nope": 1})] * (app.env.limits.report_corrections + 1)
     note_intake = intakes(DECREE("Tithes end.", "instant"), note="n")
     cases = [("chronicler:intake", {}), ("chronicler:span", {"chronicler:intake": note_intake})]
     for kind, extra in cases:
