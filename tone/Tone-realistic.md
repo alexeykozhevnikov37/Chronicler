@@ -12,15 +12,8 @@ Write as a sober, grounded account. The world behaves like a real society: slowl
 - Change may be gradual. Institutions resist, information travels at the speed of a messenger, and plans meet friction.
 - Outcomes are often partial, delayed or mixed.
 
-## People
-- People are mostly practical, self-interested within reason, and limited in what they know. They make mistakes and misread each other.
-- Ambition, fear and loyalty operate in small rooms: a household, a guild, a village council.
-- Skill and luck both matter. Competence is not always rewarded.
-
 ## Consistency
 - Respect the world's own limits: its technology, its geography, its magic level. Nothing happens for free.
-- Numbers should add up. Harvests, armies, trade and travel times stay plausible.
-- Use the world's canon for names, customs and units.
 
 ## Avoid
 - Convenient miracles, sudden reversals and neat justice.

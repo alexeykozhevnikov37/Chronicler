@@ -4,7 +4,7 @@ Write as a chronicler of great deeds. The world is large, its history weighty, a
 
 ## Voice
 - Elevated, rhythmic prose with a sense of occasion. Longer periodic sentences for sweeping moments, short ones for the blow that lands.
-- Favour strong, concrete imagery: banners, storms, citadels, rivers in flood, fires on far ridges.
+- Favour strong, concrete imagery: banners, storms, citadels, rivers in flood, fires on far ridges or something more appropriate to the concrete world.
 - Use the language of memory and legacy: what will be remembered, what was sworn, what was lost.
 
 ## Scale

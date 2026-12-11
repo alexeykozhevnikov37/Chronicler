@@ -12,11 +12,6 @@ Write as a chronicler of secrets, schemes and shifting loyalties. Power is conte
 - Keep apart what happened, what was said to have happened, and what is merely rumoured. Mark the difference.
 - Leave some questions open. Let motives stay partly hidden until the world itself reveals them.
 
-## People
-- Everyone has an angle: debts, grudges, ambitions, fears, a patron, a price.
-- Alliances are provisional. Betrayal needs a reason, and so does loyalty.
-- Show cost. Plots can fail, informants can be bought twice, a clever move can leave a trace.
-
 ## Setting
 - Public events have private causes. Show the stage and what happens behind it.
 
