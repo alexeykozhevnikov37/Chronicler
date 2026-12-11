@@ -30,6 +30,7 @@ class CallRecord:
     seconds: float = 0.0
     model_seconds: float = 0.0
     failed_reads: list[FailedRead] = field(default_factory=list)
+    tools: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass
@@ -60,7 +61,8 @@ def debug_entry(rec: CallRecord) -> dict:
             "foreign": list((dossier.get("foreign") or {}).get("paths") or []),
             "failed_reads": [{"path": f.path, "reason": f.reason} for f in rec.failed_reads],
             "reads": [{"path": r.path, "class": r.cls} for r in rec.reads],
-            "written": list(rec.written), "merged": list(rec.merged), "notes": list(rec.notes)}
+            "written": list(rec.written), "merged": list(rec.merged), "notes": list(rec.notes),
+            "tools": dict(rec.tools)}
 
 
 def record_path(tick: int) -> str:

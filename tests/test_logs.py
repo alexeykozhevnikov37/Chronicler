@@ -152,3 +152,35 @@ def test_call_lines_list_written_and_merged_files():
     assert "  written: factions/a.md; factions/b.md" in texts
     assert "  merged: factions/c.md" in texts
     assert not any("written" in t or "merged" in t for _, t in call_lines({"kind": "agent", "role": "x"}))
+
+
+def test_call_lines_show_tool_counts():
+    import logging
+    from chronicler.logs import call_lines
+    lines = call_lines({"kind": "agent", "name": "T1", "role": "x", "tools": {"read_files": 3, "write_files": 1}})
+    assert (logging.INFO, "  tools: read_files=3; write_files=1") in lines
+
+
+def test_call_lines_without_tools_show_no_tools_line():
+    from chronicler.logs import call_lines
+    for entry in ({"kind": "agent", "role": "x"}, {"kind": "agent", "role": "x", "tools": {}}):
+        assert not any("tools" in t for _, t in call_lines(entry))
+
+
+def test_log_request_ends_with_the_tools_of_the_turn():
+    import logging
+    from types import SimpleNamespace
+    from chronicler.logs import _logger, log_request
+    u = SimpleNamespace(input_tokens=1, output_tokens=2, cache_read_input_tokens=0, cache_creation_input_tokens=0)
+    records = []
+    h = logging.Handler(); h.emit = records.append
+    _logger.addHandler(h); _logger.setLevel(logging.INFO)
+    try:
+        log_request("L", 1, u, ["read_files", "write_files"])
+        log_request("L", 2, u, [])
+        log_request("L", 3, u)
+    finally:
+        _logger.removeHandler(h)
+    msgs = [r.getMessage() for r in records]
+    assert msgs[0].endswith("output=2 tools=read_files,write_files")
+    assert all("tools=" not in m for m in msgs[1:])

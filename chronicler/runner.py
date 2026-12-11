@@ -77,6 +77,7 @@ class _Session:
         self.messages: list = []
         self.usage = Usage()
         self.turns = 0
+        self.tool_counts: dict[str, int] = {}
         self.label = label
 
     def _tool_schemas(self) -> list[dict] | None:
@@ -134,10 +135,10 @@ class _Session:
             response = self._request()
             self.turns += 1
             self.usage.add(response.usage)
-            log_request(self.label, self.turns, response.usage)
+            uses = [b for b in response.content if b.type == "tool_use"]
+            log_request(self.label, self.turns, response.usage, [b.name for b in uses])
             if response.stop_reason == "refusal":
                 raise CallFailed("refusal", "the model declined to answer")
-            uses = [b for b in response.content if b.type == "tool_use"]
             cut = response.stop_reason == "max_tokens"
             # The text of a cut-off answer is of no use: the model is asked to write it again whole.
             content = [{"type": "text", "text": CUT_OFF_STUB}] if cut and not uses else response.content
@@ -158,6 +159,7 @@ class _Session:
 
     def _answer(self, block, cut: bool) -> dict:
         result = {"type": "tool_result", "tool_use_id": block.id}
+        self.tool_counts[block.name] = self.tool_counts.get(block.name, 0) + 1
         if cut:
             return {**result, "content": CUT_OFF_TOOL, "is_error": True}
         try:

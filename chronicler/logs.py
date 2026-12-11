@@ -85,7 +85,7 @@ def call_sections(entry: dict) -> dict[str, list[str]]:
 
 def call_lines(entry: dict) -> list[tuple[int, str]]:
     """The lines a finished call puts in the log, as (level, text) pairs: the line of the call (what it was, seconds,
-    tokens, why it failed), its file lists on indented lines, one warning per failed read. The log and the Debug view
+    tokens, why it failed), its tool counts and file lists on indented lines, one warning per failed read. The log and the Debug view
     both draw from this, so they show the same text. A moves entry is one line of the files the app moved."""
     if entry.get("kind") == "moves":
         moved = "; ".join(f"{k}: {', '.join(entry.get(k) or [])}" for k in ("archived", "revived", "restored"))
@@ -99,6 +99,8 @@ def call_lines(entry: dict) -> list[tuple[int, str]]:
         lines = [(logging.WARNING, f"{line} failed={entry['failed']}{f': {detail}' if detail else ''}")]
     else:
         lines = [(logging.INFO, line)]
+    if entry.get("tools"):
+        lines.append((logging.INFO, "  tools: " + "; ".join(f"{n}={c}" for n, c in entry["tools"].items())))
     sections = call_sections(entry)
     for title in ("dossier", "foreign", "voluntary reads"):
         if sections[title]:
@@ -118,13 +120,15 @@ def log_call(entry: dict) -> None:
         _logger.log(level, "%s", text)
 
 
-def log_request(label: str, turn: int, usage) -> None:
-    """The line of one request of a call: its fresh, cache-read and cache-written input tokens, and the output."""
+def log_request(label: str, turn: int, usage, tools: list[str] | None = None) -> None:
+    """The line of one request of a call: its fresh, cache-read and cache-written input tokens, and the output,
+    then, when the model asked for tools in this turn, their names in the order asked."""
     def get(name):
         return getattr(usage, name, None) or 0
     fresh, read, write = get("input_tokens"), get("cache_read_input_tokens"), get("cache_creation_input_tokens")
-    _logger.info("request %s turn=%d input=%d cache_read=%d cache_write=%d total_input=%d output=%d",
-                 label, turn, fresh, read, write, fresh + read + write, get("output_tokens"))
+    used = f" tools={','.join(tools)}" if tools else ""
+    _logger.info("request %s turn=%d input=%d cache_read=%d cache_write=%d total_input=%d output=%d%s",
+                 label, turn, fresh, read, write, fresh + read + write, get("output_tokens"), used)
 
 
 def log_invalid(label: str, noun: str, errors: list[str], attempt: int, attempts: int) -> None:

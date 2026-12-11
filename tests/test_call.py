@@ -261,6 +261,7 @@ def test_call_entry_has_dossier_and_failed_reads(ctx):
     e = ctx.call_log[-1]
     assert e["failed_reads"][0]["path"] == "factions/missing.md"
     assert e["dossier"] == brief["dossier"]["own"] and e["foreign"] == ["population/karth-city.md"]
+    assert e["tools"] == {"read_files": 1, "write_files": 2}
 
 
 def test_failed_call_entry_keeps_failed_reads(ctx):
@@ -271,6 +272,15 @@ def test_failed_call_entry_keeps_failed_reads(ctx):
         run_agent_call(ctx, "factions", {"mode": "tick"}, [], [])
     e = ctx.call_log[-1]
     assert e["failed"] == "invalid_report" and e["failed_reads"][0]["path"] == "factions/missing.md"
+
+
+def test_call_entries_carry_the_tool_counts(ctx):
+    ctx.client = FakeClient(scripted_agent({"factions": lambda f, kw: [
+        response(tool("read_files", {"paths": ["factions/missing.md"]}, "r"), stop="tool_use"),
+        *[response(text("bad")) for _ in range(Limits().report_corrections + 1)]]}))
+    with pytest.raises(CallFailed):
+        run_agent_call(ctx, "factions", {"mode": "tick"}, [], [])
+    assert ctx.call_log[-1]["tools"] == {"read_files": 1}
 
 
 def test_failed_call_entry_keeps_the_validation_errors(ctx):

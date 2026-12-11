@@ -121,6 +121,7 @@ def test_roll_tool_loop(app):
     first, second = app.client.calls
     assert out == {"x": 1} and [t["name"] for t in first["tools"]] == ["roll_rnd"]
     assert second["messages"][-1]["content"][0]["content"] == "5"
+    assert app.call_log[-1]["tools"] == {"roll_rnd": 1}
 
 
 @pytest.mark.parametrize("kind,model", [("span", "claude-haiku-5-5"), ("intake", "claude-haiku-5-5"),

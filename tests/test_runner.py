@@ -170,8 +170,49 @@ def test_every_request_logs_its_token_split(world, caplog):
     finally:
         _logger.removeHandler(h)
     lines = [r.getMessage() for r in records if r.getMessage().startswith("request ")]
-    assert lines == ["request factions turn=1 input=1 cache_read=20 cache_write=300 total_input=321 output=5",
+    assert lines == ["request factions turn=1 input=1 cache_read=20 cache_write=300 total_input=321 output=5 tools=read_files",
                      "request factions turn=2 input=1 cache_read=20 cache_write=300 total_input=321 output=5"]
+
+
+def _request_lines(run):
+    import logging
+    from chronicler.logs import _logger
+    records = []
+    h = logging.Handler(); h.emit = records.append
+    _logger.addHandler(h); _logger.setLevel(logging.INFO)
+    try:
+        run()
+    finally:
+        _logger.removeHandler(h)
+    return [r.getMessage() for r in records if r.getMessage().startswith("request ")]
+
+
+def test_session_counts_tools_and_names_them_on_the_request_lines(world):
+    c = FakeClient([response(tool("read_files", {"paths": []}, "a"), tool("read_files", {"paths": []}, "b"),
+                             stop="tool_use"),
+                    response(tool("write_files", {"files": [{"path": "factions/new.md", "content": "x"}]}, "c"),
+                             stop="tool_use"),
+                    response(text("log: ok"))])
+    s = AgentSession(c, "m", "S", box(world), Limits())
+    lines = _request_lines(lambda: s.start("B"))
+    assert s.tool_counts == {"read_files": 2, "write_files": 1}
+    assert lines[0].endswith(" tools=read_files,read_files")
+    assert lines[1].endswith(" tools=write_files")
+    assert "tools=" not in lines[2]
+
+
+def test_refused_and_unknown_tools_are_counted(world):
+    c = FakeClient([response(tool("nope", {}, "a"), tool("read_files", {"paths": 5}, "b"), stop="tool_use"),
+                    response(text("log: ok"))])
+    s = AgentSession(c, "m", "S", box(world), Limits()); s.start("B")
+    assert s.tool_counts == {"nope": 1, "read_files": 1}
+
+
+def test_cut_off_tool_uses_are_counted(world):
+    c = FakeClient([response(tool("read_files", {"paths": []}, "a"), stop="max_tokens"),
+                    response(text("log: ok"))])
+    s = AgentSession(c, "m", "S", box(world), Limits()); s.start("B")
+    assert s.tool_counts == {"read_files": 1}
 
 
 def test_cut_off_report_asks_again(world):

@@ -173,7 +173,8 @@ def _failed_entry(name: str, role: str, mode: str, started: str, seconds: float,
             "minimal": [], "reads": [], "written": [], "merged": [], "notes": [], "failed": reason, "failed_detail": detail,
             "dossier": [{"path": d.get("path", ""), "reason": d.get("reason", "")} for d in dossier.get("own") or []],
             "foreign": list((dossier.get("foreign") or {}).get("paths") or []),
-            "failed_reads": [{"path": f.path, "reason": f.reason} for f in (box.failed_reads if box else [])]}
+            "failed_reads": [{"path": f.path, "reason": f.reason} for f in (box.failed_reads if box else [])],
+            "tools": dict(session.tool_counts) if session is not None else {}}
 
 
 def _log_entry(ctx: CallContext, entry: dict) -> None:
@@ -252,7 +253,8 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
                      reads=list(box.read_log), written=list(box.written), report=asdict(report),
                      merged=merged, usage=session.usage, turns=session.turns, notes=notes,
                      base=base, commit=commit, started=started, seconds=time.monotonic() - t0,
-                     model_seconds=session.model_seconds, failed_reads=list(box.failed_reads))
+                     model_seconds=session.model_seconds, failed_reads=list(box.failed_reads),
+                     tools=dict(session.tool_counts))
     _log_entry(ctx, debug_entry(rec))
     return rec
 
@@ -319,6 +321,7 @@ def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_dom
                      report=asdict(verdict), merged=merged, usage=session.usage, turns=session.turns,
                      notes=notes, base=base, commit=commit, started=started,
                      seconds=time.monotonic() - t0, model_seconds=session.model_seconds,
-                     failed_reads=list(box.failed_reads))
+                     failed_reads=list(box.failed_reads),
+                     tools=dict(session.tool_counts))
     _log_entry(ctx, debug_entry(rec))
     return verdict, rec

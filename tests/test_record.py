@@ -90,3 +90,12 @@ def test_debug_entry_carries_dossier_and_failed_reads():
     rec.brief = {"mode": "audit"}
     e = debug_entry(rec)
     assert e["dossier"] == [] and e["foreign"] == []
+
+
+def test_debug_entry_carries_tools():
+    from chronicler.record import CallRecord, debug_entry
+    from chronicler.runner import Usage
+    base = dict(name="n", role="factions", mode="tick", brief={}, minimal=[], reads=[], written=[], report=None,
+                merged=[], usage=Usage(), turns=1)
+    assert debug_entry(CallRecord(**base, tools={"read_files": 2}))["tools"] == {"read_files": 2}
+    assert debug_entry(CallRecord(**base))["tools"] == {}

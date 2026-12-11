@@ -106,7 +106,8 @@ def ask(env: ChronEnv, kind: str, payload: dict, schema: dict, *,
         entry = {"kind": "chronicler", "call": kind, "started": started,
                  "seconds": round(time.monotonic() - t0, 3),
                  "model_seconds": round(session.model_seconds, 3),
-                 "usage": {"input": session.usage.total_input, "output": session.usage.output}}
+                 "usage": {"input": session.usage.total_input, "output": session.usage.output},
+                 "tools": dict(session.tool_counts)}
         if failed:
             entry["failed"] = failed
             if detail:
