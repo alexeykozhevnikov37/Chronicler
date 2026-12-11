@@ -48,6 +48,17 @@ def test_observe_message(session):
     assert st.line == "Testia Year 110" and st.can_undo and not st.paused and not st.busy
 
 
+def test_observe_text_shows_chosen_span(session):
+    session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N."),
+        **chron_defaults(), "chronicler:span": lambda kw: [chron_json(
+            {"years": 400, "months": 0, "days": 0, "reason": "quiet times"})]}))
+    seen = []
+    session.app.progress = lambda e: seen.append(session.messages.items[-1].text) if e["kind"] == "span" else None
+    m = session.observe(None)
+    assert seen == ["Observe: 400 years"]   # already changed while the step is running
+    assert m.text == "Observe: 400 years"
+
+
 def test_inquiry_options_never_recorded(session):
     session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N."),
         "economy": raise_once("economy"), "chronicler:inquiry_block": lambda kw: [chron_json(
@@ -131,7 +142,7 @@ def test_intervene_block_recorded(session):
         "continuity": preflights("needs_confirmation", "accepted"),
         "chronicler:intake": intakes(DECREE("Tithes end.", "permanent"), note="Keep it short.")}))
     m = session.intervene("Tithes end.", None, Asker(Choice(1, "Tithes end in the lowlands.")))
-    assert m.text == "Tithes end. \u2014 the Chronicler decides" and m.state == "done"
+    assert m.text == "Intervene: 1 year" and m.state == "done"
     block = next(p for p in m.parts if p.type == "block")
     assert block.chosen["option"] == 1 and block.prompt == 2 and block.chosen["prompt"] == 2
     assert [p.type for p in m.parts][-2:] == ["note", "narrative"]

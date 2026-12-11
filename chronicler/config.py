@@ -63,6 +63,7 @@ class Limits:
     ongoing_shown: int = 7
     load_rows: int = 5
     map_preview_px: int = 240
+    button_width: int = 140
     hourglass_ms: int = 500
     span_min_days: int = 1
     span_max_years: int = 1000000

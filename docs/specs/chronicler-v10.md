@@ -1041,7 +1041,7 @@ Settled since v9: the Inquiry answers (§10.9), the confirmation of a conflictin
 
 **New world (Genesis, §10.8):**
 
-1. Fields: World name, with the tooltip "World name cannot be changed"; Description, several lines; Map, a picture chosen from disk and shown as a preview (PNG, JPEG, GIF or WebP). Buttons: Send and Back. Name and Description cannot be empty.
+1. Fields: World name, with the tooltip "World name cannot be changed"; Description, several lines; Map, a picture chosen from disk and shown as a preview (PNG, JPEG, GIF or WebP), with a full-width button "Attach the map". Buttons: Submit and Back, side by side, each of a fixed width (`Limits.button_width`), not full width. Name and Description cannot be empty.
 2. While the Chronicler model works, the screen shows the waiting text of §17.3 ("The Chronicler thinks about ..."), which follows the work as it moves. No other window opens.
 3. A question from the Chronicler model is shown with an answer field (not empty) and Send. At most three, one at a time.
 4. The world sheet shows, read-only: name, magic level, magic notes, prolog, world notes, Imagined details (one per line, "(none)" when empty), calendar. The calendar is shown short: "Standard" for the standard calendar (January to December, February 28 days, the four seasons of the Genesis prompt); otherwise, when all months have the same length, their count, that length and their names, else one line per month; then the seasons; then the start date. The fields scroll when they do not fit, and the buttons stay in view. Buttons: Confirm and Deny, side by side in one row.
@@ -1068,17 +1068,22 @@ Settled since v9: the Inquiry answers (§10.9), the confirmation of a conflictin
 | Culture & Religion | The Chronicler thinks about culture... |
 | Factions | The Chronicler thinks about politics... |
 | Conflict | The Chronicler thinks about war... |
-| Continuity | The Chronicler thinks about the future and the past... |
+| Continuity (audit, preflight) | The Chronicler thinks about consistency... |
 | Weighing an Inquiry answer (preflight and the raising agent's call) | The Chronicler thinks about Fate |
-| Anything else during Explore (Chronicler model calls) | The Chronicler ponders over your question... |
-| Anything else (Chronicler model calls, git, lint) | The Chronicler thinks about philosophy... |
+| Anything else during Observe or Intervene (Chronicler model calls, git, lint) | The Chronicler thinks about future... |
+| Anything else during Explore | The Chronicler ponders over your question... |
+| Anything else during an Inquiry answer | The Chronicler answers your question... |
+| Anything else during Undo | The time turns back... |
+| Anything else, when no action is known | The Chronicler thinks about philosophy... |
+
+Genesis (§17.2) has its own texts: "Imagining the world..." for the interview and the world sheet; "The world is being created" during the world-file call; "<Domain> is being created" during the call of a domain (Environment, Arcana, Population, Economy, Culture & Religion, Factions, Conflict); "Establishing core facts" during the general-canon call; "Adding finishing touches to the world" during the repair call; the Continuity audit shows the consistency text.
 
 - The status line: `<World name> Year <Y>`, then `Month <M>` when the span of the last step (the user's or the Chronicler's) had a non-zero month count, then `Day <D>` when it had a non-zero day count; a shown day always brings its month. After Genesis, before any step, only the year is shown. Under it, "Ongoing events:" and at most 7 entries from `state.yaml` `ongoing_shown`, each as `<entity name>: <what>`. Other ongoing conditions still exist in their entity files; they are only not listed here.
 - When no work runs: the Inquiry block if a step is paused (§17.5), then the Next actions block.
 
 **Main area for an older message.** Its user message and response only. The waiting text, the header and the status line are not shown. While the last message's answer is in progress, its row in the list shows an animated hourglass. Older messages never show the Next actions block.
 
-**Layout of the main area.** Only the message and its response scroll. The header, the waiting text, the status line, the notice, the Debug button (§17.6) and the Next actions block stay in view at any window size, in this order from top to bottom, with the Next actions block lowest. A question or a choice block that the work waits on is scrolled into view when it appears.
+**Layout of the main area.** Only the message and its response scroll. The waiting text, the status line, the notice, the Debug button (§17.6), the header (world and date) and the Next actions block stay in view at any window size, in this order from top to bottom, clinging to the bottom: the four action buttons lowest, their title "Next actions" directly above them, the header directly above the title. The message and its response take all the room that is left above. A question or a choice block that the work waits on is scrolled into view when it appears.
 
 **Next actions block.** A title "Next actions" over four buttons side by side in one row, with no letters before the names:
 
@@ -1098,7 +1103,7 @@ Next actions
 
 ### 17.4 Messages and the message log
 
-A message is one user action and everything it led to: the user's text (Observe as `Observe: 23 years` or `Observe: the Chronicler decides`; Intervene as its text, ` — ` and the span or `the Chronicler decides`; Explore as its text; Genesis as the world's name), the prompts it created, and its response: notes, the narrative, errors, choice blocks with the option chosen, Explore's question and reply, and its state (running, done, failed, paused).
+A message is one user action and everything it led to: the user's text (Observe as `Observe: 23 years` or `Observe: the Chronicler decides`; Intervene as its text, ` — ` and the span or `the Chronicler decides`; where the Chronicler chooses the span, `the Chronicler decides` becomes the span (`Observe: 400 years`) as soon as it is chosen, before the step runs; Explore as its text; Genesis as the world's name), the prompts it created, and its response: notes, the narrative, errors, choice blocks with the option chosen, Explore's question and reply, and its state (running, done, failed, paused).
 
 - An Inquiry answer belongs to the message whose step paused. The block shows the chosen option and the response continues.
 - Messages are kept in `.git/chronicler/messages.jsonl`, one JSON object per line, rewritten in full after each change. No model reads this file.

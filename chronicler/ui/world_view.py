@@ -170,11 +170,11 @@ class WorldView(QWidget):
         debug_row.addWidget(self.debug_button)
         right = QVBoxLayout()
         right.addLayout(top_row(self.menu_button))
-        right.addWidget(self.header_label)
-        right.addWidget(self.message_scroll, 1)
+        right.addWidget(self.message_scroll, 1)   # the description takes all the room that is left
         for w in (self.waiting_label, self.status, self.notice_label):
             right.addWidget(w)
         right.addLayout(debug_row)
+        right.addWidget(self.header_label)        # world and date, then the actions, cling to the bottom
         right.addWidget(self.actions)
         row = QHBoxLayout(self)
         row.addWidget(self.panel, 1)

@@ -16,6 +16,8 @@ from chronicler.worlds import world_id
 
 logger = logging.getLogger("chronicler.ui")
 
+QWIDGETSIZE_MAX = (1 << 24) - 1   # Qt's "no maximum width"; setFixedWidth sets it, this takes it back
+
 NAME_TIP = "World name cannot be changed"
 CHANGES = "Things to change"
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
@@ -95,6 +97,13 @@ class GenesisView(QWidget):
         self._name = name
         self.pages.setCurrentWidget(self._pages[name])
         self.back_button.setVisible(name != "thinking")
+        if name == "premise":
+            self.back_button.setFixedWidth(self.main_window.settings.limits.button_width)
+            self._premise_row.insertWidget(1, self.back_button)
+        else:
+            self.back_button.setMinimumWidth(0)
+            self.back_button.setMaximumWidth(QWIDGETSIZE_MAX)   # full width again under the other pages
+            self.layout().addWidget(self.back_button)
 
     def current(self) -> str:
         return self._name
@@ -106,13 +115,18 @@ class GenesisView(QWidget):
         self.name_edit.setToolTip(NAME_TIP)
         self.description_edit = QPlainTextEdit()
         self.description_edit.setPlaceholderText("Describe the world")
-        self.map_button = QPushButton("Map")
+        self.map_button = QPushButton("Attach the map")
         self.map_preview = QLabel("")
-        self.send_button = QPushButton("Send")
+        self.send_button = QPushButton("Submit")
+        self.send_button.setFixedWidth(self.main_window.settings.limits.button_width)
         self.send_button.setEnabled(False)
         col = QVBoxLayout(page)
-        for w in (self.name_edit, self.description_edit, self.map_button, self.map_preview, self.send_button):
+        for w in (self.name_edit, self.description_edit, self.map_button, self.map_preview):
             col.addWidget(w)
+        self._premise_row = QHBoxLayout()   # Submit and Back side by side; Back moves here on this page
+        self._premise_row.addWidget(self.send_button)
+        self._premise_row.addStretch()
+        col.addLayout(self._premise_row)
         self.name_edit.textChanged.connect(self._premise_changed)
         self.description_edit.textChanged.connect(self._premise_changed)
         self.map_button.clicked.connect(self._pick_map)
@@ -121,7 +135,7 @@ class GenesisView(QWidget):
 
     def _build_thinking(self) -> None:
         page = QWidget()
-        self.thinking_label = QLabel(texts.waiting_text(None, "normal"))
+        self.thinking_label = QLabel(texts.waiting_text(None, "normal", "genesis"))
         self.thinking_label.setWordWrap(True)
         QVBoxLayout(page).addWidget(self.thinking_label)
         self._add("thinking", page)
@@ -273,7 +287,7 @@ class GenesisView(QWidget):
     def _run(self, fn, origin: str) -> None:
         self._origin = origin
         self._waiting = True
-        self.thinking_label.setText(texts.waiting_text(None, "normal"))
+        self.thinking_label.setText(texts.waiting_text(None, "normal", "genesis"))
         self._show("thinking")
         self.main_window.runner.start(fn)
 
@@ -311,7 +325,7 @@ class GenesisView(QWidget):
     # ---- results (GUI thread, from the runner's signals) ---------------------
     def _on_progress(self, event: dict) -> None:
         if self._waiting:
-            self.thinking_label.setText(texts.waiting_text(event, "normal"))
+            self.thinking_label.setText(texts.waiting_text(event, "normal", "genesis"))
 
     def _on_finished(self, result) -> None:
         if not self._waiting:

@@ -1,30 +1,5 @@
-recall-prompt:
-1. Conflicts and world.prolog. world is first in my authority order, but the prolog describes the world on its start date, and spec §7.3 says present state belongs in entity files. Read literally, a years-old prolog line beats the current entity file. Chronicle entries and the digest have the same problem, because they describe earlier dates.
-   - Fix. Add that the prolog and the chronicle are history. A later state in an entity's own record is not a conflict. The authority order applies only where two sources claim the same thing for the same time, and the prolog doesn't outrank a later record.
-2. Technology rule overreaches. Spec §7.4 says unlisted means nonexistent only for techniques, and a custom, an institution or an object is an entity. The model can't always tell which a question is about. Also, known_by holds ids, and the prompt forbids quoting ids.
-   - Fix. Say "not known in this world as a technique" when no file states it. Tell the model to resolve known_by ids with find, and note that absorbs entries stand for absorbed ids.
-3. The evt-P<n> rule can never apply. Genesis calls no domain agent, and explore mode requires empty events (§8.6, report.py). No such id can exist, so the sentence invites a model to guess. The kind mapping itself (genesis and explore) is right.
-   - Fix. Delete the sentence. Keep "Genesis is P-0001-genesis.md; a Detail pass is P-NNNN-explore.md, number from the question."
-4. Chronicle reachability. The sentence is false for entry 0, which is chronicle/P-0001-<start_date>.md, and start_date is in context.world.
-5. Season in an example. "Runs in spring" in the newly-established example breaks the season rule. It's also unclear whether calendar.seasons may be used to name a season.
 
-Gaps in the code, not the prompt:
-- Clarification never reaches Recall. explore.py passes only the original text to Recall. After "which Velm, the hold or the river?", Recall faces the same ambiguity again, and the prompt's "answer for each" undoes the clarification. A clarification field in the payload would fix this.
-- Newly established. This is the bigger issue. The app knows exactly which text the Detail commit added, but it passes only file paths. The prompt's marking rule asks the model for something it can't observe. The reviewer calls the "mark if…" rule and the "if you can't tell" fallback contradictory. The real fix is newly_established: [{path, added}] from the diff. Without it, the honest prompt says "mark nothing; say once that the record was extended for this question".
-- Literal "last two" chronicle entries. chron.py:110 hard-codes entries[-2:], which breaks the project rule that every numeric limit lives in Limits.
-- Computing by the model. Stale and lapsed flags would be cheap for code to compute. This repeats the earlier stale: true idea.
-
-Nits:
-- tone and style should govern word choice only.
-- narration has no rule in Voice.
-- Ignore by in schedule entries.
-- Keep dates numeric.
-- Don't repeat ids other than the user's in a pass answer.
-
-The preflight question field: the preflight prompt says the agent receives the Inquiry's question for an answer, but the code never sends it. I recommend adding it to the preflight brief, and the plan has a step for that. Or I drop the field from the prompt. Which do you want?
-
-In-app test #2:
-4. Here is the generated prolor for Earth, 2026: "The year 2026 begins on Earth, as every year does, in pieces. The new day reaches the Pacific islands first, Kiritimati among them, and rolls westward across the water for the better part of a day before the last clocks turn over. In the north it is midwinter: short light, frost on the fields, breath showing at bus stops. In the south it is high summer, with beaches full and fire-weather warnings read out over the radio.\n\nSome eight billion people share the planet. Most of them wake to ordinary needs: a kettle or a cookfire, a commute or a walk to the well, a phone checked before the first meal. Cities run on trains, power lines and shipping containers. Villages run on seasons, markets and the neighbours who lend a tool. Nearly two hundred states, with their borders, currencies, courts and languages, hold the political map together, and so do the treaties and trade that cross it. The older arguments carry on beside the new ones, and nobody can say yet which will matter most this year.\n\nNothing here is arranged by anything beyond nature and human hands. Weather, harvests, elections, prices and quarrels will go where the people and the physical world take them. The chronicle opens on the first of January, with the holiday still in the streets and the working year not yet started."
+4. Here is the generated prolog for Earth, 2026: "The year 2026 begins on Earth, as every year does, in pieces. The new day reaches the Pacific islands first, Kiritimati among them, and rolls westward across the water for the better part of a day before the last clocks turn over. In the north it is midwinter: short light, frost on the fields, breath showing at bus stops. In the south it is high summer, with beaches full and fire-weather warnings read out over the radio.\n\nSome eight billion people share the planet. Most of them wake to ordinary needs: a kettle or a cookfire, a commute or a walk to the well, a phone checked before the first meal. Cities run on trains, power lines and shipping containers. Villages run on seasons, markets and the neighbours who lend a tool. Nearly two hundred states, with their borders, currencies, courts and languages, hold the political map together, and so do the treaties and trade that cross it. The older arguments carry on beside the new ones, and nobody can say yet which will matter most this year.\n\nNothing here is arranged by anything beyond nature and human hands. Weather, harvests, elections, prices and quarrels will go where the people and the physical world take them. The chronicle opens on the first of January, with the holiday still in the streets and the working year not yet started."
 What is wrong: this is the prolog. It will be in world.yaml and will load into each agent's memory. Not every agent needs to know how a new day comes on 2026-01-01. Not every agent needs to know which holidays are ongoing on 2026-01-01. Fix: remove prolog from world.yaml.
 5. I generated a world for Earth, 2026. The resulting entity files are a bit surprising. For "Population", I have only 2 entities:
 - Kiritimati: An atoll community of about 7,000 people that sees the new day first, at UTC+14.
@@ -34,7 +9,3 @@ Those entities were chosen because they were mentioned in the prolog. But they a
 7. Change the layout on the world screen. 4 action buttons cling to the bottom, "Your actions" label clings to them on the bottom, world and date label clings to it on the bottom. The rest is the description (LLM response or genesis prolog).
 8. BUG: If the user chooses the Observe and lets the Chronicler decide, the phrase "Observe: the Chronicler decides" hangs over the time of the entire generation. Expectation: it should promptly change to "Observe: 400 years" (for example), after the Chronicler chooses time span.
 9. IMPROVE: Do Chronicler-genesis-<domain>-prompt run on Claude Sonnet 5.5? They need to run on Haiku 5.5 instead.
-10. IMPROVE: The agents write a lot of verbose text in entites. Let's cut maximum entity free-form text size in half.
-11. IMPROVE: Logs show that domain agents use 300k input tokens on the first tick. Analyze what is the biggest sources for that?
-12. BUG: Logs contain a string: 2026-12-11 00:59:48,936 WARNING chronicler: call agent T1-4-economy role=economy seconds=185.2 tokens=451654/43280 failed=invalid_report
-It's wrong, the error message should be more descriptive, allowing to debug. Also: can you understand what was the reason of the error? Is there anything wrong with the prompt or the accepting code?

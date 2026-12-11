@@ -179,9 +179,26 @@ class WorldSession:
         self._changed(m)
 
     # ---- actions ---------------------------------------------------------------
+    @contextmanager
+    def _span_in_text(self, m: Message, make_text: Callable[[str], str]):
+        """While the action runs, the chosen span replaces "the Chronicler decides" in the message text."""
+        progress = self.app.progress
+
+        def chosen(event: dict) -> None:
+            if event.get("kind") == "span":
+                m.text = make_text(span_words(Span(event["years"], event["months"], event["days"])))
+                self._changed(m)
+            progress(event)
+
+        self.app.progress = chosen
+        try:
+            yield
+        finally:
+            self.app.progress = progress
+
     def observe(self, span: Span | None) -> Message:
         text = f"Observe: {span_words(span)}" if span is not None else "Observe: the Chronicler decides"
-        with self._action("observe", text) as m:
+        with self._action("observe", text) as m, self._span_in_text(m, lambda words: f"Observe: {words}"):
             try:
                 out = run_observe(self.app, span)
                 self._show_result(m, out.result)
@@ -192,7 +209,8 @@ class WorldSession:
     def intervene(self, text: str, span: Span | None,
                   ask: Callable[[ChoiceBlock], Choice]) -> Message | Rejected:
         words = span_words(span) if span is not None else "the Chronicler decides"
-        with self._action("intervene", f"{text} \u2014 {words}") as m:
+        with self._action("intervene", f"Intervene: {words}") as m, \
+                self._span_in_text(m, lambda chosen: f"Intervene: {chosen}"):
             pairs: list[tuple[ChoiceBlock, Part]] = []   # keeps the blocks alive, compared with `is`
 
             def asking(block: ChoiceBlock) -> Choice:
