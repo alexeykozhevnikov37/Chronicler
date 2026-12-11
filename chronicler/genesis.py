@@ -180,11 +180,14 @@ class GenesisFlow:
         limits, name = self.settings.limits, self.premise.name
         may_ask = self._asked < limits.genesis_questions
         premise = self.premise
-        payload = {"name": name, "description": premise.description, "qa": self._qa(),
+        # The name is a label: the model never sees it, and the app puts it into the sheet.
+        payload = {"description": premise.description, "qa": self._qa(),
                    "changes": self._changes(), "may_ask": may_ask}
 
         def check(data: dict) -> list[str]:
             q, sheet = data["question"], data["sheet"]
+            if sheet is not None:
+                sheet["name"] = name
             if (q is None) == (sheet is None):
                 return ["give exactly one of 'question' and 'sheet'"]
             if sheet is not None:
@@ -340,14 +343,31 @@ class GenesisFlow:
                    images: list[tuple[str, bytes]] = ()) -> list[dict]:
         """One Genesis call: the Genesis token limit, and once more after a failed call."""
         limits = self.settings.limits
+        def restored(data: dict) -> list[str]:
+            for f in data["files"]:
+                if f["path"] == "world.yaml":
+                    f["content"] = self._with_name(f["content"])
+            return check(data)
+
         for attempt in range(limits.call_retries + 1):
             try:
-                return chron.ask(self.env, kind, payload, _FILES_SCHEMA, check=check, images=images,
+                return chron.ask(self.env, kind, payload, _FILES_SCHEMA, check=restored, images=images,
                                  role=role, max_tokens=limits.genesis_max_tokens)["files"]
             except CallFailed:
                 if attempt == limits.call_retries:
                     raise
         raise AssertionError("unreachable")
+
+    def _with_name(self, content: str) -> str:
+        """`world.yaml` as the model wrote it, without a name, with the name of the premise put in."""
+        return f"name: {json.dumps(self.premise.name, ensure_ascii=False)}\n" + self._shown("world.yaml", content)
+
+    @staticmethod
+    def _shown(path: str, content: str) -> str:
+        """What a model is given of a file: `world.yaml` without its name line, which is only a label."""
+        if path != "world.yaml":
+            return content
+        return "".join(l for l in content.splitlines(keepends=True) if not l.startswith("name:"))
 
     @staticmethod
     def _observations_of(path: str) -> str | None:
@@ -372,7 +392,7 @@ class GenesisFlow:
         named += [o for o in dict.fromkeys(self._observations_of(p) for p in named)
                   if o and o not in named and (world / o).is_file()]
         # A named file that does not exist (a violation may name one) is skipped; the fix may create it.
-        current = [{"path": p, "content": read_text(world / p)} for p in named
+        current = [{"path": p, "content": self._shown(p, read_text(world / p))} for p in named
                    if (world / p).is_file()]
         files = self._ask_files("genesis-fix", {"errors": errors, "files": current},
                                 lambda d: self._check_files(d["files"], lambda p: p in named)[0])
@@ -404,8 +424,10 @@ class GenesisFlow:
         repo.remote = s.remote
         (repo.local_dir / GENESIS_MARKER).write_text("", encoding="utf-8")
         world = main
-        premise = {"name": self.premise.name, "description": self.premise.description}
-        base = {"premise": premise, "qa": self._qa(), "changes": self._changes(), "sheet": sheet}
+        # The name is a label: no Genesis call is given it, in the premise, the sheet or world.yaml.
+        premise = {"description": self.premise.description}
+        base = {"premise": premise, "qa": self._qa(), "changes": self._changes(),
+                "sheet": {k: v for k, v in sheet.items() if k != "name"}}
 
         world_files = self._ask_files("genesis-world", base, self._check_world_files, images=self._images())
         self._write(world, world_files)
@@ -414,8 +436,8 @@ class GenesisFlow:
 
         # What the later calls are given: world.yaml, the technology files, every canon and observations
         # file so far in full, and one row per entity so far.
-        shared = [{"path": f["path"], "content": _text(f["content"])} for f in world_files
-                  if f["path"] != "state.yaml"]
+        shared = [{"path": f["path"], "content": self._shown(f["path"], _text(f["content"]))}
+                  for f in world_files if f["path"] != "state.yaml"]
         rows: list[dict] = []
         active = self._domain_roles()
         for role in DOMAIN_ROLES:

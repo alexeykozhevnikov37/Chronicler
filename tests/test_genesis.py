@@ -585,7 +585,28 @@ def test_world_call_input(settings, client_for):
     flow = flow_of(settings, client_for, full_script())
     flow.confirm()
     p = payload_of(_calls_of(flow, "genesis-world")[0])
-    assert set(p) == {"premise", "qa", "changes", "sheet"} and p["premise"]["name"] == "Valdoria"
+    assert set(p) == {"premise", "qa", "changes", "sheet"} and p["premise"] == {"description": "A grain world."}
+    assert "name" not in p["sheet"]
+
+
+def test_name_is_only_a_label_for_every_genesis_call(settings, client_for):
+    """No Genesis call is given the name: the turn payload, the premise, the sheet and world.yaml lack it;
+    the app puts it into the sheet and into world.yaml, even if the model writes another name."""
+    world = _world_files()
+    no_name = {k: v for k, v in load_yaml(world["world.yaml"]).items() if k != "name"}
+    world["world.yaml"] = dump_yaml(no_name)
+    sheet = {**SHEET, "name": "Wrong"}    # the model's own value is replaced by the app
+    flow = flow_of(settings, client_for, full_script(**{
+        "chronicler:genesis-turn": seq({"question": None, "sheet": sheet}),
+        "chronicler:genesis-world": seq({"files": _files(world)})}))
+    assert flow.sheet.data["name"] == "Valdoria"
+    w = settings.worlds_home / flow.confirm()
+    assert load_yaml(read_text(w / "world.yaml"))["name"] == "Valdoria"
+    turn = payload_of(_calls_of(flow, "genesis-turn")[0])
+    assert "name" not in turn and turn["description"] == "A grain world."
+    for kind in ("genesis-world", *(f"genesis-{r}" for r in DOMAIN_ROLES), "genesis-general-canon"):
+        for call in _calls_of(flow, kind):
+            assert "Valdoria" not in json.dumps(payload_of(call)), kind
 
 
 def test_domain_call_gets_earlier_files_and_entity_rows(settings, client_for):

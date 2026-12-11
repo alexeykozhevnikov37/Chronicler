@@ -63,7 +63,7 @@ def test_thinking_shown(qtbot, window, fake_flow):
     g = window.show_genesis()
     g.name_edit.setText("V"); g.description_edit.setPlainText("d"); g.send_button.click()
     qtbot.waitUntil(lambda: g.current() == "thinking")
-    assert g.thinking_label.text() == texts.waiting_text(None, "normal") != "Thinking..."
+    assert g.thinking_label.text() == texts.waiting_text(None, "normal", "genesis") != "Thinking..."
     fake_flow.block.set()
     qtbot.waitUntil(lambda: g.current() == "sheet")
 
