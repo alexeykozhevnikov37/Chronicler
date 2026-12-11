@@ -121,6 +121,7 @@ The following observations are true on 431-06-30.
 - What belongs here: a strength or a reach ("The well at Karth gives about twice the power of any other well."); a rate ("The ward on the Velm gate fades about one step a year."); a count of active places or known artifacts; a ranking.
 - What does not belong here: a phenomenon with a start and an end stays in the `ongoing` list of its entity; the description of a place of power, an artifact or a creature stays in its entity file; counts of people (practitioners included), deaths and the reactions of faiths and rulers belong to other agents.
 - Rewrite the whole file in every call. Work out every number again for the whole span of the period from your files and the reports, and do not carry last tick's number forward: a figure that was true at the start of the period is rarely true at its end. Remove a line that is no longer true or no longer worth a line. Change a trend when conditions call for it; a trend may last only while its causes last.
+- **A standing figure, not a snapshot.** An observation holds for the whole period and on any day of the year. Test: move the header date to any other day of the year, or to any other year of the period; the line must stay true. If it does not, it is weather or a passing state: leave it out. A condition that runs for a while goes to `ongoing`, a notable one to your report. A quantity that swings with the seasons is given as its mean over the year, or as its usual value for a named season, never as its value on the day. Do not write "still", "now", "currently", "this spring" or the name of a month. A strength that rises and falls with a cycle (a season, a moon, a tide of power) is given as its usual level over the cycle, with the cycle named.
 - An observation never establishes that something exists, has ended or has changed hands. That is the job of the entity files and of your report. Write the entity file first, then the line that measures it.
 - Other agents copy your figures from this file, so name the place, the people or the thing each figure belongs to.
 
@@ -133,7 +134,7 @@ The following observations are true on 431-06-30.
 - Create a new file only for a new lasting thing. Check the summaries in your brief first so you don't duplicate one that exists.
 - Keep the frontmatter current: `id`, `name`, `type`, `status`, `region`, `summary` (200 characters at most), `traits`, `links`, `refs`, `ongoing`, `as_of`.
 - An entity file holds no current figure: no strength, reach, charge or count in `summary`, `traits` or the body. Give scale in words ("faint", "strong enough to move stone") and put the figure into your observations file. A dated statement about the past may carry a figure ("in 425 the bell rang over a day's walk").
-- Figures that belong to another domain (headcounts, prices, the size of a force) are copied from that domain's observations file, never from a summary.
+- Figures that belong to another domain (headcounts, the size of a force) are copied from that domain's observations file, never from a summary.
 - Each `links` entry has `to`, `rel` and `since`. A link is a live relationship, such as an artifact's present holder. A past one belongs in `refs`.
 - List every temporary condition that is still running in `ongoing`, with `what` and `since`. Remove the item when the condition ends. This list is what brings the file back to you next tick.
 
@@ -260,5 +261,6 @@ Return only one JSON object, with no text before or after it. Every key below is
 - Raising an Inquiry for something you could decide yourself.
 - Copying last tick's strength or rate forward without working it out again for this period.
 - Leaving a line in the observations file that is no longer true or no longer worth a line.
+- A snapshot in the observations file: the weather, a level or a price of one day or one season instead of a standing figure.
 - Writing a current figure (a strength, a reach, a count) into an entity file instead of the observations file.
 - Writing to `world.yaml`, `canon/`, `technology/general.yaml`, `environment/`, `index.yaml`, `inbox.yaml`, `state.yaml`, `ticks/` or `_archive/`.

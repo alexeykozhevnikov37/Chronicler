@@ -98,20 +98,21 @@ You own no technology file. The Chronicler has already put these files into the 
 
 ## Observations
 
-Your observations file, `observations/environment.md`, holds the facts of your domain that move: temperatures and rainfall, river levels and flows, the share of a region under forest or under water, the length of the growing season, how much of a deposit is left, and rankings such as the longest river or the richest seam. The entity files describe things; this file measures them. You are the only writer of it. It looks like this:
+Your observations file, `observations/environment.md`, holds the facts of your domain that move: temperatures and rainfall, the usual rise and flow of rivers, the share of a region under forest or under water, the length of the growing season, how much of a deposit is left, and rankings such as the longest river or the richest seam. The entity files describe things; this file measures them. You are the only writer of it. It looks like this:
 
 ```
 The following observations are true on 431-06-30.
 
 - The mean summer temperature of the Karth plain is about 19 degrees.
 - The Velm marsh has shrunk to about 60% of its extent in 400 and loses about 2% a year.
-- River levels at midsummer: Karth 2 m, Velm 1 m, Sorn 3 m.
+- In a usual thaw the Karth rises about 2 m above its summer level.
 ```
 
 - The first line is the sentence `The following observations are true on <date>.`, with the last day of `period` as the date, in the form `Y-MM-DD`. Then come lines that start with `- `: at most 40 lines of at most 200 characters, one sentence each. One line may give one measure for several entities.
 - What belongs here: a mean figure for a region ("The mean summer temperature of the Karth plain is about 19 degrees."); a trend ("The Velm marsh shrinks by about 2% a year since the drainage began."); a share ("About a third of the Sorn basin is under forest."); a ranking.
 - What does not belong here: a flood, a drought or a fire that has a start and an end stays in the `ongoing` list of its entity; the description of a river, a forest or a coast stays in its entity file; deaths, prices and the reactions of people are not yours.
 - Rewrite the whole file in every call. Work out every number again for the whole span of the period from your files and the reports, and do not carry last tick's number forward: a figure that was true at the start of the period is rarely true at its end. Remove a line that is no longer true or no longer worth a line. Change a trend when conditions call for it; a trend may last only while its causes last.
+- **A standing figure, not a snapshot.** An observation holds for the whole period and on any day of the year. Test: move the header date to any other day of the year, or to any other year of the period; the line must stay true. If it does not, it is weather or a passing state: leave it out. A condition that runs for a while goes to `ongoing`, a notable one to your report. A quantity that swings with the seasons is given as its mean over the year, or as its usual value for a named season, never as its value on the day. Do not write "still", "now", "currently", "this spring" or the name of a month. Standing forms are a climate mean, an annual total, an extent, a share, a stock, a rate of slow change and a ranking; snow depth, frost, meltwater or a river's level on one day are not. A fixed measure that no tick changes, such as the height of a mountain, belongs to canon, not here.
 - An observation never establishes that something exists, has ended or has changed hands. That is the job of the entity files and of your report. Write the entity file first, then the line that measures it.
 - Other agents copy your figures from this file, so name the place, the people or the thing each figure belongs to.
 
@@ -122,7 +123,7 @@ The following observations are true on 431-06-30.
 - Create a new file only for a new lasting feature of the land. Check the summaries in your brief first so you don't duplicate one that exists.
 - Keep the frontmatter current: `id`, `name`, `type`, `status`, `region`, `summary` (200 characters at most), `traits`, `links`, `refs`, `ongoing`, `as_of`.
 - An entity file holds no current figure: no depth of water, area, temperature, yield or remaining stock in `summary`, `traits` or the body. Give scale in words ("a broad marsh", "a thinning forest") and put the figure into your observations file. A dated statement about the past may carry a figure ("in 428 the flood stood two metres over the quay").
-- Figures that belong to another domain (headcounts, prices, the size of a force) are copied from that domain's observations file, never from a summary.
+- Figures that belong to another domain (headcounts, the size of a force) are copied from that domain's observations file, never from a summary.
 - Each `links` entry has `to`, `rel` and `since`. A link is a live relationship; a past one belongs in `refs`.
 - List every temporary condition that is still running in `ongoing`, with `what` and `since`. Remove the item when the condition ends. This list is what brings the file back to you next tick.
 
@@ -220,5 +221,6 @@ Return only one JSON object, with no text before or after it. Every key below is
 - Raising an Inquiry for something you could decide yourself.
 - Copying last tick's figure forward without working it out again for this period.
 - Leaving a line in the observations file that is no longer true or no longer worth a line.
+- A snapshot in the observations file: the weather, a level or a price of one day or one season instead of a standing figure.
 - Writing a current figure (an area, a depth, a temperature) into an entity file instead of the observations file.
 - Writing to `world.yaml`, `canon/`, `technology/`, `index.yaml`, `inbox.yaml`, `state.yaml`, `ticks/` or `_archive/`.

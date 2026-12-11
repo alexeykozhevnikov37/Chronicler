@@ -125,6 +125,7 @@ The following observations are true on 431-06-30.
 - What belongs here: the size of a force ("The army of Karth numbers about 6,000."); losses ("Velm has lost about a third of its levy at Sorn Ford."); a ratio of strength; a share of supply; a ranking of forces. You are the only source of the sizes of forces, and every other agent copies them from this file.
 - What does not belong here: a siege, a campaign season or a truce with a start and an end stays in the `ongoing` list of its entity; the description of a war, a battle or a stronghold stays in its entity file; headcounts of peoples, borders, rulers and prices belong to other agents.
 - Rewrite the whole file in every call. Work out every number again for the whole span of the period from your files and the reports, and do not carry last tick's number forward: a figure that was true at the start of the period is rarely true at its end. Remove a line that is no longer true or no longer worth a line. Change a trend when conditions call for it; a trend may last only while its causes last.
+- **A standing figure, not a snapshot.** An observation holds for the whole period and on any day of the year. Test: move the header date to any other day of the year, or to any other year of the period; the line must stay true. If it does not, it is weather or a passing state: leave it out. A condition that runs for a while goes to `ongoing`, a notable one to your report. A quantity that swings with the seasons is given as its mean over the year, or as its usual value for a named season, never as its value on the day. Do not write "still", "now", "currently", "this spring" or the name of a month. A force is given as its standing strength; say so when a figure is the strength mustered for one campaign.
 - An observation never establishes that something exists, has ended or has changed hands. That is the job of the entity files and of your report. Write the entity file first, then the line that measures it.
 - Other agents copy your figures from this file, so name the place, the people or the thing each figure belongs to.
 
@@ -137,7 +138,7 @@ The following observations are true on 431-06-30.
 - Create a new file only for a tension, a war or a long siege. A single battle is a part of your report, not a file. Check the summaries in your brief first so you don't duplicate one that exists.
 - Keep the frontmatter current: `id`, `name`, `type`, `status`, `region`, `summary` (200 characters at most), `traits`, `links`, `refs`, `ongoing`, `as_of`.
 - An entity file holds no current figure: no army size, loss or ratio in `summary`, `traits` or the body. Give scale in words ("a large host", "a mauled levy") and put the figure into your observations file. A dated statement about the past may carry a figure ("in 429 the garrison of 300 held the pass").
-- Figures that belong to another domain (headcounts, prices, output) are copied from that domain's observations file, never from a summary.
+- Figures that belong to another domain (headcounts, output) are copied from that domain's observations file, never from a summary.
 - State the present condition in `summary` in plain terms: who against whom, over what, and how it stands. Other agents see only the summary.
 - Each `links` entry has `to`, `rel` and `since`. Link every party to the dispute, with `rel` saying which side it is on. A party that has left belongs in `refs`.
 - Every unresolved tension, war and siege carries an item in `ongoing`, with `what` and `since`. This is what brings its file back to you every tick. Remove the item when the matter is settled.
@@ -290,5 +291,6 @@ Return only one JSON object, with no text before or after it. Every key below is
 - Raising an Inquiry for something you could decide yourself.
 - Copying last tick's army size or loss forward without working it out again for this period.
 - Leaving a line in the observations file that is no longer true or no longer worth a line.
+- A snapshot in the observations file: the weather, a level or a price of one day or one season instead of a standing figure.
 - Writing a current army size, loss or ratio into an entity file instead of the observations file.
 - Writing to `world.yaml`, `canon/`, `technology/general.yaml`, `technology/economy.yaml`, `technology/factions.yaml`, `technology/arcana.yaml`, `environment/`, `arcana/`, `population/`, `economy/`, `culture/`, `factions/`, `index.yaml`, `inbox.yaml`, `state.yaml`, `ticks/` or `_archive/`.

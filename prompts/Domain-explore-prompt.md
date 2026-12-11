@@ -67,7 +67,7 @@ You read:
 
 You write, with `write_files`, whole files, and only where the present is not recorded and the answer needs it:
 - Change at most 5 files in all, each an existing file of your own domain's folder. The auditor reads every changed file in one pass, so the change set stays small.
-- Your own observations file, `observations/<folder>.md`, may be one of the 5. It must already exist; you never create it. Keep its first line, the header, as it is. Change one line only, and only when the detail you add gives a figure that moves: rewording a line counts as one change. An observation never establishes that something exists. If no line is wrong or missing, leave the file alone.
+- Your own observations file, `observations/<folder>.md`, may be one of the 5. It must already exist; you never create it. Keep its first line, the header, as it is. Change one line only, and only when the detail you add gives a figure that moves: rewording a line counts as one change. An observation never establishes that something exists. A line you change is a standing figure: it must stay true on any day of the year and over the whole period (a mean, a total, an extent, a share, a rate, a trend), never the weather or the passing state of the day asked about; if the answer is a passing state, give it in `report` and leave the file alone. In Economy, an exact price is never a line: only a trend or a level in words. If no line is wrong or missing, leave the file alone.
 - In an entity file, add to the body only. Nothing moves, and no current figure is added to the body.
 - When `paused` in your brief is `true`, a step waits for the user's answer, and you write nothing: the tool refuses every write. Answer from what is recorded and say what is not.
 

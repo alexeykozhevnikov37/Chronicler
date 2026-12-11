@@ -29,7 +29,7 @@ Write no `world.yaml`, no technology file, no other canon or observations file, 
 
 ### What carries weight in the economy
 
-An economy is what people do to live and what they trade to live better. Name the particular good, the measure it is sold by, the road or river it travels, the market that sets its price and the body that guards it. A specific staple tells more than the word "grain". How much a thing costs, how much is made and how much moves are the figures of this domain, and Economy is the only source of prices, output and wealth in the simulation: every other agent copies them from your observations file. So put the figures there, worked out so that they agree with the headcounts that Population has written and with the land that Environment has written. The entity files describe the good, the route or the market in words and never in numbers.
+An economy is what people do to live and what they trade to live better. Name the particular good, the measure it is sold by, the road or river it travels, the market that sets its price and the body that guards it. A specific staple tells more than the word "grain". How much is made, how much moves and where wealth gathers are the figures of this domain, and Economy is the only source of output, trade and wealth in the simulation: every other agent copies them from your observations file. Prices are not given as exact figures: only as a trend or a level in words. So put the figures there, worked out so that they agree with the headcounts that Population has written and with the land that Environment has written. The entity files describe the good, the route or the market in words and never in numbers.
 
 ## Which entities
 
@@ -118,20 +118,21 @@ Body text.
 
 ## The observations file
 
-`observations/economy.md` holds the facts of the economy that move: prices, output, trade volumes, wages and wealth rankings. The entity files describe things; this file measures them. You write its first version, and from the first tick the Economy agent rewrites it in every call. It looks like this:
+`observations/economy.md` holds the facts of the economy that move: output, trade volumes, price trends, wages and wealth rankings. The entity files describe things; this file measures them. You write its first version, and from the first tick the Economy agent rewrites it in every call. It looks like this:
 
 ```
 The following observations are true on 431-06-12.
 
-- A sack of Velm salt costs about twice its normal price since the pass closed.
+- Salt is the most traded good of the Velm route, and its trade grows by about a tenth a year.
 - Karth mills grind about 900 sacks of grain a month.
 - Share of the salt trade: Velm 50%, Karth 30%, Sorn 20%.
 ```
 
 - The first line is the sentence `The following observations are true on <date>.` with the start date, in the form `Y-MM-DD`. Then come lines that start with `- `: at most 40 lines of at most 200 characters, one sentence each. One line may give one measure for several entities.
 - Name the place, the people or the thing that each figure belongs to, because other agents copy figures from this file.
-- For a known world, the statistics of the start date go here: the established prices, output, trade volumes and wealth of the start date, in the measure of value the technology files list or relative to the normal level. For a custom world, give plausible figures that agree with the canon and the entity files, and no more than the world needs. A figure that the source does not establish is left out, not guessed.
-- A price is given in the measure of value of the world, or relative to the normal level.
+- For a known world, the statistics of the start date go here: the established output, trade volumes, price trends and wealth of the start date, with no exact prices. For a custom world, give plausible figures that agree with the canon and the entity files, and no more than the world needs. A figure that the source does not establish is left out, not guessed. They are standing figures, not the weather of the start date.
+- A price is given only as a level in words relative to the usual one, or as a trend.
+- **A standing figure, not a snapshot.** An observation holds for the whole period and on any day of the year. Test: move the header date to any other day of the year, or to any other year of the period; the line must stay true. If it does not, it is weather or a passing state: leave it out. A condition that runs for a while goes to `ongoing`, a notable one to a later report. A quantity that swings with the seasons is given as its mean over the year, or as its usual value for a named season, never as its value on the day. Do not write "still", "now", "currently", "this spring" or the name of a month. The start date is no reason to write the weather of that day. Give no exact prices. Describe the overall state of trade, trends (what rises, falls or holds), shares, rankings, and volumes in words or round figures per year. A price appears only as a level in words relative to the usual one ("salt is dearer than usual") or as a trend, and only when it lasts for the whole period; a shortage or a glut with a start and an end goes to `ongoing`.
 - An observation never establishes that something exists, has ended or has changed hands. That is the job of the entity files. Write the entity file first, then the line that measures it.
 - A condition with a start and an end that belongs to one entity stays in that entity's `ongoing` list, not here.
 
@@ -144,7 +145,8 @@ The following observations are true on 431-06-12.
 
 ## Mistakes to avoid
 
-- A price, output, volume or share in an entity file, or a moving figure in canon. Put it in the observations.
+- A price, output, volume or share in an entity file, or a moving figure in canon. Put output, volume and share in the observations; a price stays in words.
+- An exact price, or the price of one day or one season, in the observations file.
 - Prices and output that disagree with the headcounts or with the land that earlier calls wrote.
 - A good, a route or a market with no cause: a trait that rests on nothing in the files.
 - Writing a city, a state, a landscape or a faith as an economy entity because trade happens there.

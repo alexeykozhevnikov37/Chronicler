@@ -130,7 +130,8 @@ The following observations are true on 431-06-12.
 
 - The first line is the sentence `The following observations are true on <date>.` with the start date, in the form `Y-MM-DD`. Then come lines that start with `- `: at most 40 lines of at most 200 characters, one sentence each. One line may give one measure for several entities.
 - Name the place, the people or the thing that each figure belongs to, because other agents copy figures from this file.
-- For a known world, the statistics of the start date go here: the established measures of the strength and reach of magic and the output of its sources. For a custom world, give plausible figures that agree with the canon and the entity files, and no more than the world needs. A figure that the source does not establish is left out, not guessed.
+- For a known world, the statistics of the start date go here: the established measures of the strength and reach of magic and the output of its sources. For a custom world, give plausible figures that agree with the canon and the entity files, and no more than the world needs. A figure that the source does not establish is left out, not guessed. They are standing figures, not the state of a source on the start date alone.
+- **A standing figure, not a snapshot.** An observation holds for the whole period and on any day of the year. Test: move the header date to any other day of the year, or to any other year of the period; the line must stay true. If it does not, it is weather or a passing state: leave it out. A condition that runs for a while goes to `ongoing`, a notable one to a later report. A quantity that swings with the seasons is given as its mean over the year, or as its usual value for a named season, never as its value on the day. Do not write "still", "now", "currently", "this spring" or the name of a month. The start date is no reason to write the weather of that day. A strength that rises and falls with a cycle (a season, a moon, a tide of power) is given as its usual level over the cycle, with the cycle named.
 - An observation never establishes that something exists, has ended or has changed hands. That is the job of the entity files. Write the entity file first, then the line that measures it.
 - A condition with a start and an end that belongs to one entity stays in that entity's `ongoing` list, not here.
 
@@ -145,6 +146,7 @@ The following observations are true on 431-06-12.
 
 - Magic stronger or weaker than `magic` and `magic_notes` say, or magic beyond the sheet.
 - A figure in an entity file, such as a range or a strength, or a moving figure in canon. Put it in the observations.
+- A snapshot in the observations file: the weather, a level or a price of one day or one season instead of a standing figure.
 - A rule of magic left vague: a power without a cost, a limit or a source.
 - Writing a school, an order, a settlement or a land as an arcana entity because magic is mentioned in its description.
 - A magical thing with no cause: a trait that rests on nothing in the files.

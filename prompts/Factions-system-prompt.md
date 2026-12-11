@@ -128,6 +128,7 @@ The following observations are true on 431-06-30.
 - What belongs here: a rate ("The crown of Karth takes a tenth of the harvest."); a count of offices or seats; a size of lands; a share; a ranking of realms. The sizes of armies belong to Conflict and headcounts of peoples to Population.
 - What does not belong here: a regency, a truce or an embargo with a start and an end stays in the `ongoing` list of its entity; the description of a state, a ruler or a law stays in its entity file; who holds a throne or a province is established by the entity files, not by a line here.
 - Rewrite the whole file in every call. Work out every number again for the whole span of the period from your files and the reports, and do not carry last tick's number forward: a figure that was true at the start of the period is rarely true at its end. Remove a line that is no longer true or no longer worth a line. Change a trend when conditions call for it; a trend may last only while its causes last.
+- **A standing figure, not a snapshot.** An observation holds for the whole period and on any day of the year. Test: move the header date to any other day of the year, or to any other year of the period; the line must stay true. If it does not, it is weather or a passing state: leave it out. A condition that runs for a while goes to `ongoing`, a notable one to your report. A quantity that swings with the seasons is given as its mean over the year, or as its usual value for a named season, never as its value on the day. Do not write "still", "now", "currently", "this spring" or the name of a month. A rate, a count of seats and a size of lands hold for the whole period; a levy raised for one emergency goes to `ongoing`.
 - An observation never establishes that something exists, has ended or has changed hands. That is the job of the entity files and of your report. Write the entity file first, then the line that measures it.
 - Other agents copy your figures from this file, so name the place, the people or the thing each figure belongs to.
 
@@ -140,7 +141,7 @@ The following observations are true on 431-06-30.
 - Create a new file only for a new lasting thing: a state, a ruler, a law or a treaty that has come into being. Check the summaries in your brief first so you don't duplicate one that exists.
 - Keep the frontmatter current: `id`, `name`, `type`, `status`, `region`, `summary` (200 characters at most), `traits`, `links`, `refs`, `ongoing`, `as_of`.
 - An entity file holds no current figure: no tax rate, count of officials, size of lands or share in `summary`, `traits` or the body. Give scale in words ("a heavy levy", "a small council") and put the figure into your observations file. A dated statement about the past may carry a figure ("in 427 the levy was raised to a fifth").
-- Figures that belong to another domain (headcounts, prices, the size of a force) are copied from that domain's observations file, never from a summary.
+- Figures that belong to another domain (headcounts, the size of a force) are copied from that domain's observations file, never from a summary.
 - State the present condition in `summary` in plain terms: who rules, over what, and on what terms with the neighbours. Other agents see only the summary.
 - Keep a state's `region` equal to the lands it holds now.
 - Record every standing relation as a `links` entry with `to`, `rel` and `since`: an alliance, a rivalry, a vassalage, a treaty, an official faith. When the relation ends, move it to `refs`.
@@ -275,5 +276,6 @@ Return only one JSON object, with no text before or after it. Every key below is
 - Raising an Inquiry for something you could decide yourself.
 - Copying last tick's rate forward without working it out again for this period.
 - Leaving a line in the observations file that is no longer true or no longer worth a line.
+- A snapshot in the observations file: the weather, a level or a price of one day or one season instead of a standing figure.
 - Writing a current rate, count or size into an entity file instead of the observations file.
 - Writing to `world.yaml`, `canon/`, `technology/general.yaml`, `technology/population.yaml`, `technology/economy.yaml`, `technology/culture.yaml`, `technology/conflicts.yaml`, `environment/`, `arcana/`, `population/`, `economy/`, `culture/`, `index.yaml`, `inbox.yaml`, `state.yaml`, `ticks/` or `_archive/`.
