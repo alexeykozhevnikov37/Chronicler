@@ -62,6 +62,15 @@ def append_correction(world: Path, role: str, tick: int, period: dict | None, re
     write_text(Path(world) / report_path(role), _render(rf))
 
 
+def write_verdict_report(world: Path, tick: int, period: dict | None, verdict: dict) -> None:
+    """The Continuity audit as a file in `reports/`, for debugging only: no agent reads it, and it is not one
+    of the reports of the domain agents."""
+    n = len(verdict.get("violations") or [])
+    headline = f"Audit {verdict.get('result')}: {n} violation{'' if n == 1 else 's'}"
+    rf = ReportFile("continuity", tick, period, headline, [], dump_yaml(verdict))
+    write_text(Path(world) / report_path("continuity"), _render(rf))
+
+
 def load_report(world: Path, role: str) -> ReportFile | None:
     path = Path(world) / report_path(role)
     return _parse(path) if path.is_file() else None

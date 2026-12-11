@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 import anthropic
 
 from .config import PROMPT_CACHE_TTL, Limits
-from .logs import log_request
+from .logs import log_request, log_tool_error
 from .roles import DOMAIN_ROLES
 from .schemas import api_schema
 from .tools import (ROLL_TOOL_SCHEMA, STABLE_FILES, RollTool, ToolBox, ToolError, render_minimal,
@@ -163,6 +163,7 @@ class _Session:
         try:
             result["content"] = self._run_tool(block.name, block.input)
         except ToolError as e:
+            log_tool_error(self.label, block.name, str(e))
             return {**result, "content": str(e), "is_error": True}
         return result
 
@@ -209,6 +210,14 @@ class AgentSession(_Session):
                 {"type": "tool_result", "tool_use_id": "toolu_minimal", "content": rendered}]})
         return self._loop()
 
+    def _log_failed_files(self, tool: str, failed: dict[str, str]) -> None:
+        for path, reason in failed.items():
+            log_tool_error(self.label, tool, reason, path)
+
+    def _file_outcome(self, tool: str, outcome: dict) -> str:
+        self._log_failed_files(tool, outcome["failed"])
+        return json.dumps(outcome, ensure_ascii=False)
+
     def _run_tool(self, name: str, args) -> str:
         if not isinstance(args, dict):
             raise ToolError(f"Input of {name} must be an object.")
@@ -218,7 +227,9 @@ class AgentSession(_Session):
             paths = args.get("paths")
             if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
                 raise ToolError("read_files needs a list of string 'paths'.")
-            return json.dumps(self.box.read_files(paths), ensure_ascii=False)
+            read = self.box.read_files(paths)
+            self._log_failed_files(name, read["errors"])
+            return json.dumps(read, ensure_ascii=False)
         if name == "write_files":
             files = args.get("files")
             if not isinstance(files, list) or not all(isinstance(f, dict) for f in files):
@@ -226,6 +237,10 @@ class AgentSession(_Session):
             return "written " + ", ".join(self.box.write_files(files))
         if name == "list_files" and self.box.role in DOMAIN_ROLES:
             return self.box.list_files(args.get("folder"))
+        if name == "touch_files" and self.box.role in DOMAIN_ROLES:
+            return self._file_outcome(name, self.box.touch_files(args.get("paths")))
+        if name == "replace_in_files" and self.box.role in DOMAIN_ROLES:
+            return self._file_outcome(name, self.box.replace_in_files(args.get("edits")))
         raise ToolError(f"Unknown tool: {name}")
 
 

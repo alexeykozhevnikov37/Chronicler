@@ -130,10 +130,14 @@ def test_domain_prompt_dates_are_full(role):
 @pytest.mark.parametrize("role", DOMAIN_PARAMS)
 def test_domain_prompt_names_every_tool(role):
     text = read(DOMAIN_FILES[role])
-    for tool in ("read_necessary_files", "read_files", "write_files", "list_files"):
+    for tool in ("read_necessary_files", "read_files", "write_files", "list_files", "touch_files",
+                 "replace_in_files"):
         assert f"`{tool}`" in text
     para = next(p for p in text.split("\n\n") if "`read_necessary_files`" in p)
     assert "`read_files`" in para and "`write_files`" in para and "`list_files`" in para
+    assert "`touch_files`" in para and "`replace_in_files`" in para
+    assert "Use `touch_files` for files with no change" in para
+    assert "Prefer `replace_in_files` for small edits instead of `write_files`" in para
     assert re.search(r"(app|Chronicler) calls `read_necessary_files` for you at the start", para)
 
 

@@ -83,25 +83,39 @@ def call_sections(entry: dict) -> dict[str, list[str]]:
     }
 
 
-def log_call(entry: dict) -> None:
-    """The line of a finished model call (what it was, seconds, tokens, why it failed), then its file lists
-    on indented lines and one warning per failed read."""
+def call_lines(entry: dict) -> list[tuple[int, str]]:
+    """The lines a finished call puts in the log, as (level, text) pairs: the line of the call (what it was, seconds,
+    tokens, why it failed), its file lists on indented lines, one warning per failed read. The log and the Debug view
+    both draw from this, so they show the same text. A moves entry is one line of the files the app moved."""
+    if entry.get("kind") == "moves":
+        moved = "; ".join(f"{k}: {', '.join(entry.get(k) or [])}" for k in ("archived", "revived", "restored"))
+        return [(logging.INFO, f"moves {moved}")]
     usage = entry.get("usage") or {}
     what = entry.get("call") or entry.get("name") or entry.get("kind")
     line = (f"call {entry.get('kind')} {what} role={entry.get('role', '')} "
             f"seconds={float(entry.get('seconds') or 0):.1f} tokens={usage.get('input', 0)}/{usage.get('output', 0)}")
     if entry.get("failed"):
         detail = entry.get("failed_detail")
-        _logger.warning("%s failed=%s%s", line, entry["failed"], f": {detail}" if detail else "")
+        lines = [(logging.WARNING, f"{line} failed={entry['failed']}{f': {detail}' if detail else ''}")]
     else:
-        _logger.info(line)
+        lines = [(logging.INFO, line)]
     sections = call_sections(entry)
     for title in ("dossier", "foreign", "voluntary reads"):
         if sections[title]:
-            _logger.info("  %s: %s", title, "; ".join(sections[title]))
+            lines.append((logging.INFO, f"  {title}: {'; '.join(sections[title])}"))
+    for title in ("written", "merged"):
+        if entry.get(title):
+            lines.append((logging.INFO, f"  {title}: {'; '.join(str(p) for p in entry[title])}"))
     for f in entry.get("failed_reads") or []:
-        _logger.warning("read failed role=%s path=%s reason=%s", entry.get("role", ""), f.get("path", ""),
-                        f.get("reason", ""))
+        lines.append((logging.WARNING, f"read failed role={entry.get('role', '')} path={f.get('path', '')} "
+                                       f"reason={f.get('reason', '')}"))
+    return lines
+
+
+def log_call(entry: dict) -> None:
+    """Write the lines of `call_lines` to the log."""
+    for level, text in call_lines(entry):
+        _logger.log(level, "%s", text)
 
 
 def log_request(label: str, turn: int, usage) -> None:
@@ -116,3 +130,10 @@ def log_request(label: str, turn: int, usage) -> None:
 def log_invalid(label: str, noun: str, errors: list[str], attempt: int, attempts: int) -> None:
     """One warning for an answer that failed validation, with every error (the model's text is not logged)."""
     _logger.warning("call %s: invalid %s (attempt %d of %d): %s", label, noun, attempt, attempts, "; ".join(errors))
+
+
+def log_tool_error(label: str, tool: str, reason: str, path: str | None = None) -> None:
+    """One warning for a tool call that was refused, or for one file of a batch that failed: the call, the tool,
+    the file when there is one, and the reason."""
+    where = f" path={path}" if path is not None else ""
+    _logger.warning("tool error %s tool=%s%s reason=%s", label, tool, where, " ".join(str(reason).split()))

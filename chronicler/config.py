@@ -105,6 +105,9 @@ LOGS_DIR = Path(__file__).resolve().parent.parent / "logs"
 
 _MODEL_KEYS = frozenset(ROLES) | {"chronicler"} | {chronicler_model_key(k) for k in CHRONICLER_KINDS}
 
+# Every agent and every kind of Chronicler call thinks at low effort unless the config file says otherwise.
+DEFAULT_EFFORT: dict[str, str] = {key: "low" for key in sorted(_MODEL_KEYS)}
+
 
 @dataclass(frozen=True)
 class AppConfig:
@@ -134,7 +137,7 @@ class Settings:
     branch: str = "master"
     remote: str = "origin"
     models: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_MODELS))
-    effort: dict[str, str] = field(default_factory=dict)
+    effort: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_EFFORT))
     prompts_dir: Path = PROMPTS_DIR
     logs_dir: Path = LOGS_DIR
     limits: Limits = field(default_factory=Limits)
@@ -175,7 +178,7 @@ def load_settings(path: Path | None = None) -> Settings:
         kwargs["logs_dir"] = Path(logs_dir)
     limits = Limits(**lim)
     tone, tone_note = load_tone(prefs_path(), limits.note_chars)
-    return Settings(models={**DEFAULT_MODELS, **models}, effort=effort, limits=limits,
+    return Settings(models={**DEFAULT_MODELS, **models}, effort={**DEFAULT_EFFORT, **effort}, limits=limits,
                     units=load_units(prefs_path()), tone=tone, tone_note=tone_note, **kwargs)
 
 

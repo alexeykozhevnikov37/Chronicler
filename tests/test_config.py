@@ -45,7 +45,7 @@ def test_settings_env_path_models_and_prompts(tmp_path, monkeypatch):
                  '[effort]\neconomy="low"\n', encoding="utf-8")
     monkeypatch.setenv("CHRONICLER_CONFIG", str(p))
     s = load_settings()
-    assert s.branch == "main" and s.prompts_dir.name == "p" and s.effort == {"economy": "low"}
+    assert s.branch == "main" and s.prompts_dir.name == "p" and s.effort["economy"] == "low"
     assert s.models["economy"] == "claude-sonnet-5-5" and s.models["factions"] == "claude-haiku-5-5"
     assert PROMPTS_DIR.name == "prompts"
     p.write_text('[models]\nbard="x"\n', encoding="utf-8")
@@ -184,3 +184,19 @@ def test_tone_dir_comes_from_the_app_table(tmp_path, monkeypatch):
     p = tmp_path / "c.toml"
     p.write_text('[app]\ntone_dir = "T"\n', encoding="utf-8")
     assert load_settings(p).tone_dir == Path("T")
+
+
+def test_every_agent_defaults_to_low_effort(tmp_path, monkeypatch):
+    from chronicler.config import DEFAULT_EFFORT, chronicler_model_key, load_settings
+    from chronicler.prompts import CHRONICLER_KINDS
+    from chronicler.roles import ROLES
+    monkeypatch.setenv("CHRONICLER_CONFIG", str(tmp_path / "none.toml"))
+    s = load_settings()
+    assert s.effort == DEFAULT_EFFORT
+    keys = [*ROLES, "chronicler", *(chronicler_model_key(k) for k in CHRONICLER_KINDS)]
+    assert all(s.effort[k] == "low" for k in keys)
+    p = tmp_path / "e.toml"
+    p.write_text('[effort]\nfactions="high"\n', encoding="utf-8")
+    monkeypatch.setenv("CHRONICLER_CONFIG", str(p))
+    s = load_settings()
+    assert s.effort["factions"] == "high" and s.effort["economy"] == "low"

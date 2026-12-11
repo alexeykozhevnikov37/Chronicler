@@ -1,6 +1,7 @@
 """The file tools an agent may call (batch read and write), with a read log."""
 import copy
 import random
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -8,7 +9,7 @@ from chronicler.config import Limits
 from chronicler.observations import path_of as observations_path
 from chronicler.policy import PathError, can_read, can_write, classify, normalize_path
 from chronicler.reports import report_path
-from chronicler.entity import EntityError, parse_entity
+from chronicler.entity import EntityError, dump_entity, parse_entity
 from chronicler.roles import CANON_FILE, DOMAIN_ROLES, FOLDER, TECH_FILE, TECH_READ
 from chronicler.textio import read_text, write_text
 
@@ -66,10 +67,28 @@ def minimal_set(role: str, dossier_own: list[str], dossier_foreign: list[str],
     return list(dict.fromkeys(out))
 
 
+_AS_OF_LINE = re.compile(r"^as_of:[ \t]*.*$", re.MULTILINE)
+
+
+def _with_as_of(text: str, path: str, date: str) -> str:
+    """`text` of an entity file with `as_of` set to `date`; everything else stays as it was."""
+    text = text.replace("\r\n", "\n")
+    end = text.find("\n---\n", 4)
+    if text.startswith("---\n") and end >= 0:
+        head, tail = text[:end + 1], text[end + 1:]
+        new_head, n = _AS_OF_LINE.subn(f"as_of: {date}", head, count=1)
+        if n and parse_entity(new_head + tail, path).as_of == date:
+            return new_head + tail
+    entity = parse_entity(text, path)
+    entity.as_of = date
+    return dump_entity(entity)
+
+
 class ToolBox:
     def __init__(self, role: str, world: Path, minimal: list[str], mode: str, limits: Limits,
-                 read_only: bool = False):
+                 read_only: bool = False, today: str | None = None):
         self.role = role
+        self.today = today  # the date `touch_files` sets as `as_of`
         self.world = Path(world)
         self.minimal = list(minimal)
         self.mode = mode
@@ -209,6 +228,118 @@ class ToolBox:
                 self.written.append(p)
         return done
 
+    def _check_may_write(self, tool: str) -> None:
+        if self.read_only:
+            raise ToolError("A step is paused: this call may not write.")
+        if self.mode == "preflight":
+            raise ToolError(f"writes are not allowed in {self.mode} mode")
+
+    def _check_batch_size(self, tool: str, count: int) -> None:
+        if count > self.limits.tool_batch_files:
+            raise ToolError(f"{tool} takes at most {self.limits.tool_batch_files} files per call.")
+
+    def _cap_problem(self, path: str) -> str | None:
+        """Why the distinct-file cap of a revision or Explore call forbids writing `path`, or None."""
+        cap = {"revision": self.limits.revision_files, "explore": self.limits.explore_files}.get(self.mode)
+        if cap is not None and path not in self._capped and len(self._capped) >= cap:
+            return (f"at most {cap} distinct files may be written in {self.mode} mode "
+                    f"({len(self._capped)} already written)")
+        return None
+
+    def _record_write(self, path: str) -> None:
+        if path not in self._capped:
+            self._capped.append(path)
+        if path not in self.written:
+            self.written.append(path)
+
+    @staticmethod
+    def _outcome(succeeded: list[str], failed: dict[str, str]) -> dict:
+        return {"ok": not failed, "succeeded": succeeded, "failed": failed}
+
+    def touch_files(self, paths: list[str]) -> dict:
+        """Set `as_of` to today in entity files that need no other change. Each path succeeds or fails on its
+        own; the result names the files that succeeded and the reason each other file failed."""
+        self._check_may_write("touch_files")
+        if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
+            raise ToolError("touch_files needs a list of string paths.")
+        self._check_batch_size("touch_files", len(paths))
+        if not self.today:
+            raise ToolError("touch_files has no date to set in this call.")
+        succeeded: list[str] = []
+        failed: dict[str, str] = {}
+        for path in dict.fromkeys(paths):
+            try:
+                p, full = self._resolve(path, can_write)
+                if not full.is_file():
+                    raise ToolError(f"file {p!r} does not exist")
+                if (problem := self._cap_problem(p)) is not None:
+                    raise ToolError(problem)
+                try:
+                    text = read_text(full)
+                    parse_entity(text, p)
+                except (EntityError, OSError, UnicodeDecodeError) as e:
+                    raise ToolError(f"{p!r} is not an entity file that can be touched: {e}") from e
+                write_text(full, _with_as_of(text, p, self.today))
+            except ToolError as e:
+                failed[path] = str(e)
+                continue
+            except (OSError, ValueError) as e:
+                failed[path] = f"cannot write {path!r}: {e}"
+                continue
+            self._record_write(p)
+            succeeded.append(p)
+        return self._outcome(succeeded, failed)
+
+    def replace_in_files(self, edits: list[dict]) -> dict:
+        """Replace text in files you own. An edit is `{path, old_text, new_text}`; `old_text` must occur exactly
+        once in the file. The edits of one file apply in order and are all or nothing for that file; each file
+        succeeds or fails on its own. The result names the files that succeeded and why each other failed."""
+        self._check_may_write("replace_in_files")
+        if not isinstance(edits, list) or not all(isinstance(e, dict) for e in edits):
+            raise ToolError("replace_in_files needs a list of {path, old_text, new_text} entries.")
+        by_path: dict[str, list[tuple[int, dict]]] = {}
+        failed: dict[str, str] = {}
+        for i, edit in enumerate(edits):
+            path = edit.get("path")
+            if not isinstance(path, str):
+                failed[f"entry {i}"] = "needs a string 'path'"
+                continue
+            by_path.setdefault(path, []).append((i, edit))
+        self._check_batch_size("replace_in_files", len(by_path))
+        succeeded: list[str] = []
+        for path, entries in by_path.items():
+            try:
+                p, full = self._resolve(path, can_write)
+                if not full.is_file():
+                    raise ToolError(f"file {p!r} does not exist")
+                if (problem := self._cap_problem(p)) is not None:
+                    raise ToolError(problem)
+                try:
+                    text = read_text(full)
+                except (OSError, UnicodeDecodeError) as e:
+                    raise ToolError(f"cannot read {p!r}: {e}") from e
+                for i, edit in entries:
+                    old, new = edit.get("old_text"), edit.get("new_text")
+                    if not isinstance(old, str) or not isinstance(new, str):
+                        raise ToolError(f"edit {i}: needs a string 'old_text' and a string 'new_text'")
+                    if not old:
+                        raise ToolError(f"edit {i}: 'old_text' is empty")
+                    n = text.count(old)
+                    if n != 1:
+                        raise ToolError(f"edit {i}: 'old_text' " + ("is not in the file" if n == 0 else
+                                        f"occurs {n} times; add surrounding text so that it occurs once"))
+                    text = text.replace(old, new, 1)
+                write_text(full, text)
+            except ToolError as e:
+                failed[path] = str(e)
+                continue
+            except (OSError, ValueError) as e:
+                failed[path] = f"cannot write {path!r}: {e}"
+                continue
+            self._record_write(p)
+            succeeded.append(p)
+        return self._outcome(succeeded, failed)
+
 
 class RollTool:
     """The Chronicler model's dice: a whole number from a to b inclusive, drawn by the app."""
@@ -298,6 +429,49 @@ LIST_FILES_TOOL_SCHEMA: dict = {
 }
 
 
+TOUCH_FILES_TOOL_SCHEMA: dict = {
+    "name": "touch_files",
+    "description": "Mark entity files you own as current for this period, with no other change: sets their "
+                   "`as_of` date to the end of the period. Use it for files that need no change instead of "
+                   "writing them again. Each file succeeds or fails on its own; the result lists the files "
+                   "that succeeded under `succeeded` and the reason each other file failed under `failed`.",
+    "strict": True,
+    "input_schema": {
+        "type": "object",
+        "properties": {"paths": {"type": "array", "items": {"type": "string"},
+                                 "description": "Paths relative to the world folder."}},
+        "required": ["paths"],
+        "additionalProperties": False,
+    },
+}
+
+REPLACE_IN_FILES_TOOL_SCHEMA: dict = {
+    "name": "replace_in_files",
+    "description": "Edit files you own by replacing text, without writing the whole file again. Each edit "
+                   "names a file, the exact text to replace (`old_text`, which must occur exactly once in "
+                   "the file) and its replacement (`new_text`). The edits of one file apply in order and "
+                   "are all or nothing for that file; each file succeeds or fails on its own. The result "
+                   "lists the files that succeeded under `succeeded` and the reason each other file "
+                   "failed under `failed`.",
+    "strict": True,
+    "input_schema": {
+        "type": "object",
+        "properties": {"edits": {"type": "array", "items": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path relative to the world folder."},
+                "old_text": {"type": "string", "description": "Exact text to replace; it occurs once."},
+                "new_text": {"type": "string", "description": "The text that takes its place."},
+            },
+            "required": ["path", "old_text", "new_text"],
+            "additionalProperties": False,
+        }}},
+        "required": ["edits"],
+        "additionalProperties": False,
+    },
+}
+
+
 def listable_folders(role: str, mode: str = "tick") -> list[str]:
     """What `list_files` accepts: the domain folders; in an explore call also the chronicle and the
     archive of the role's own folder (exact names, nothing else)."""
@@ -308,12 +482,13 @@ def listable_folders(role: str, mode: str = "tick") -> list[str]:
 
 
 def tool_schemas(role: str, mode: str = "tick") -> list[dict]:
-    """The tools of a sub-agent role: the three file tools, and `list_files` for a domain role."""
+    """The tools of a sub-agent role: the three file tools, and for a domain role also `list_files`,
+    `touch_files` and `replace_in_files`."""
     if role not in DOMAIN_ROLES:
         return list(TOOL_SCHEMAS)
     schema = copy.deepcopy(LIST_FILES_TOOL_SCHEMA)
     schema["input_schema"]["properties"]["folder"]["enum"] = listable_folders(role, mode)
-    return TOOL_SCHEMAS + [schema]
+    return TOOL_SCHEMAS + [TOUCH_FILES_TOOL_SCHEMA, REPLACE_IN_FILES_TOOL_SCHEMA, schema]
 
 
 ROLL_TOOL_SCHEMA: dict = {

@@ -319,5 +319,4 @@ class WorldSession:
             what = "the answer to the Inquiry"
         else:
             what = undone.text
-        plural = "" if res.commits == 1 else "s"
-        return UndoNotice(f"Undone: {what}. The world is back at {date}; {res.commits} commit{plural} removed.")
+        return UndoNotice(f"Undone: {what}. The world is back at {date}")

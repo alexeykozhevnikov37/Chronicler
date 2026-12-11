@@ -94,7 +94,7 @@ def test_undo_answer_returns_to_pause(session):
     notice = session.undo()
     m = session.messages.last()
     assert m.state == "paused" and m.parts[-1].chosen is None and session.status().paused
-    assert re.fullmatch(r"Undone: the answer to the Inquiry\. The world is back at 100-01-01; \d+ commits removed\.",
+    assert re.fullmatch(r"Undone: the answer to the Inquiry\. The world is back at 100-01-01",
                         notice.text)
 
 
@@ -111,7 +111,7 @@ def test_undo_observe_and_genesis_only(session):
     session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N.")}))
     session.observe(Span(years=10))
     notice = session.undo()
-    assert re.fullmatch(r"Undone: Observe: 10 years\. The world is back at 100-01-01; \d+ commits removed\.",
+    assert re.fullmatch(r"Undone: Observe: 10 years\. The world is back at 100-01-01",
                         notice.text)
     assert len(session.messages.items) == 1 and not session.status().can_undo
 

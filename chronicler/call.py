@@ -17,7 +17,7 @@ from .logs import log_call, log_invalid
 from .prompts import compose_system, read_prompt, role_prompt_name
 from .record import CallRecord, debug_entry
 from .report import REPORT_SCHEMA, ReportError, parse_report, validate_report
-from .reports import append_correction, write_report
+from .reports import append_correction, write_report, write_verdict_report
 from .roles import DISPLAY, owner_of
 from .runner import AgentSession, CallFailed
 from .state import State, save_state
@@ -203,7 +203,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
     base = repo.start_call(name)
     try:
         minimal = minimal_set(role, dossier_own, dossier_foreign, shared=shared_files(agent_w))
-        box = ToolBox(role, agent_w, minimal, mode, limits, read_only=read_only)
+        box = ToolBox(role, agent_w, minimal, mode, limits, read_only=read_only, today=end)
         session = AgentSession(ctx.client, cfg.models[role], load_system_prompt(cfg.prompts_dir, role, mode, cfg.units),
                                box, limits, cfg.effort.get(role), output_schema=REPORT_SCHEMA,
                                stop=ctx.stop, name=name, max_tokens=limits.domain_max_tokens)
@@ -312,6 +312,8 @@ def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_dom
     if commit is not None:
         ctx.index = build_index(main_w)
         write_index(main_w, ctx.index)
+    if mode == "audit" and not ctx.zero_time:
+        write_verdict_report(main_w, ctx.tick, period_dict(ctx.cal, ctx.period), asdict(verdict))
     rec = CallRecord(name=name, role=role, mode=mode, brief=brief, minimal=minimal,
                      reads=list(box.read_log), written=list(box.written) if mode == "audit" else [],
                      report=asdict(verdict), merged=merged, usage=session.usage, turns=session.turns,

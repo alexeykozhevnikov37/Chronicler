@@ -19,6 +19,22 @@ def test_audit_merges_canon_and_returns_verdict(ctx):
     assert ctx.ran == [] and ctx.repo.call_branches() == []
 
 
+def test_audit_writes_a_debug_report_for_nobody(ctx):
+    from chronicler.reports import latest_reports, load_report
+    ctx.client = FakeClient(scripted_agent({"continuity": continuity_with()}))
+    v, rec = run_continuity_call(ctx, {"mode": "audit"}, "audit", changed_domains=[],
+                                 roles_in_pass=[], mandatory_ids=set())
+    world = ctx.cfg.repo / ctx.cfg.world_rel
+    rf = load_report(world, "continuity")
+    assert rf is not None and rf.role == "continuity" and rf.tick == ctx.tick
+    assert rf.headline == "Audit pass: 0 violations" and "result: pass" in rf.text
+    assert latest_reports(world) == []
+    ctx.zero_time = True
+    (world / "reports" / "continuity.md").unlink()
+    run_continuity_call(ctx, {"mode": "audit"}, "audit", changed_domains=[], roles_in_pass=[], mandatory_ids=set())
+    assert not (world / "reports" / "continuity.md").exists()
+
+
 def test_preflight_writes_nothing(ctx):
     head = ctx.repo.head()
     ctx.client = FakeClient(scripted_agent({"continuity": lambda f, kw: [

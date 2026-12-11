@@ -143,3 +143,12 @@ def test_log_call_writes_file_lists_on_indented_lines(log_file):
     assert "  voluntary reads: factions/c.md (own)" in lines[i + 3]
     warn = next(l for l in lines if "read failed" in l)
     assert "WARNING" in warn and "factions/nope.md" in warn and "role=factions" in warn
+
+
+def test_call_lines_list_written_and_merged_files():
+    from chronicler.logs import call_lines
+    texts = [t for _, t in call_lines({"kind": "agent", "name": "T1-1-factions", "role": "factions",
+                                       "written": ["factions/a.md", "factions/b.md"], "merged": ["factions/c.md"]})]
+    assert "  written: factions/a.md; factions/b.md" in texts
+    assert "  merged: factions/c.md" in texts
+    assert not any("written" in t or "merged" in t for _, t in call_lines({"kind": "agent", "role": "x"}))

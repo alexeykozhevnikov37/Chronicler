@@ -225,8 +225,120 @@ def test_list_files_refuses_other_folders(world):
 
 def test_tool_schemas_by_role():
     assert "list_files" not in [t["name"] for t in tool_schemas("continuity")]
-    assert [t["name"] for t in tool_schemas("economy")][-1] == "list_files"
-    assert len(tool_schemas("economy")) == len(tool_schemas("continuity")) + 1
+    assert [t["name"] for t in tool_schemas("economy")][-3:] == ["touch_files", "replace_in_files", "list_files"]
+    assert len(tool_schemas("economy")) == len(tool_schemas("continuity")) + 3
+    assert all(t["strict"] for t in tool_schemas("economy"))
+
+
+def tbox(world, **kw):
+    return ToolBox("factions", world, [], kw.pop("mode", "tick"), Limits(), today="105-03-09", **kw)
+
+
+def test_touch_files_sets_only_as_of(world):
+    from chronicler.entity import parse_entity
+    from chronicler.textio import read_text
+    before = read_text(world / "factions" / "karth.md")
+    b = tbox(world)
+    out = b.touch_files(["factions/karth.md", "factions/velm.md"])
+    assert out == {"ok": True, "succeeded": ["factions/karth.md", "factions/velm.md"], "failed": {}}
+    after = read_text(world / "factions" / "karth.md")
+    assert parse_entity(after, "x").as_of == "105-03-09"
+    old_as_of = parse_entity(before, "x").as_of
+    assert after.replace("105-03-09", old_as_of) == before
+    assert b.written == ["factions/karth.md", "factions/velm.md"]
+
+
+def test_touch_files_reports_each_failure(world):
+    b = tbox(world)
+    out = b.touch_files(["factions/karth.md", "factions/missing.md", "population/karth-city.md", "state.yaml",
+                         "../../outside.txt"])
+    assert out["ok"] is False and out["succeeded"] == ["factions/karth.md"]
+    assert set(out["failed"]) == {"factions/missing.md", "population/karth-city.md", "state.yaml", "../../outside.txt"}
+    assert all(out["failed"].values())
+    assert b.written == ["factions/karth.md"]
+
+
+def test_touch_files_refuses_a_file_that_is_not_an_entity_and_without_a_date(world):
+    from chronicler.textio import write_text
+    write_text(world / "factions" / "plain.md", "no frontmatter\n")
+    out = tbox(world).touch_files(["factions/plain.md"])
+    assert out["succeeded"] == [] and "factions/plain.md" in out["failed"]
+    with pytest.raises(ToolError):
+        ToolBox("factions", world, [], "tick", Limits()).touch_files(["factions/karth.md"])
+    for bad in ("factions/karth.md", [1]):
+        with pytest.raises(ToolError):
+            tbox(world).touch_files(bad)
+    with pytest.raises(ToolError):
+        tbox(world, read_only=True).touch_files(["factions/karth.md"])
+    with pytest.raises(ToolError):
+        tbox(world, mode="preflight").touch_files(["factions/karth.md"])
+
+
+def test_touch_files_counts_toward_the_revision_cap(world):
+    b = tbox(world, mode="revision")
+    names = ["factions/karth.md", "factions/velm.md"]
+    for i in range(Limits().revision_files - 2):
+        b.write_files(files(f"factions/n{i}.md"))
+    assert b.touch_files(names)["failed"] == {}
+    b.write_files(files(*names, content="again\n"))
+    out = b.replace_in_files([{"path": "factions/z.md", "old_text": "a", "new_text": "b"}])
+    assert out["ok"] is False
+
+
+def edit(path, old, new):
+    return {"path": path, "old_text": old, "new_text": new}
+
+
+def test_replace_in_files_edits_file_by_file(world):
+    from chronicler.textio import read_text
+    b = tbox(world)
+    out = b.replace_in_files([edit("factions/karth.md", "A grain kingdom", "A barley kingdom"),
+                              edit("factions/karth.md", "The Grain Kingdom", "The Barley Kingdom"),
+                              edit("factions/velm.md", "no such text", "x"),
+                              edit("factions/missing.md", "a", "b"),
+                              edit("canon/factions.md", "council", "senate")])
+    assert out["ok"] is False and out["succeeded"] == ["factions/karth.md"]
+    assert set(out["failed"]) == {"factions/velm.md", "factions/missing.md", "canon/factions.md"}
+    text = read_text(world / "factions" / "karth.md")
+    assert "A barley kingdom" in text and "The Barley Kingdom" in text
+    assert "Velm" in read_text(world / "factions" / "velm.md")
+    assert b.written == ["factions/karth.md"]
+
+
+def test_replace_in_files_is_all_or_nothing_per_file_and_needs_one_match(world):
+    from chronicler.textio import read_text
+    before = read_text(world / "factions" / "karth.md")
+    b = tbox(world)
+    out = b.replace_in_files([edit("factions/karth.md", "A grain kingdom", "A barley kingdom"),
+                              edit("factions/karth.md", "k", "K")])
+    assert out["succeeded"] == [] and "occurs" in out["failed"]["factions/karth.md"]
+    assert read_text(world / "factions" / "karth.md") == before
+    out = b.replace_in_files([edit("factions/karth.md", "", "x"), {"path": "factions/velm.md", "old_text": "a"},
+                              {"old_text": "a", "new_text": "b"}])
+    assert out["succeeded"] == [] and len(out["failed"]) == 3
+    assert read_text(world / "factions" / "karth.md") == before and b.written == []
+
+
+def test_replace_in_files_refusals(world):
+    with pytest.raises(ToolError):
+        tbox(world).replace_in_files("factions/karth.md")
+    with pytest.raises(ToolError):
+        tbox(world, read_only=True).replace_in_files([edit("factions/karth.md", "Karth", "K")])
+    with pytest.raises(ToolError):
+        tbox(world).replace_in_files([edit(f"factions/f{i}.md", "a", "b") for i in range(Limits().tool_batch_files + 1)])
+
+
+def test_agent_session_runs_the_new_tools(world):
+    import json
+    from chronicler.runner import AgentSession
+    s = AgentSession(None, "m", "S", tbox(world), Limits())
+    out = json.loads(s._run_tool("touch_files", {"paths": ["factions/karth.md", "factions/nope.md"]}))
+    assert out["succeeded"] == ["factions/karth.md"] and list(out["failed"]) == ["factions/nope.md"]
+    out = json.loads(s._run_tool("replace_in_files", {"edits": [edit("factions/velm.md", "A mountain hold", "A hold")]}))
+    assert out == {"ok": True, "succeeded": ["factions/velm.md"], "failed": {}}
+    c = AgentSession(None, "m", "S", ToolBox("continuity", world, [], "audit", Limits(), today="1-01-01"), Limits())
+    with pytest.raises(ToolError):
+        c._run_tool("touch_files", {"paths": []})
 
 
 def test_explore_box_keeps_its_reads_after_a_revision(world):
@@ -276,3 +388,37 @@ def test_explore_schema_widens_the_folder_enum():
     assert {"chronicle", "_archive/factions"} <= set(enum("factions", "explore"))
     assert "_archive/economy" not in enum("factions", "explore")
     assert tool_schemas("continuity", "explore") == tool_schemas("continuity")
+
+
+def test_tool_errors_are_logged(world):
+    import logging
+    from chronicler.runner import AgentSession
+    records = []
+
+    class Grab(logging.Handler):
+        def emit(self, record):
+            records.append(record.getMessage())
+
+    logger = logging.getLogger("chronicler")
+    handler = Grab()
+    logger.addHandler(handler)
+    level = logger.level
+    logger.setLevel(logging.INFO)
+    try:
+        s = AgentSession(None, "m", "S", tbox(world), Limits(), name="T1-2-factions")
+        s._run_tool("read_files", {"paths": ["factions/karth.md", "factions/gone.md"]})
+        s._run_tool("touch_files", {"paths": ["factions/karth.md", "factions/nope.md"]})
+        s._run_tool("replace_in_files", {"edits": [edit("factions/velm.md", "absent", "x")]})
+        with pytest.raises(ToolError):
+            s._run_tool("write_files", {"files": [{"path": "state.yaml", "content": "x"}]})
+        out = s._answer(type("B", (), {"id": "t1", "name": "write_files",
+                                       "input": {"files": [{"path": "state.yaml", "content": "x"}]}})(), False)
+    finally:
+        logger.removeHandler(handler)
+        logger.setLevel(level)
+    assert out["is_error"] is True
+    assert "tool error T1-2-factions tool=read_files path=factions/gone.md reason=" in "\n".join(records)
+    assert any(r.startswith("tool error T1-2-factions tool=touch_files path=factions/nope.md") for r in records)
+    assert any(r.startswith("tool error T1-2-factions tool=replace_in_files path=factions/velm.md") for r in records)
+    assert any(r.startswith("tool error T1-2-factions tool=write_files reason=Nothing was written") for r in records)
+    assert not any("karth.md" in r for r in records)
