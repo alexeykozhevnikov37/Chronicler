@@ -77,7 +77,7 @@ def ask(env: ChronEnv, kind: str, payload: dict, schema: dict, *,
     system = compose_system(env.prompts_dir, chronicler_prompt_name(kind), env.units)
     model_key = chronicler_model_key(kind)
     session = ChronSession(env.client, env.models.get(model_key, env.models["chronicler"]), system,
-                           env.limits, env.effort.get(model_key, env.effort.get("chronicler")), env.stop, roll, max_tokens)
+                           env.limits, env.effort.get(model_key, env.effort.get("chronicler")), env.stop, roll, max_tokens, label=kind)
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     t0 = time.monotonic()
     failed = detail = None

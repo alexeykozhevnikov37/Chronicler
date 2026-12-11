@@ -136,12 +136,6 @@ def test_user_steps_are_logged(qtbot, settings, tmp_path, monkeypatch):
         assert line in text
 
 
-def test_start_menu_shows_the_logs_folder(qtbot, settings, tmp_path):
-    from dataclasses import replace
-    w = MainWindow(replace(settings, logs_dir=tmp_path / "L"), lambda: None); qtbot.addWidget(w)
-    assert str(tmp_path / "L") in w.start.log_label.text()
-
-
 def test_loading_a_world_writes_its_log_under_its_id(qtbot, window, many_worlds, tmp_path):
     from dataclasses import replace
     from chronicler.logs import close_logging

@@ -300,6 +300,10 @@ def _rule_canon_caps(ctx: _Ctx) -> list[LintError]:
     return out
 
 
+_OBS_HOW = ("Write the whole file with write_files: the first line `The following observations are true on {end}.`, "
+            "then lines that start with `- `, with every figure of your domain worked out again for this period.")
+
+
 def _rule_observations(ctx: _Ctx) -> list[LintError]:
     out = []
     for p, o in ctx.obs_after.items():
@@ -308,7 +312,8 @@ def _rule_observations(ctx: _Ctx) -> list[LintError]:
         own, end = path_of(ctx.role), str(ctx.period.end)
         if own not in ctx.obs_after and not (ctx.after / own).is_file():
             out.append(LintError(own, "observations",
-                f"{own}: a tick call must rewrite its observations file, dated the period end {end}"))
+                f"{own}: you did not write your observations file. Every tick call must rewrite it. "
+                + _OBS_HOW.format(end=end)))
         else:
             out += _header_date(ctx, own, end)
     if ctx.mode == "explore":
@@ -331,6 +336,7 @@ def _rule_observations(ctx: _Ctx) -> list[LintError]:
 
 def _header_date(ctx: _Ctx, path: str, end: str) -> list[LintError]:
     o = ctx.obs_after.get(path)
+    changed = o is not None
     if o is None:
         try:
             o = parse_observations(read_text(ctx.after / path))
@@ -340,7 +346,10 @@ def _header_date(ctx: _Ctx, path: str, end: str) -> list[LintError]:
     else:
         errs = []
     if o.date is not None and o.date != end:
-        errs.append(LintError(path, "observations", f"{path}: the header date is {o.date}, expected the period end {end}"))
+        what = (f"the header date is {o.date}, but it must be the period end {end}" if changed
+                else f"you did not update this file: it still reads {o.date}, from an earlier period, "
+                     f"and the period you simulated ends on {end}. Every tick call must rewrite it")
+        errs.append(LintError(path, "observations", f"{path}: {what}. " + _OBS_HOW.format(end=end)))
     return errs
 
 

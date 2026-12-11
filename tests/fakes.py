@@ -87,7 +87,8 @@ def scripted_agent(script):
             k = sum(1 for m in messages if m["role"] == "assistant")
             return script[f"chronicler:{kind}"](kwargs)[k]
         role = role_of(kwargs)
-        files = parse_minimal(messages[2]["content"][0]["content"])
+        files = parse_minimal("".join(b["text"] for b in kwargs["system"][1:])
+                              + messages[2]["content"][0]["content"])
         k = sum(1 for m in messages if m["role"] == "assistant") - 1
         return script[role](files, kwargs)[k]
     return respond

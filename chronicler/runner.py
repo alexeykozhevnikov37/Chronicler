@@ -7,17 +7,20 @@ from datetime import datetime, timezone
 
 import anthropic
 
-from .config import Limits
+from .config import PROMPT_CACHE_TTL, Limits
 from .logs import log_request
 from .roles import DOMAIN_ROLES
 from .schemas import api_schema
-from .tools import ROLL_TOOL_SCHEMA, RollTool, ToolBox, ToolError, render_minimal, tool_schemas
+from .tools import (ROLL_TOOL_SCHEMA, STABLE_FILES, RollTool, ToolBox, ToolError, render_minimal,
+                    tool_schemas)
 
 WRITTEN_STUB = "(the {chars} characters of this file are left out of the conversation; read the file to see it)"
 
 CUT_OFF_TOOL = ("Your output was cut off before this call was complete. Nothing was run. "
                 "Repeat it, writing fewer files per turn.")
 CUT_OFF_REPORT = "Your report was cut off. Return the whole JSON report again."
+CUT_OFF_STUB = "(this answer was cut off; its text is left out of the conversation)"
+NO_OTHER_FILES = "(no other files)"
 
 
 @dataclass
@@ -57,7 +60,8 @@ class _Session:
 
     def __init__(self, client, model: str, system: str, limits: Limits,
                  effort: str | None = None, output_schema: dict | None = None,
-                 stop: Callable[[], bool] | None = None, max_tokens: int | None = None):
+                 stop: Callable[[], bool] | None = None, max_tokens: int | None = None,
+                 label: str = ""):
         self.client = client
         self.model = model
         self.system = system
@@ -69,11 +73,11 @@ class _Session:
         self.cut_offs = 0
         self.started = ""
         self.model_seconds = 0.0
+        self.world_context = ""
         self.messages: list = []
         self.usage = Usage()
         self.turns = 0
-
-    label = ""
+        self.label = label
 
     def _tool_schemas(self) -> list[dict] | None:
         raise NotImplementedError
@@ -89,12 +93,19 @@ class _Session:
         self.messages.append({"role": "user", "content": text})
         return self._loop()
 
+    def _system_blocks(self) -> list[dict]:
+        """The system prompt and, when there is one, the world files, each ending in a breakpoint. The beginning
+        of the request does not change between calls of a role, so the cache serves it for an hour."""
+        mark = {"type": "ephemeral", "ttl": PROMPT_CACHE_TTL}
+        texts = [self.system] + ([self.world_context] if self.world_context else [])
+        return [{"type": "text", "text": t, "cache_control": mark} for t in texts]
+
     def _request(self):
         if self.stop is not None and self.stop():
             raise Stopped()
         kwargs = dict(
             model=self.model,
-            system=[{"type": "text", "text": self.system, "cache_control": {"type": "ephemeral"}}],
+            system=self._system_blocks(),
             cache_control={"type": "ephemeral"},
             max_tokens=self.max_tokens,
             messages=self.messages,
@@ -126,9 +137,11 @@ class _Session:
             log_request(self.label, self.turns, response.usage)
             if response.stop_reason == "refusal":
                 raise CallFailed("refusal", "the model declined to answer")
-            self.messages.append({"role": "assistant", "content": response.content})
             uses = [b for b in response.content if b.type == "tool_use"]
             cut = response.stop_reason == "max_tokens"
+            # The text of a cut-off answer is of no use: the model is asked to write it again whole.
+            content = [{"type": "text", "text": CUT_OFF_STUB}] if cut and not uses else response.content
+            self.messages.append({"role": "assistant", "content": content})
             if cut:
                 self.cut_offs += 1
                 if self.cut_offs > self.limits.cut_off_retries:
@@ -158,22 +171,24 @@ class AgentSession(_Session):
     def __init__(self, client, model: str, system: str, box: ToolBox, limits: Limits,
                  effort: str | None = None, inline_minimal: bool = False,
                  output_schema: dict | None = None,
-                 stop: Callable[[], bool] | None = None):
-        super().__init__(client, model, system, limits, effort, output_schema, stop)
+                 stop: Callable[[], bool] | None = None, name: str = "", max_tokens: int | None = None):
+        super().__init__(client, model, system, limits, effort, output_schema, stop, max_tokens, name or box.role)
         self.box = box
         self.inline_minimal = inline_minimal
-
-    @property
-    def label(self) -> str:
-        return self.box.role
 
     def _tool_schemas(self) -> list[dict] | None:
         return tool_schemas(self.box.role, self.box.read_mode)
 
     def _compact(self, uses: list, results: list[dict]) -> None:
-        """A file the agent has written is on disk and can be read back; its text leaves the history."""
+        """Drop from the history the text of the files the agent wrote: it is on disk and can be read back.
+        A write cut off at the token limit ran nothing, and its half-finished text is of no use; it goes too."""
         for use, result in zip(uses, results):
-            files = use.input.get("files") if use.name == "write_files" and isinstance(use.input, dict) else None
+            if use.name != "write_files" or not isinstance(use.input, dict):
+                continue
+            if result.get("content") == CUT_OFF_TOOL:
+                use.input = {"files": []}
+                continue
+            files = use.input.get("files")
             if result.get("is_error") or not isinstance(files, list):
                 continue
             use.input = {**use.input, "files": [
@@ -181,7 +196,9 @@ class AgentSession(_Session):
 
     def start(self, brief_text: str) -> str:
         self.started = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        rendered = render_minimal(self.box.read_necessary_files())
+        files = self.box.read_necessary_files()
+        self.world_context = render_minimal({p: files[p] for p in STABLE_FILES if p in files})
+        rendered = render_minimal({p: t for p, t in files.items() if p not in STABLE_FILES}) or NO_OTHER_FILES
         if self.inline_minimal:
             self.messages.append({"role": "user", "content": f"{brief_text}\n\n{rendered}"})
         else:
@@ -217,8 +234,8 @@ class ChronSession(_Session):
 
     def __init__(self, client, model: str, system: str, limits: Limits,
                  effort: str | None = None, stop: Callable[[], bool] | None = None,
-                 roll: RollTool | None = None, max_tokens: int | None = None):
-        super().__init__(client, model, system, limits, effort, None, stop, max_tokens)
+                 roll: RollTool | None = None, max_tokens: int | None = None, label: str = ""):
+        super().__init__(client, model, system, limits, effort, None, stop, max_tokens, label)
         self.roll = roll
 
     def _tool_schemas(self) -> list[dict] | None:

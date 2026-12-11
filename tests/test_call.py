@@ -111,13 +111,38 @@ def test_invalid_report_after_lint_revision_keeps_earlier_report(ctx):
         return [response(_write(files, "factions/karth.md", "x" * 300), stop="tool_use"),
                 response(text(report_text())),
                 response(_write(files, "factions/karth.md", "A grain kingdom."), stop="tool_use"),
-                response(text("events: [")),
-                response(text("still events: ["))]
+                *[response(text("events: [")) for _ in range(Limits().report_corrections + 1)]]
     ctx.client = FakeClient(scripted_agent({"factions": script}))
     rec = run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
     assert rec.notes == [NOTE_REVISION_INVALID]
     assert rec.report["report"] == "Nothing of note." and rec.merged == ["factions/karth.md", OBS]
     assert ctx.index.active["karth"].summary == "A grain kingdom."
+
+
+def test_invalid_report_after_lint_revision_gets_corrections(ctx):
+    def script(files, kw):
+        return [response(_write(files, "factions/karth.md", "x" * 300), stop="tool_use"),
+                response(text(report_text())),
+                response(_write(files, "factions/karth.md", "A grain kingdom."), stop="tool_use"),
+                response(text("events: [")),
+                response(text(report_text(report="Fixed.")))]
+    ctx.client = FakeClient(scripted_agent({"factions": script}))
+    rec = run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
+    assert rec.notes == [] and "Your report is invalid" in ctx.client.calls[-1]["messages"][-1]["content"]
+    assert rec.report["report"] == "Fixed."
+
+
+def test_requests_are_logged_under_the_call_name(ctx, caplog):
+    ctx.client = FakeClient(scripted_agent({"factions": quiet_with()}))
+    with caplog.at_level("INFO", logger="chronicler"):
+        run_agent_call(ctx, "factions", {"mode": "tick"}, [], [])
+    assert any(r.getMessage().startswith("request T1-1-factions turn=1") for r in caplog.records)
+
+
+def test_domain_call_uses_the_domain_token_limit(ctx):
+    ctx.client = FakeClient(scripted_agent({"factions": quiet_with()}))
+    run_agent_call(ctx, "factions", {"mode": "tick"}, [], [])
+    assert {c["max_tokens"] for c in ctx.client.calls} == {Limits().domain_max_tokens}
 
 
 def test_lint_fails_twice_merges_passing_only(ctx):
@@ -126,12 +151,26 @@ def test_lint_fails_twice_merges_passing_only(ctx):
                                 *bump_as_of(files, ["factions/velm.md"], "110-01-01"),
                                 tool("write_files", {"files": [observations_entry("factions", "110-01-01")]}, "o"),
                                 stop="tool_use")
-        return [both(), response(text(report_text())), both(), response(text(report_text()))]
+        return [x for _ in range(Limits().lint_revisions + 1) for x in (both(), response(text(report_text())))]
     ctx.client = FakeClient(scripted_agent({"factions": script}))
     own = ["factions/karth.md", "factions/velm.md"]
     rec = run_agent_call(ctx, "factions", {"mode": "tick"}, own, [])
     assert rec.merged == ["factions/velm.md", OBS] and "merged only passing files" in rec.notes[0]
     assert ctx.index.active["karth"].as_of == "100-01-01" and ctx.index.active["velm"].as_of == "110-01-01"
+
+
+def test_stale_observations_fail_the_call_with_a_clear_message(ctx):
+    def script(files, kw):
+        stale = lambda: response(*bump_as_of(files, ["factions/karth.md"], "110-01-01"), stop="tool_use")
+        return [x for _ in range(Limits().lint_revisions + 1) for x in (stale(), response(text(report_text())))]
+    ctx.client = FakeClient(scripted_agent({"factions": script}))
+    head = ctx.repo.head()
+    with pytest.raises(CallFailed) as e:
+        run_agent_call(ctx, "factions", {"mode": "tick"}, ["factions/karth.md"], [])
+    assert e.value.reason == "observations" and "you did not write your observations file" in e.value.detail
+    assert ctx.repo.head() == head and ctx.repo.call_branches() == []
+    revision = ctx.client.calls[-2]["messages"][-1]["content"]
+    assert "you did not write your observations file" in revision and "write_files" in revision
 
 
 def test_call_timings_progress_and_log(ctx):

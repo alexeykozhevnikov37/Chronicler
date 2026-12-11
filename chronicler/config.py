@@ -8,6 +8,10 @@ from chronicler.prefs import load_tone, load_units, prefs_path
 from chronicler.prompts import CHRONICLER_KINDS
 from chronicler.roles import DOMAIN_ROLES, ROLES
 
+# How long the prompt cache keeps the system prompt and the world files of a call (§8.4). The default of five
+# minutes is shorter than a tick, so the next call of a role would find nothing.
+PROMPT_CACHE_TTL = "1h"
+
 
 @dataclass(frozen=True)
 class Limits:
@@ -39,16 +43,18 @@ class Limits:
     recent_change_ticks: int = 3
     max_tokens: int = 16000
     genesis_max_tokens: int = 32000
+    domain_max_tokens: int = 32000
     cut_off_retries: int = 2
     observations_max: int = 40
     observation_chars: int = 200
     explore_observation_rows: int = 1
     report_words: int = 1000
-    headline_chars: int = 120
+    headline_chars: int = 140
+    headline_prompt_chars: int = 120  # what the prompts ask for; the margin absorbs a small overshoot
     genesis_entities: int = 40
     calls_per_tick: int = 16
     report_corrections: int = 3
-    lint_revisions: int = 1
+    lint_revisions: int = 3
     followups_per_tick: int = 3
     audit_revisions: int = 3
     inquiries_per_step: int = 2
@@ -61,6 +67,9 @@ class Limits:
     explore_questions: int = 1
     confirm_preflights: int = 1
     ongoing_shown: int = 7
+    ongoing_rows: int = 5
+    window_width: int = 1200
+    window_height: int = 800
     load_rows: int = 5
     map_preview_px: int = 240
     button_width: int = 140

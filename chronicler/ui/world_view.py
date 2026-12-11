@@ -1,8 +1,9 @@
 """The World screen (v10 §17.3, §17.4): the Chronicle panel, the selected message and the status."""
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QPushButton, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QListWidget, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 from chronicler.calendar import Span
+from chronicler.config import Limits
 from chronicler.blocks import ChoiceBlock
 from chronicler.session import Rejected, UndoNotice
 from chronicler.ui import texts
@@ -57,24 +58,55 @@ class ChroniclePanel(QWidget):
 
 
 class StatusArea(QWidget):
-    def __init__(self):
+    def __init__(self, limits: Limits | None = None):
         super().__init__()
+        self._rows = (limits or Limits()).ongoing_rows
         self.status_label = QLabel("")
+        self.status_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self.ongoing_title = QLabel(ONGOING_TITLE)
         self.ongoing_labels: list[QLabel] = []
+        self._items = QWidget()
+        self._items_layout = QVBoxLayout(self._items)
+        self._items_layout.setContentsMargins(0, 0, 0, 0)
+        self.ongoing_scroll = QScrollArea()   # grows with its entries up to `ongoing_rows` lines, then scrolls
+        self.ongoing_scroll.setWidgetResizable(True)
+        self.ongoing_scroll.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+        self.ongoing_scroll.setFrameShape(QFrame.NoFrame)
+        self.ongoing_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.ongoing_scroll.setWidget(self._items)
         self._layout = QVBoxLayout(self)
+        self._layout.setContentsMargins(0, 0, 0, 0)   # a slim label, no frame around it
         self._layout.addWidget(self.status_label)
         self._layout.addWidget(self.ongoing_title)
+        self._layout.addWidget(self.ongoing_scroll)
+        self.ongoing_scroll.setVisible(False)
 
     def show_status(self, status) -> None:
         self.status_label.setText(status.line)
         for label in self.ongoing_labels:
-            self._layout.removeWidget(label)
+            self._items_layout.removeWidget(label)
             label.deleteLater()
         self.ongoing_labels = [_label(line) for line in status.ongoing]
         for label in self.ongoing_labels:
-            self._layout.addWidget(label)
+            self._items_layout.addWidget(label)
+            label.show()   # a widget added to a shown parent stays hidden until then, and counts as 0 high
         self.ongoing_title.setVisible(bool(status.ongoing))
+        self.ongoing_scroll.setVisible(bool(status.ongoing))
+        self._fit()
+
+    def _fit(self) -> None:
+        """Height of the entries, but at most `ongoing_rows` lines."""
+        width = self.ongoing_scroll.viewport().width()
+        if width <= 1:
+            width = self.width()
+        wanted = self._items_layout.totalHeightForWidth(width) if width > 1 else self._items.sizeHint().height()
+        wanted = max(wanted, self._items_layout.sizeHint().height())
+        cap = self._rows * self.fontMetrics().lineSpacing()
+        self.ongoing_scroll.setFixedHeight(min(wanted, cap) + 2 * self.ongoing_scroll.frameWidth())
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit()
 
 
 class MessageView(QWidget):
@@ -147,7 +179,7 @@ class WorldView(QWidget):
         self.message_view = MessageView()
         self.header_label = QLabel("")
         self.waiting_label = QLabel("")
-        self.status = StatusArea()
+        self.status = StatusArea(window.settings.limits)
         self.notice_label = _label()
         self.actions = NextActions(self, session)
         self.debug_button = QPushButton(BUG)
@@ -170,11 +202,12 @@ class WorldView(QWidget):
         debug_row.addWidget(self.debug_button)
         right = QVBoxLayout()
         right.addLayout(top_row(self.menu_button))
+        right.addWidget(self.header_label)
         right.addWidget(self.message_scroll, 1)   # the description takes all the room that is left
-        for w in (self.waiting_label, self.status, self.notice_label):
+        for w in (self.waiting_label, self.notice_label):
             right.addWidget(w)
         right.addLayout(debug_row)
-        right.addWidget(self.header_label)        # world and date, then the actions, cling to the bottom
+        right.addWidget(self.status)              # world and date, then the actions, cling to the bottom
         right.addWidget(self.actions)
         row = QHBoxLayout(self)
         row.addWidget(self.panel, 1)

@@ -414,7 +414,7 @@ The following observations are true on 431-06-30.
 - **Content:** facts of the owner's domain that move. They may be about one entity or about the whole domain. A condition with a start and an end that belongs to one entity stays in that entity's `ongoing` list.
 - **Writing:** the owner rewrites the whole file in every tick call. It works out every number again for the whole span and does not carry it over; it removes a line that is no longer true or no longer worth a line; it changes a trend when conditions call for it (a trend may last while its causes last); and it writes the header with the last day of the period. Only the owner writes the file. At Genesis each domain call writes its first file, dated the start date; the statistics of a known world at its start date go here.
 - **Lint:**
-  - In a tick call of a domain agent the file of that agent must exist, its header must carry the last day of the period, and the format and the caps must hold. A failure gets the usual lint revision; this is what forces the rewrite. The rule looks only at the file of the agent that was called: the files of agents that have not yet run in the tick keep their older date.
+  - In a tick call of a domain agent the file of that agent must exist, its header must carry the last day of the period, and the format and the caps must hold. A failure gets the usual lint revisions (§10.1); this is what forces the rewrite. The error says what the agent did wrong: that the file was not written, or that it still carries an earlier date, and how to write it. A tick call whose file still fails after the revisions fails outright (§10.10), so a tick never merges without the update. The rule looks only at the file of the agent that was called: the files of agents that have not yet run in the tick keep their older date.
   - A revision call, which continues a simulated period, does not have to write the file again.
   - In an explore call the file may not be created, the header must stay as it is and at most `Limits.explore_observation_rows` (1) line may change, where a reworded line counts once.
   - The check of the whole world (Genesis) validates every file and compares its header with the date in `state.yaml`; a world with no observations files passes it.
@@ -448,7 +448,7 @@ The levy was 400 men, not 500. This replaces the figure in the first paragraph.
 
 - **Format:** YAML frontmatter with the role, the tick, the period (`from` and `to`), the headline and the entity ids, then the text of the report. Each correction follows under a `## Correction` heading, in the order it was made. The file ends with a newline.
 - **Writing:** only the app writes these files, never an agent. After a tick call the app writes the file with the report as returned (after the lint revisions, the last valid report). A zero-time pass writes no report file, and neither does an explore call or a Genesis call, so the files always describe the last tick that moved time.
-- **Corrections:** a second call of the same role in the same tick (a follow-up, an audit fix, an Inquiry answer) returns a short correction: what changed, and which earlier statement it replaces. The app appends its text to the file under a `## Correction` heading and adds its entity ids to the list, without repeats. The summary and the narrative read the corrections, and a correction wins over the text it replaces. A lint revision continues the same conversation and returns the whole report again, which replaces the first report; it is not a correction. A second call in a later tick starts a new file. In the rare case that a role's first call in a tick is a second call (a `revision`), the app writes a new report file whose text is that correction, and the role's tick call, if it comes, replaces it.
+- **Corrections:** a second call of the same role in the same tick (a follow-up, an audit fix, an Inquiry answer) returns a short correction: what changed, and which earlier statement it replaces. The app appends its text to the file under a `## Correction` heading and adds its entity ids to the list, without repeats. The summary and the narrative read the corrections, and a correction wins over the text it replaces. A lint revision continues the same conversation and returns the whole report again, which replaces the first report; it is not a correction. The report of a lint revision is checked like any report and gets the same corrections (`Limits.report_corrections`); if it is still invalid, the first report stays. A second call in a later tick starts a new file. In the rare case that a role's first call in a tick is a second call (a `revision`), the app writes a new report file whose text is that correction, and the role's tick call, if it comes, replaces it.
 - **Reading:** every domain agent starts a tick call with all the report files that exist, in pipeline order, its own included. Economy therefore reads this tick's reports of Environment, Arcana and Population, the last tick's reports of Culture, Factions and Conflict, and its own last report.
 - **Not read:** Continuity does not read the files: they are not in its minimal set, and its tools refuse the folder. Continuity gets the reports of the pass in its packet. The index ignores the folder.
 - **Access:** a domain agent reads all of them and writes none (§8.4, §12). The app writes them and they are committed with the next commit of the main folder.
@@ -489,7 +489,7 @@ The report is the agent's final message: one JSON object. Its JSON schema is fix
 
 | Field | Content |
 |---|---|
-| `headline` | One line of at most `Limits.headline_chars` (120) characters: the most important thing that happened in the domain, or that the period was quiet. It may be empty only in a call that is not a tick call. |
+| `headline` | One line of at most `Limits.headline_chars` (140) characters; the prompts ask for `Limits.headline_prompt_chars` (120), so a small overshoot passes: the most important thing that happened in the domain, or that the period was quiet. It may be empty only in a call that is not a tick call. |
 | `report` | Free text of at most `Limits.report_words` (1000) words: what happened in the domain during the period, the most consequential first, with dates. It carries the figures that moved, and an entity's trait where the trait shaped what happened. It is never empty. In a second call of the tick it is a short correction (§7.11). |
 | `entities` | The ids of the entities the report is about, each listed once. Each must be an active entity, a tombstone or an entity file written in the same call. |
 | `inbox_done` | Answers to inbox items: `id`, `result` (`done` or `rejected`), `note` |
@@ -509,7 +509,7 @@ A sub-agent reaches files only through three tools, and a domain agent has a fou
 
 | Tool | Behaviour |
 |---|---|
-| `read_necessary_files` | Returns the role's minimal set in one result. The app inserts this call and its result into the conversation at the start of every call; the agent does not choose whether to call it. |
+| `read_necessary_files` | Returns the role's minimal set in one result. The app inserts this call and its result into the conversation at the start of every call; the agent does not choose whether to call it. The inserted result leaves out `world.yaml` and `canon/general.md`: they are in the system prompt (see Prompt cache below). A call by the agent returns the whole set. |
 | `read_files(paths)` | Returns `{files: {path: text}, errors: {path: reason}}` for the paths given. Each path passes the role's policy and the world-folder check on its own: a path that fails appears in `errors` only and the others are returned. At most `Limits.tool_batch_files` paths per call; there is no limit on the number of calls. |
 | `list_files(folder)` | Domain agents only; Continuity does not have it. `folder` is one of the seven domain folders; any other value is an error result. Returns one line per active entity file of that folder, `<path> | <name> | <type>`, sorted by path, or `(no files)` for an empty folder. A file whose frontmatter cannot be parsed is listed by its path alone. The folder is read from the agent folder, so a file the agent wrote in the same call is listed. Archived files are not listed. A listing is not a read: it is not written to the read log and does not make a file a seed (§10.4). |
 | `write_files(files)` | Writes a batch of whole files, each `{path, content}`, inside the role's write area. The batch is all or nothing: the app checks every entry first (path, write area, content is a string, no path twice, the distinct-file cap of a revision or Explore call counted over the whole batch, no writes in a preflight call) and writes nothing if any entry fails; the error names every bad entry. At most `Limits.tool_batch_files` files per call. |
@@ -520,6 +520,14 @@ Minimal set:
 
 - **Domain agent:** `world.yaml`, `canon/general.md`, its own canon file (if its domain has one), its technology files (§7.4), all the observations files that exist (§7.10), all the report files that exist (§7.11), the files in `dossier.own` and the paths in `dossier.foreign`.
 - **Continuity:** `world.yaml`, `canon/general.md`, `technology/general.yaml`, and the canon files (of the domains that have one) and technology files of the domains that changed.
+
+Prompt cache. A request has three cache breakpoints:
+
+1. The end of the system prompt, with a lifetime of `PROMPT_CACHE_TTL` (one hour, in `config.py`). The tools come before the system prompt and are cached with it.
+2. The end of a second system block that holds `world.yaml` and `canon/general.md`, rendered like the inserted result and with the same lifetime. They change rarely, so a call finds them cached even when the call of the same role before it was a tick ago. They are not repeated in the inserted `read_necessary_files` result.
+3. The end of the conversation, with the default lifetime of five minutes. It moves forward with every request, so each request of a call reads the whole conversation before it from the cache. This holds after the first request and after turns that only read, not only after a `write_files` batch.
+
+The brief and every file that changes from tick to tick come after breakpoint 2, so a change in them does not invalidate it.
 
 Policy:
 
@@ -541,7 +549,7 @@ Limits enforced by the tools:
 - A call is stopped after 50 model turns without a report. This is a guard against a looping call, not a limit on reading: one turn may hold many reads, and a whole `write_files` batch is one turn. A rejected batch costs a turn like any other request, so the error text names every bad entry to keep retries short.
 - Text that an agent has written leaves the conversation. After a `write_files` batch succeeds, the app replaces the `content` of each entry in the recorded tool call with a short note that gives its length and says to read the file; the paths stay. The change is made before the next request, so the cached beginning of the conversation is unchanged. The file is on disk, and the agent can read it back. A rejected batch keeps its text, because the agent has to correct it.
 - Every request of a call is logged on one line of the application log: the role, the turn, the fresh, cache-read and cache-written input tokens, their sum and the output tokens.
-- An answer that the model cut off at the token limit (a stop reason of `max_tokens`) is asked again, and so is a tool call cut off in the middle; nothing of a cut-off tool call runs. A session counts these cut-offs over its whole life, across corrections included. When the count passes `Limits.cut_off_retries` (2), that is, at the third cut-off, the call fails with the reason `cut_off`.
+- An answer that the model cut off at the token limit (a stop reason of `max_tokens`) is asked again, and so is a tool call cut off in the middle; nothing of a cut-off tool call runs, and its half-written input leaves the conversation, as the text of a written file does; so does the text of a cut-off report, which a one-line stub replaces before the model is asked for the whole report again. A call of a domain agent has the limit `Limits.domain_max_tokens` (32000) on one answer, so that a write of several files is cut off rarely. A session counts these cut-offs over its whole life, across corrections included. When the count passes `Limits.cut_off_retries` (2), that is, at the third cut-off, the call fails with the reason `cut_off`.
 
 ### 8.5 Rules for every domain agent
 
@@ -659,11 +667,11 @@ Not conflicts: changing the present state of something, defining what an open bo
 
 1. The app commits its own pending changes to `master` and notes the commit.
 2. In the agent folder it creates the call branch at that commit, with a clean tree.
-3. It builds the brief and the conversation: the role's system prompt (an explore or preflight call has a prompt of its own instead), the brief, then the inserted `read_necessary_files` call and its result.
+3. It builds the brief and the conversation: the role's system prompt (an explore or preflight call has a prompt of its own instead) followed by a system block with `world.yaml` and `canon/general.md`, the brief, then the inserted `read_necessary_files` call and its result (the rest of the minimal set).
 4. Tool loop. The agent reads and writes through its tools until it returns its report.
 5. The app commits everything in the agent folder to the call branch as one commit.
 6. The app checks that `master` has not moved, then lints the difference between `master` and the branch.
-7. On a failed lint the agent gets one revision, continuing the same conversation with the errors, on the same branch. If the lint fails again, only the passing files are merged and the failure is noted.
+7. On a failed lint the agent gets up to `Limits.lint_revisions` (3) revisions, each continuing the same conversation with the errors, on the same branch. If the lint still fails, only the passing files are merged and the failure is noted. The exception is a tick call whose observations file still fails (§7.10): it fails outright (§10.10, reason `observations`).
 8. The app files the report: it stores it in the pass record, writes or extends the agent's report file (§7.11; not in a zero-time pass) and merges its requests, answers and schedule entries.
 9. The app squash-merges the branch into `master` as one commit, rebuilds the index, parks the agent folder on `master` and deletes the branch.
 
@@ -846,7 +854,7 @@ An Inquiry is raised only when the simulation needs a fact that only the user ca
 
 ### 10.10 A call that fails outright
 
-Three cases: the 50-turn guard stops a call, the report is still invalid after its one correction, or the API fails after the SDK's own retries.
+Four cases: the 50-turn guard stops a call, the report is still invalid after its corrections, the API fails after the SDK's own retries, or a tick call's observations file still fails the lint after the lint revisions (§7.10).
 
 1. The call branch is discarded and the call is run once more from scratch.
 2. If it fails again, the tick is discarded and the prompt is abandoned: local `master` is reset to the last tag, nothing is tagged, and the user is told which agent failed. The world stays at its date. When the tick had resumed after an Inquiry answer, the reset goes to the pause tag, so the step stays paused (§10.9).
@@ -935,9 +943,10 @@ At Genesis the Chronicler model also writes the first version of `world.yaml`, c
 | Traits per entity | 3 |
 | Observations file | 40 lines of 200 characters; an explore call changes 1 line |
 | Imagined details on a sheet | 40 items, at most 700 characters each |
-| Report | Headline 120 characters; text 1000 words |
+| Report | Headline 140 characters (the prompts ask for 120); text 1000 words |
 | Answer cut off at the token limit | 2 repeats, then the call fails (§8.4) |
 | Genesis answer length | `Limits.genesis_max_tokens` (32000) tokens |
+| Domain agent answer length | `Limits.domain_max_tokens` (32000) tokens |
 | Tick digest / open threads | About 150 / 80 words |
 | Canon | See §7.3 |
 | Technology file | About 20 entries |
@@ -952,6 +961,8 @@ At Genesis the Chronicler model also writes the first version of `world.yaml`, c
 | Confirmation block | 1 more preflight per chosen text |
 | Status line | 7 ongoing items shown |
 | Load world list | 5 rows visible before it scrolls |
+| Ongoing events list | 5 lines visible before it scrolls |
+| Window | Opens at 1200 × 800 pixels |
 | Calls per tick | See §10.3 |
 | Retry of a failed call | 1 |
 
@@ -1010,7 +1021,7 @@ The user's replies to the system's own questions are choices in a choice block (
 5. **Foreign commits.** A commit on `master` that the Chronicler did not make blocks the next prompt (§10.2). The alternative is to let such commits pass.
 6. **Counters.** Tick, decree and Inquiry numbers are stored in `state.yaml`; the alternative is to derive them from file names.
 7. **Numbers.** Every cap and budget in §7.3, §10.3 and §13 is a starting value.
-8. **The inserted first tool call.** If a chosen model rejects an inserted `read_necessary_files` turn, the same content goes into the first message and is logged identically (§8.4).
+8. **The inserted first tool call.** If a chosen model rejects an inserted `read_necessary_files` turn, the same content goes into the first message and is logged identically (§8.4). `world.yaml` and `canon/general.md` stay in the system prompt.
 9. **The Genesis audit.** One Continuity audit of the starting files is kept (§10.8); the alternative is the lint alone.
 10. **One tick per step.** A step is never split into ticks, so a century passes in one pass of the agents (§10.3). The alternative is v9's split into ticks of at most 20 years, 5 during war.
 12. **World notes and sub-agents.** The notes are put into every sub-agent brief so that naming wishes reach the agents that create things (§7.9). The alternative is that only the Chronicler model reads them and passes wishes on case by case.
@@ -1029,7 +1040,7 @@ Settled since v9: the Inquiry answers (§10.9), the confirmation of a conflictin
 - A PySide6 desktop application. Every text is in Verdana, falling back to the system sans-serif.
 - One world is open at a time. Model calls and git work run on a background thread; the window stays responsive and receives progress from the work as it happens.
 - An API credential is read from the environment. Without one, the start menu says so and New world and Load world are disabled.
-- The application writes one rotating log file per world, `logs/<world>/chronicler.log` in the application's folder, and its own log, `logs/chronicler.log`, while no world is open (Load world, Genesis before the name is known, the start menu). The folder is `[app] logs_dir` in the configuration file, or the environment variable `CHRONICLER_LOG_DIR`; `logs/` is ignored by git. The log switches when a world is opened, when Genesis gets a name and when the user returns to the start menu. A folder that cannot be written costs the log, not the program: one line goes to the console. A log holds a short line for each step of the user's work (`Application started`, `Start menu`, `Load world: '<id>'`, `Start Genesis`, `A new world created: '<id>'`, `Update settings: units=<units>` or `tone=<tone>`), every failure with its traceback (also the uncaught ones and those on the background thread), every failed git command, and for each model call a line (what it was, seconds, tokens, why it failed, and for a failure that has details, such as the validation errors of an invalid report, the details after the reason: `failed=invalid_report: report: 1200 words, at most 1000 are allowed`; tokens are `input/output`, where input counts every input token of the call: the fresh ones and those read from or written to the prompt cache) followed by indented lines for the files of a sub-agent call: the files of `dossier.own`, each with its reason, the foreign paths, the voluntary reads (reads beyond the minimal set, with their class) and, as one warning per path naming the agent and the reason, every failed read. It never holds a prompt or a model answer; a failure message may quote a short piece of what the model wrote. Its size and the number of old files kept are `Limits.log_bytes` and `Limits.log_backups`. The start menu shows the logs folder.
+- The application writes one rotating log file per world, `logs/<world>/chronicler.log` in the application's folder, and its own log, `logs/chronicler.log`, while no world is open (Load world, Genesis before the name is known, the start menu). The folder is `[app] logs_dir` in the configuration file, or the environment variable `CHRONICLER_LOG_DIR`; `logs/` is ignored by git. The log switches when a world is opened, when Genesis gets a name and when the user returns to the start menu. A folder that cannot be written costs the log, not the program: one line goes to the console. A log holds a short line for each step of the user's work (`Application started`, `Start menu`, `Load world: '<id>'`, `Start Genesis`, `A new world created: '<id>'`, `Update settings: units=<units>` or `tone=<tone>`), every failure with its traceback (also the uncaught ones and those on the background thread), every failed git command, and for each model call a line (what it was, seconds, tokens, why it failed, and for a failure that has details, such as the validation errors of an invalid report, the details after the reason: `failed=invalid_report: report: 1200 words, at most 1000 are allowed`; tokens are `input/output`, where input counts every input token of the call: the fresh ones and those read from or written to the prompt cache) followed by indented lines for the files of a sub-agent call: the files of `dossier.own`, each with its reason, the foreign paths, the voluntary reads (reads beyond the minimal set, with their class) and, as one warning per path naming the agent and the reason, every failed read. It never holds a prompt or a model answer; a failure message may quote a short piece of what the model wrote. Its size and the number of old files kept are `Limits.log_bytes` and `Limits.log_backups`.
 - The user's measuring system, `SI` (default) or `US`, is set in the menu (§17.8) and kept in `~/.chronicler/preferences.json` (the environment variable `CHRONICLER_PREFS` names another file). The first part of every system prompt, for a sub-agent and for the Chronicler model alike, is the text of `prompts/Units-SI.md` or `prompts/Units-US.md`: real-world measures written from then on use that system. Figures already in the files stay as they are. The tone setting (§17.8) is kept in the same file, as `tone` and `tone_note`, and the tone guideline files live in `tone/`.
 - Closing the window while work runs asks "The Chronicler is still working. Closing abandons the current action. Close anyway?". On yes, the work is stopped; the guard of the next prompt (§10.2) abandons what it left.
 
@@ -1078,7 +1089,7 @@ Settled since v9: the Inquiry answers (§10.9), the confirmation of a conflictin
 
 Genesis (§17.2) has its own texts: "Imagining the world..." for the interview and the world sheet; "The world is being created" during the world-file call; "<Domain> is being created" during the call of a domain (Environment, Arcana, Population, Economy, Culture & Religion, Factions, Conflict); "Establishing core facts" during the general-canon call; "Adding finishing touches to the world" during the repair call; the Continuity audit shows the consistency text.
 
-- The status line: `<World name> Year <Y>`, then `Month <M>` when the span of the last step (the user's or the Chronicler's) had a non-zero month count, then `Day <D>` when it had a non-zero day count; a shown day always brings its month. After Genesis, before any step, only the year is shown. Under it, "Ongoing events:" and at most 7 entries from `state.yaml` `ongoing_shown`, each as `<entity name>: <what>`. Other ongoing conditions still exist in their entity files; they are only not listed here.
+- The status line: `<World name> Year <Y>`, then `Month <M>` when the span of the last step (the user's or the Chronicler's) had a non-zero month count, then `Day <D>` when it had a non-zero day count; a shown day always brings its month. After Genesis, before any step, only the year is shown. Under it, "Ongoing events:" and at most 7 entries from `state.yaml` `ongoing_shown`, each as `<entity name>: <what>`. Other ongoing conditions still exist in their entity files; they are only not listed here. The entries show at most 5 lines; with more, the list scrolls.
 - When no work runs: the Inquiry block if a step is paused (§17.5), then the Next actions block.
 
 **Main area for an older message.** Its user message and response only. The waiting text, the header and the status line are not shown. While the last message's answer is in progress, its row in the list shows an animated hourglass. Older messages never show the Next actions block.
@@ -1103,7 +1114,7 @@ Next actions
 
 ### 17.4 Messages and the message log
 
-A message is one user action and everything it led to: the user's text (Observe as `Observe: 23 years` or `Observe: the Chronicler decides`; Intervene as its text, ` — ` and the span or `the Chronicler decides`; where the Chronicler chooses the span, `the Chronicler decides` becomes the span (`Observe: 400 years`) as soon as it is chosen, before the step runs; Explore as its text; Genesis as the world's name), the prompts it created, and its response: notes, the narrative, errors, choice blocks with the option chosen, Explore's question and reply, and its state (running, done, failed, paused).
+A message is one user action and everything it led to: the user's text (Observe as `Observe: 23 years` or `Observe: the Chronicler decides`; Intervene as `Intervene: 23 years` or `Intervene: the Chronicler decides`; where the Chronicler chooses the span, `the Chronicler decides` becomes the span (`Observe: 400 years`, `Intervene: 400 years`) as soon as it is chosen, before the step runs; Explore as its text; Genesis as the world's name), the prompts it created, and its response: notes, the narrative, errors, choice blocks with the option chosen, Explore's question and reply, and its state (running, done, failed, paused).
 
 - An Inquiry answer belongs to the message whose step paused. The block shows the chosen option and the response continues.
 - Messages are kept in `.git/chronicler/messages.jsonl`, one JSON object per line, rewritten in full after each change. No model reads this file.

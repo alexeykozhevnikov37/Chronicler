@@ -43,7 +43,7 @@ There are at most 40 lines: facts and rules of the world as a whole that the dom
 - Canon does not repeat `world.yaml`. Every agent already reads it, so a line that restates the sheet's `magic`, `magic_notes`, the calendar or the start date, in the same or other words, is left out. A line may state a consequence or a rule that `world.yaml` does not, and then only that new part.
 - Canon is true on any date in the coming centuries. A line about this moment only is not canon, and a line never records plot or something that happens after the start date.
 - The Imagined details of the sheet that state rules for several domains, or for Population or Conflict, become lines here, tagged `(source: imagined)`. An item that a domain file already carries out is not written again. An item that states a thing that exists was written as an entity file; do not make a line of it unless a rule follows from it.
-- For a known world, a line is what the source establishes: the rules of the world, its general customs and laws as they hold at the start date. What you only half-remember stays out; agents will establish it later. Do not pad: a short, true file is better than a full one.
+- For a known world, a line is what the source establishes: the rules of the world, its general customs and laws as they hold at the start date. Do not pad: a short, true file is better than a full one.
 - With `magic: none`, nothing supernatural is written as fact. Otherwise follow `magic` and `magic_notes`, which override defaults.
 
 ### Boundaries

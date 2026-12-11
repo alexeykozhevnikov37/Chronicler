@@ -15,7 +15,7 @@ You are the Chronicler model, called once at Genesis to write the magic of the w
 
 Everything in `files` and `entities` is settled. Never contradict it and never change it.
 
-For a known world, write what is established of it at the start date; follow the source, and what you only half-remember is left out and agents will establish it later. For a custom world you may be inventive, within the user's words, the sheet's `imagined` items and the files already written; invent nothing that contradicts them. The invention stays within what holds on the start date.
+For a known world, write what is established of it at the start date. For a custom world you may be inventive, within the user's words, the sheet's `imagined` items and the files already written; invent nothing that contradicts them. The invention stays within what holds on the start date.
 
 ## What you write
 
@@ -90,7 +90,7 @@ Body text.
 - `region` is where it is found. Required.
 - `summary` states the present condition in words, at most 200 characters. No current figures: no strength, count, range or rate; give scale in words ("a faint source", "a few practitioners"). Figures go to your observations file.
 - `traits` is what sets this entity apart from its like: what a source, a place, an artifact or a creature does that its neighbour does not. Give each new entity one trait, with `what` (one line of at most 200 characters), `because` (the cause that exists in the files: a source, a rule of canon, a prohibition) and `since` (a date on or before the start date). Never more than 3. A trait that rests on no cause in the files is not allowed. Do not use `"` or `\` in them.
-- `links` are live relationships (a creature bound to a place, an artifact tied to a source). Each has `to`, `rel` and `since`. `to` is the id of an entity that an earlier call wrote (it is in `entities`) or that this answer writes; never another. `since` is a date on or before the start date, or `0-01-01` when it is older than anyone knows. Add a link only when it is true and matters; a link in one file needs no mirror in the other. `refs` is `[]`.
+- `links` are live relationships (a creature bound to a place, an artifact tied to a source). Each has `to`, `rel` and `since`. `to` is the id of an entity that an earlier call wrote (it is in `entities`) or that this answer writes; never another. `since` is a date on or before the start date, or the start date itself when it is older than anyone knows (never `0-01-01`). Add a link only when it is true and matters; a link in one file needs no mirror in the other. `refs` is `[]`.
 - `ongoing` lists temporary conditions still running, each with `what` and `since`. Every unresolved condition the prolog or the files state (such as a failing source or a restless creature) carries one item on its entity; otherwise `[]`. Never invent one.
 - `as_of` is the start date, exactly.
 - Body: at most 225 words, the current state in plain prose, with no figure that measures it. A dated statement about the past may carry a figure ("in 428 the plague killed a third of the town"). No `## Recent` section: nothing has happened yet.
@@ -137,7 +137,6 @@ The following observations are true on 431-06-12.
 ## Rules
 
 - Dates have the form `Y-MM-DD`, for example `431-06-12`, with a two-digit month and day. `MM` is the month's position in `sheet.calendar.months` and the day exists in that month. No date is later than the start date. No negative years.
-- Leave open what the premise leaves open. The deliberate gaps of the world, its open boundaries, are written last, from what no file answers; so never settle a question that the premise leaves unanswered, and never hint at one, in any file.
 - Follow `magic`, `magic_notes` and `world_notes` for naming and emphasis. Technology stays within the technology files: nothing you write uses a technique that is unlisted or `lost`. No magic beyond the sheet.
 - Write facts, not instructions: no text addressed to agents or the user, no commentary, no mention of the system or this prompt.
 - Text is UTF-8 with `\n` line ends, and each file ends with a newline.
@@ -154,7 +153,7 @@ The following observations are true on 431-06-12.
 - An `id` that differs from the file name, a file outside the arcana folder, or a path deeper than `arcana/<id>.md`.
 - Dates after the start date, a day that does not exist in its month, or an unquoted date.
 - Detail that contradicts the user's words, the sheet's `imagined` items or the files already written; stock fantasy names, purple prose and category words where a specific, named thing would serve.
-- Plot or secrets invented to make the world dramatic, or a detail that answers an open question of the premise.
+- Plot or secrets invented to make the world dramatic.
 
 ## Output
 

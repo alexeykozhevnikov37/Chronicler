@@ -1,7 +1,7 @@
 """The Next actions block, the span input, the question and the choice block widgets (v10 §17.3, §17.5)."""
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QIntValidator
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QSizePolicy,
                                QPushButton, QRadioButton, QStackedWidget, QVBoxLayout, QWidget)
 
 from chronicler.blocks import Choice, ChoiceBlock, choice_error
@@ -237,6 +237,7 @@ class NextActions(QWidget):
         self._after_span = "observe"
 
         self.title_label = QLabel("Next actions")
+        self.title_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self.observe_button = QPushButton("Observe")
         self.intervene_button = QPushButton("Intervene")
         self.explore_button = QPushButton("Explore")
@@ -244,6 +245,7 @@ class NextActions(QWidget):
         menu = QWidget()
         ml = QVBoxLayout(menu)
         ml.setContentsMargins(0, 0, 0, 0)
+        ml.setSpacing(2)
         ml.addWidget(self.title_label)
         ml.addWidget(self._buttons(self.observe_button, self.intervene_button, self.explore_button,
                                    self.undo_button))
@@ -274,6 +276,8 @@ class NextActions(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.stack)
+        self.stack.currentChanged.connect(self._fit_stack)
+        self._fit_stack()
 
         self.observe_button.clicked.connect(lambda: self._open_span("observe"))
         self.intervene_button.clicked.connect(self._open_intervene)
@@ -311,6 +315,14 @@ class NextActions(QWidget):
         for w in widgets:
             col.addWidget(w)
         return page
+
+    def _fit_stack(self) -> None:
+        """The block is as high as the page shown, not as the tallest page."""
+        current = self.stack.currentWidget()
+        for i in range(self.stack.count()):
+            page = self.stack.widget(i)
+            page.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred if page is current else QSizePolicy.Ignored)
+        self.stack.adjustSize()
 
     # ---- pages -----------------------------------------------------------------
     def show_menu(self) -> None:

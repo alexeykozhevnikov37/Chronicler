@@ -3,9 +3,9 @@ from types import SimpleNamespace
 import anthropic
 import pytest
 
-from chronicler.config import Limits
-from chronicler.runner import AgentSession, CallFailed, Stopped
-from chronicler.tools import ToolBox, minimal_set
+from chronicler.config import PROMPT_CACHE_TTL, Limits
+from chronicler.runner import CUT_OFF_STUB, AgentSession, CallFailed, Stopped
+from chronicler.tools import STABLE_FILES, ToolBox, minimal_set
 from tests.fakes import FakeClient, response, text, tool
 
 
@@ -19,8 +19,9 @@ def test_inserted_first_call_and_request_shape(world):
     assert s.start("Your brief") == "log: ok"
     kw = c.calls[0]
     assert kw["messages"][1]["content"][0]["name"] == "read_necessary_files"
-    assert kw["messages"][2]["content"][0]["content"].startswith("=== world.yaml ===")
-    assert kw["system"][0]["cache_control"] == {"type": "ephemeral"} and "tool_choice" not in kw
+    assert not kw["messages"][2]["content"][0]["content"].startswith("=== world.yaml ===")
+    assert kw["system"][0]["cache_control"] == {"type": "ephemeral", "ttl": PROMPT_CACHE_TTL}
+    assert "tool_choice" not in kw
     assert kw["output_config"] == {"effort": "low"} and kw["max_tokens"] == 16000
 
 
@@ -46,7 +47,8 @@ def test_inline_minimal(world):
     c = FakeClient([response(text("log: ok"))])
     AgentSession(c, "m", "S", box(world), Limits(), inline_minimal=True).start("B")
     m = c.calls[0]["messages"]
-    assert len(m) == 1 and "=== world.yaml ===" in m[0]["content"]
+    assert len(m) == 1 and "=== world.yaml ===" not in m[0]["content"]
+    assert "=== factions/karth.md ===" in m[0]["content"]
 
 
 def test_parallel_tools_one_result_message_and_errors(world):
@@ -91,6 +93,14 @@ def test_cut_off_tool_call_runs_nothing(world):
                     response(text("log: ok"))])
     b = box(world); AgentSession(c, "m", "S", b, Limits()).start("B")
     assert b.written == [] and "cut off" in c.calls[1]["messages"][-1]["content"][0]["content"]
+
+
+def test_cut_off_write_leaves_the_history(world):
+    cut = tool("write_files", {"files": [{"path": "factions/new.md", "content": "x" * 500}]}, "a")
+    c = FakeClient([response(cut, stop="max_tokens"), response(text("log: ok"))])
+    AgentSession(c, "m", "S", box(world), Limits()).start("B")
+    assert cut.input == {"files": []}
+    assert "cut off" in c.calls[1]["messages"][-1]["content"][0]["content"]
 
 
 def test_requests_are_streamed(world):
@@ -168,6 +178,7 @@ def test_cut_off_report_asks_again(world):
     c = FakeClient([response(text("log: par"), stop="max_tokens"), response(text("log: ok"))])
     assert AgentSession(c, "m", "S", box(world), Limits()).start("B") == "log: ok"
     assert c.calls[1]["messages"][-1] == {"role": "user", "content": "Your report was cut off. Return the whole JSON report again."}
+    assert c.calls[1]["messages"][-2] == {"role": "assistant", "content": [{"type": "text", "text": CUT_OFF_STUB}]}
 
 
 def test_turn_limit_refusal_api(world):
@@ -220,4 +231,22 @@ def test_the_inserted_first_result_is_the_rendered_minimal_set(world):
     b = box(world)
     c = FakeClient([response(text("log: ok"))])
     AgentSession(c, "m", "S", b, Limits()).start("Your brief")
-    assert c.calls[0]["messages"][2]["content"][0]["content"] == render_minimal(b.read_necessary_files())
+    rest = {p: t for p, t in b.read_necessary_files().items() if p not in STABLE_FILES}
+    assert c.calls[0]["messages"][2]["content"][0]["content"] == render_minimal(rest)
+
+
+def test_world_files_are_a_second_cached_system_block(world):
+    """world.yaml and canon/general.md are almost constant: they follow the system prompt as a block of their
+    own, each ending in a one-hour breakpoint, and are left out of the inserted result."""
+    from chronicler.tools import render_minimal
+    b = box(world)
+    c = FakeClient([response(text("log: ok"))])
+    AgentSession(c, "m", "SYS", b, Limits()).start("Your brief")
+    system = c.calls[0]["system"]
+    files = b.read_necessary_files()
+    assert [blk["text"] for blk in system] == [
+        "SYS", render_minimal({p: files[p] for p in STABLE_FILES})]
+    assert all(blk["cache_control"] == {"type": "ephemeral", "ttl": PROMPT_CACHE_TTL} for blk in system)
+    assert c.calls[0]["cache_control"] == {"type": "ephemeral"}
+    sent = c.calls[0]["messages"][2]["content"][0]["content"]
+    assert not any(f"=== {p} ===" in sent for p in STABLE_FILES)

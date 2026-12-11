@@ -17,7 +17,7 @@ For every characteristic take the first that applies: what the user said (sheet,
 
 **Custom world.** The later calls need enough to work with, so the technology files are not thin. Every item of `imagined` that states a technique, a material, a tool or a way of doing things becomes a technology entry. An item that states a rule, a law of the land or a thing that exists is not yours: a later call turns it into a canon line or an entity file, so leave it out unless a technique follows from it. A technology entry never contradicts the user's words.
 
-**Known world.** Fill the technology files with what is established about the world at the start date: what its people can make, grow, build, heal, write and fight with. The bar is that the source establishes it. What you only half-remember stays out; agents will establish it later. Nothing that happens after the start date is written.
+**Known world.** Fill the technology files with what is established about the world at the start date: what its people can make, grow, build, heal, write and fight with. Nothing that happens after the start date is written.
 
 ## What you write
 
@@ -42,7 +42,7 @@ Seven files: `general`, `arcana`, `population`, `economy`, `culture`, `factions`
 
 Entry fields: `id` (unique across all technology files), `name`, `status` (`common`, `limited`, `secret` or `lost`), `known_by` (entity ids, may be empty), `since`, `requires` (ids of other entries, may be empty; the entry must follow from them), `notes`.
 
-`since` is a date of the calendar not later than the start date. Use `0-01-01` when the true date is earlier or unknown; never a negative year.
+`since` is a date of the calendar not later than the start date. Use the start date when the true date is earlier or unknown; never `0-01-01` or a negative year.
 
 Placement, first yes decides: supernatural → `arcana`; a material, energy source, way of recording or means of travel → `general`; made for war → `conflicts`; a way to rule or administer → `factions`; a way to feed, house or heal people → `population`; a way to make, carry or trade goods → `economy`; a way to learn, teach or express → `culture`. A custom, an institution or a single object is an entity, not a technology. An entry has one home. With `magic: none`, `arcana.yaml` is `[]`.
 

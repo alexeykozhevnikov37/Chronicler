@@ -42,11 +42,8 @@ class StartMenu(QWidget):
         self.load_button = QPushButton("Load world")
         self.exit_button = QPushButton("Exit")
         self.notice = QLabel("")
-        self.log_label = QLabel(f"Logs: {window.settings.logs_dir}")
-        self.log_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.log_label.setWordWrap(True)
         layout = QVBoxLayout(self)
-        for w in (self.notice, self.new_button, self.load_button, self.exit_button, self.log_label):
+        for w in (self.notice, self.new_button, self.load_button, self.exit_button):
             layout.addWidget(w)
         layout.addStretch()
         has_key = bool(os.environ.get("ANTHROPIC_API_KEY"))
@@ -113,6 +110,7 @@ class MainWindow(QMainWindow):
         self.session = None
         apply_font(QApplication.instance())
         self.setWindowTitle("Chronicler")
+        self.resize(settings.limits.window_width, settings.limits.window_height)
         self.stack = QStackedWidget()
         self.setCentralWidget(self.stack)
         self.start = StartMenu(self)

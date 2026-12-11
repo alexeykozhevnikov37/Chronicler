@@ -18,6 +18,19 @@ def test_status_only_on_last(qtbot, world_view, fake_session):
     assert not world_view.status.isVisible() and not world_view.actions.isVisible()
 
 
+def test_ongoing_scrolls_over_limit_rows(qtbot, world_view, fake_session):
+    rows = world_view.main_window.settings.limits.ongoing_rows
+    area = world_view.status
+    fake_session.status_value = Status("Y 1", [f"E{i}: x" for i in range(3)], False, True, False)
+    world_view.refresh()
+    small = area.ongoing_scroll.maximumHeight()
+    fake_session.status_value = Status("Y 1", [f"E{i}: x" for i in range(rows + 4)], False, True, False)
+    world_view.refresh()
+    capped = area.ongoing_scroll.maximumHeight()
+    assert small < capped <= rows * area.fontMetrics().lineSpacing() + 2 * area.ongoing_scroll.frameWidth()
+    assert area._items_layout.sizeHint().height() > capped
+
+
 def test_waiting_header_and_hourglass(qtbot, world_view, fake_session):
     fake_session.block = threading.Event()
     world_view.actions.run_observe(None)

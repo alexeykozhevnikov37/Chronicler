@@ -13,6 +13,10 @@ from chronicler.roles import CANON_FILE, DOMAIN_ROLES, FOLDER, TECH_FILE, TECH_R
 from chronicler.textio import read_text, write_text
 
 
+# Almost constant files of every minimal set. A call sends them in the system prompt, behind a cache breakpoint.
+STABLE_FILES = ("world.yaml", "canon/general.md")
+
+
 class ToolError(Exception):
     pass
 
@@ -43,7 +47,7 @@ def shared_files(world: Path) -> list[str]:
 def minimal_set(role: str, dossier_own: list[str], dossier_foreign: list[str],
                 changed_domains: list[str] = (), shared: list[str] = ()) -> list[str]:
     if role == "continuity":
-        out = ["world.yaml", "canon/general.md", "technology/general.yaml"]
+        out = [*STABLE_FILES, "technology/general.yaml"]
         for d in changed_domains:
             if d not in DOMAIN_ROLES:
                 continue
@@ -53,7 +57,7 @@ def minimal_set(role: str, dossier_own: list[str], dossier_foreign: list[str],
             if stem is not None:
                 out.append(f"technology/{stem}.yaml")
     else:
-        out = ["world.yaml", "canon/general.md"]
+        out = list(STABLE_FILES)
         if CANON_FILE[role] is not None:
             out.append(f"canon/{CANON_FILE[role]}.md")
         out += [f"technology/{s}.yaml" for s in TECH_READ[role]]

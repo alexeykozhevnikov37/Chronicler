@@ -16,8 +16,8 @@ def test_plan_9_limits():
     from chronicler.config import Limits
     l = Limits()
     assert (l.canon_line_chars, l.observations_max, l.observation_chars, l.explore_observation_rows) == (700, 40, 200, 1)
-    assert (l.report_words, l.headline_chars, l.genesis_entities) == (1000, 120, 40)
-    assert (l.genesis_max_tokens, l.cut_off_retries) == (32000, 2)
+    assert (l.report_words, l.headline_chars, l.genesis_entities) == (1000, 140, 40)
+    assert (l.genesis_max_tokens, l.domain_max_tokens, l.cut_off_retries) == (32000, 32000, 2)
     assert not hasattr(l, "upstream_events")
 
 
@@ -58,7 +58,7 @@ def test_plan4_limits():
     l = Limits()
     assert (l.genesis_questions, l.genesis_corrections, l.choice_options, l.option_chars,
             l.brief_sentences, l.explore_questions, l.confirm_preflights, l.ongoing_shown,
-            l.load_rows) == (3, 1, 3, 200, 3, 1, 1, 7, 5)
+            l.load_rows, l.ongoing_rows) == (3, 1, 3, 200, 3, 1, 1, 7, 5, 5)
 
 
 def test_roles_tables():
@@ -83,7 +83,7 @@ def test_world_fixture(world):
 def test_new_limits():
     from chronicler.config import Limits
     l = Limits()
-    assert (l.max_tokens, l.calls_per_tick, l.report_corrections, l.lint_revisions) == (16000, 16, 3, 1)
+    assert (l.max_tokens, l.calls_per_tick, l.report_corrections, l.lint_revisions) == (16000, 16, 3, 3)
 
 
 def test_default_models(tmp_path):

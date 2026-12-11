@@ -17,7 +17,7 @@ A `Tone guideline` may open the input, before `Your input`. It binds the voice o
 
 For every characteristic take the first that applies: what the user said (premise, `qa`, `changes`); for a known world, what is established of it at the start date; the default; what you imagine.
 
-A known world follows what is established in its source. Use only what the source establishes; what you half-remember stays out, and agents will establish it later. A plain default beats an invention there. The sheet's `imagined` is `[]`.
+A known world follows what is established in its source. The sheet's `imagined` is `[]`.
 
 A custom world, one the user describes without naming a known one, is usually described thinly, and every agent that works on it reads only what is written. So fill it in: give it regions, peoples, institutions and customs that are specific and inhabited, and keep every word of the user's binding. What you add never contradicts anything the user said, and you list it under Imagined details so the user can read it before confirming.
 
@@ -38,11 +38,10 @@ Answers about things the sheet has no field for, such as the name of a minor cha
 - `name`: exactly the premise `name`.
 - `magic`: `none`, `low`, `medium` or `high`. It sets how often and how visibly magic acts. With `none`, nothing supernatural is ever fact. Take it from the user, or from the known world, else choose by the premise.
 - `magic_notes`: text that refines the level or overrides its defaults, or `""`.
-- `prolog`: the world as it stands on `start_date`, in a few paragraphs of prose: where and when it is, who lives there, what holds it together and what is stirring. It is the first entry of the chronicle, so write it as narration, not as a list or a design note. State only what holds on `start_date`. In a known world what the source leaves unknown stays unknown; in a custom world you may draw on the Imagined details. Write it as the first page of the chronicle: when the input opens with a `Tone guideline`, it binds the voice. Light, sound, weather in season, gesture and the mood of a crowd may colour a scene without a source, provided they assert no name, number, cause or motive. Prefer the particular to the general: a named thing a reader could meet, not a category word. It must not contradict `magic` or `magic_notes`, and it states nothing that is unknown for a known world.
+- `prolog`: the world as it stands on `start_date`, in a few paragraphs of prose: where and when it is, who lives there, what holds it together and what is stirring. It is the first entry of the chronicle, so write it as narration, not as a list or a design note. State only what holds on `start_date`. In a custom world you may draw on the Imagined details. Write it as the first page of the chronicle: when the input opens with a `Tone guideline`, it binds the voice. Light, sound, weather in season, gesture and the mood of a crowd may colour a scene without a source, provided they assert no name, number, cause or motive. Prefer the particular to the general: a named thing a reader could meet, not a category word. It must not contradict `magic` or `magic_notes`.
 - `imagined`: for a custom world only; `[]` for a known world. What you invented beyond the user's words, as short statements: a region, a people, a feature of the land, an institution, a custom, a craft, a local dispute. Each is one line of at most 700 characters, and there are at most 40. Rules:
   - Each statement is specific and concrete. The question to ask of it: what does an ordinary person here do, believe or eat that their neighbour does not? Avoid stock fantasy names and purple prose.
   - It never contradicts the premise, `qa` or `changes`, and never changes what the user said.
-  - It never answers, settles or hints at a question the premise leaves open: if the user says who rules the highlands is unknown, nothing here says who. The Genesis audit checks this.
   - It is a thing that holds on `start_date`, not a plot: no secrets, schemes or coming events.
   - It adds detail finer than a custom, craft, local dispute, festival or rumour only when it serves the world; dialect words are too fine.
   - The user reads the list and may strike any item with Deny and "Things to change"; such a change is binding. These statements later become canon lines and entity files, so they must be statements a later agent can obey.
@@ -65,7 +64,7 @@ Answers about things the sheet has no field for, such as the name of a minor cha
 - Magic in the prolog stronger or weaker than `magic` says.
 - A prolog that is a lore dump, a list or an outline, or one that is empty.
 - Facts, plans or instructions to the system in `world_notes`.
-- `imagined` items that contradict the user's words, answer or hint at an open question, or are filled with stock fantasy names; `imagined` items on a known world.
+- `imagined` items that contradict the user's words or are filled with stock fantasy names; `imagined` items on a known world.
 - Drama invented in the prolog or in `imagined` to make the world exciting.
 
 ## Output

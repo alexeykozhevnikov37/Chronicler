@@ -99,8 +99,14 @@ def call_with_retry(ctx: CallContext, role: str, fn: Callable[[], T], notes: lis
 
 def _converse(session: AgentSession, first_text: str, check: Callable, limits, noun: str, label: str):
     """Parse-validate-correct loop shared by reports and verdicts."""
+    return _correct(session, session.start(first_text), check, limits, noun, label)
+
+
+def _correct(session: AgentSession, text: str, check: Callable, limits, noun: str, label: str):
+    """Validate the answer `text`; while it is invalid, ask the model to fix it, up to `report_corrections`
+    times. An answer still invalid after that raises `CallFailed`."""
     attempts = limits.report_corrections + 1
-    result, errors = check(session.start(first_text))
+    result, errors = check(text)
     for attempt in range(1, attempts):
         if not errors:
             break
@@ -137,13 +143,16 @@ def _lint_revise_merge(ctx: CallContext, name: str, role: str, mode: str, box: T
             f"The lint found these errors. Fix only these, in at most {limits.revision_files} "
             f"files, then return the whole JSON {noun} again:\n"
             + _bullets([f"{e.path}: {e.rule}: {e.message}" for e in lint_errors]))
-        new, new_errors = check(text)
-        if new_errors:
-            log_invalid(name, noun, new_errors, 1, 1)
+        try:
+            result = _correct(session, text, check, limits, noun, name)
+        except CallFailed as e:
+            if e.reason != "invalid_report":
+                raise
             notes.append(NOTE_REVISION_INVALID)
-        else:
-            result = new
         changed, lint_errors = lint()
+    blocking = [e for e in lint_errors if e.rule == "observations"] if mode == "tick" else []
+    if blocking:
+        raise CallFailed("observations", "; ".join(e.message for e in blocking))
     partial = bool(lint_errors)
     merged = passing_files(changed, lint_errors) if partial else changed
     if partial:
@@ -197,7 +206,7 @@ def run_agent_call(ctx: CallContext, role: str, brief: dict, dossier_own: list[s
         box = ToolBox(role, agent_w, minimal, mode, limits, read_only=read_only)
         session = AgentSession(ctx.client, cfg.models[role], load_system_prompt(cfg.prompts_dir, role, mode, cfg.units),
                                box, limits, cfg.effort.get(role), output_schema=REPORT_SCHEMA,
-                               stop=ctx.stop)
+                               stop=ctx.stop, name=name, max_tokens=limits.domain_max_tokens)
         notes: list[str] = []
         pending = {i.id for i in ctx.inbox.pending_for(role)}
 
@@ -270,7 +279,7 @@ def run_continuity_call(ctx: CallContext, brief: dict, mode: str, *, changed_dom
         box = ToolBox(role, agent_w, minimal, mode, limits)
         session = AgentSession(ctx.client, cfg.models[role], load_system_prompt(cfg.prompts_dir, role, mode, cfg.units),
                                box, limits, cfg.effort.get(role), output_schema=VERDICT_SCHEMA,
-                               stop=ctx.stop)
+                               stop=ctx.stop, name=name)
         notes: list[str] = []
 
         def check(text: str):

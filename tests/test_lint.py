@@ -173,15 +173,25 @@ def test_tick_call_must_rewrite_its_observations(world, tmp_path):
     after = setup(world, tmp_path)
     errs = run(world, after, [], role="economy", observe=False)
     assert [(e.path, e.rule) for e in errs] == [("observations/economy.md", "observations")]
+    assert "you did not write your observations file" in errs[0].message and "write_files" in errs[0].message
     p = _obs(after, "economy", "109-12-30")
     errs = run(world, after, [p], role="economy", observe=False)
-    assert [e.rule for e in errs] == ["observations"]
+    assert [e.rule for e in errs] == ["observations"] and "must be the period end 110-01-01" in errs[0].message
     p = _obs(after, "economy")
     assert run(world, after, [p], role="economy", observe=False) == []
     p = _obs(after, "economy", body="not a header\n")
     assert rules(run(world, after, [p], role="economy", observe=False)) == {"observations"}
     # Continuity is not asked for a file
     assert run(world, after, [], role="continuity", mode="audit", observe=False) == []
+
+
+def test_unchanged_observations_say_what_the_agent_did_wrong(world, tmp_path):
+    from chronicler.observations import path_of
+    write_text(world / path_of("economy"), GOOD.format(d="100-01-01"))
+    after = setup(world, tmp_path)
+    errs = run(world, after, [], role="economy", observe=False)
+    assert len(errs) == 1 and "you did not update this file: it still reads 100-01-01" in errs[0].message
+    assert "ends on 110-01-01" in errs[0].message and "write_files" in errs[0].message
 
 
 def test_explore_changes_one_observation_line(world, tmp_path):
