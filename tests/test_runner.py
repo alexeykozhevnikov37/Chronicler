@@ -197,7 +197,7 @@ def test_session_counts_tools_and_names_them_on_the_request_lines(world):
     lines = _request_lines(lambda: s.start("B"))
     assert s.tool_counts == {"read_files": 2, "write_files": 1}
     assert lines[0].endswith(" tools=read_files,read_files")
-    assert lines[1].endswith(" tools=write_files")
+    assert lines[1].endswith(" tools=write_files[factions/new.md]")
     assert "tools=" not in lines[2]
 
 

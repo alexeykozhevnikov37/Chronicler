@@ -1,1 +1,0 @@
-6. Bug: the log doesn't contain file names that the agent has written.

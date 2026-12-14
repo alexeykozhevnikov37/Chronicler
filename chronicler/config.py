@@ -33,7 +33,6 @@ class Limits:
     texture_ticks: int = 10
     request_ticks: int = 3
     recently_ended_ticks: int = 5
-    revision_files: int = 3
     explore_files: int = 5
     explore_agents: int = 2
     max_turns: int = 50

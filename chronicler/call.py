@@ -140,8 +140,8 @@ def _lint_revise_merge(ctx: CallContext, name: str, role: str, mode: str, box: T
             break
         box.begin_revision()
         text = session.reply(
-            f"The lint found these errors. Fix only these, in at most {limits.revision_files} "
-            f"files, then return the whole JSON {noun} again:\n"
+            f"The lint found these errors. Fix only these, then return "
+            f"the whole JSON {noun} again:\n"
             + _bullets([f"{e.path}: {e.rule}: {e.message}" for e in lint_errors]))
         try:
             result = _correct(session, text, check, limits, noun, name)

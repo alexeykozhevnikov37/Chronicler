@@ -2,7 +2,7 @@
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QIntValidator
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QSizePolicy,
-                               QPushButton, QRadioButton, QStackedWidget, QVBoxLayout, QWidget)
+                               QPushButton, QRadioButton, QStackedWidget, QStyle, QVBoxLayout, QWidget)
 
 from chronicler.blocks import Choice, ChoiceBlock, choice_error
 from chronicler.calendar import Span
@@ -170,6 +170,39 @@ class QuestionWidget(QWidget):
             self.answered.emit(text)
 
 
+class _WrappingRadio(QRadioButton):
+    """A radio button whose text folds into lines; QRadioButton itself never wraps."""
+
+    def __init__(self, text: str):
+        super().__init__("")
+        self._text = text
+        self._label = QLabel(text, self)
+        self._label.setWordWrap(True)
+        self._label.setAttribute(Qt.WA_TransparentForMouseEvents)
+        layout = QHBoxLayout(self)
+        indicator = self.style().pixelMetric(QStyle.PM_ExclusiveIndicatorWidth, None, self)
+        layout.setContentsMargins(indicator + 8, 0, 0, 0)
+        layout.addWidget(self._label)
+
+    def text(self) -> str:
+        return self._text
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, width: int) -> int:
+        margins = self.layout().contentsMargins()
+        return max(self._label.heightForWidth(max(width - margins.left(), 1)), super().sizeHint().height())
+
+    def sizeHint(self):
+        size = super().sizeHint()
+        size.setHeight(self.heightForWidth(self.width() or 300))
+        return size
+
+    def minimumSizeHint(self):
+        return super().minimumSizeHint().boundedTo(self.sizeHint())
+
+
 class ChoiceBlockWidget(QWidget):
     """The brief, an error and four options: option 1 is the user's own text."""
     chosen = Signal(object)
@@ -185,7 +218,7 @@ class ChoiceBlockWidget(QWidget):
         self.own_edit = QLineEdit()
         self.own_edit.setPlaceholderText("Your own text")
         self.options: list[str] = list(d.get("options", []))
-        self.option_buttons = [QRadioButton("")] + [QRadioButton(t) for t in self.options]
+        self.option_buttons = [QRadioButton("")] + [_WrappingRadio(t) for t in self.options]
         self.group = QButtonGroup(self)
         layout = QVBoxLayout(self)
         layout.addWidget(self.brief_label)

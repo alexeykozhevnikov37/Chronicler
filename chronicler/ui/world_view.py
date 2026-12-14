@@ -119,6 +119,7 @@ class MessageView(QWidget):
         self.widgets: list[QWidget] = []
         self.pending: QWidget | None = None   # an asked question or block, shown below the parts
         self.on_choice = lambda choice: None
+        self.hide_open_blocks = False   # an answer to a paused step is on its way: its block is gone
 
     def show_message(self, message, is_last: bool) -> None:
         for w in self.widgets:
@@ -143,6 +144,8 @@ class MessageView(QWidget):
                 if part.reply is not None:
                     self._add(_label(part.reply))
             elif part.type == "block" and part.block is not None:
+                if part.chosen is None and self.hide_open_blocks:
+                    continue
                 widget = ChoiceBlockWidget(part.block)
                 if part.chosen is not None or not (is_last or message.state == "paused"):
                     widget.read_only(part.chosen)
@@ -374,6 +377,7 @@ class WorldView(QWidget):
         if self._awaiting:
             self._answer(choice)
         elif not self._running():   # a paused step: the answer resumes it
+            self.message_view.hide_open_blocks = True
             self.run_action("answer", lambda: self.session.answer_inquiry(choice))
 
     def _debug_clicked(self) -> None:
@@ -402,6 +406,7 @@ class WorldView(QWidget):
         self._acting = False
         self._awaiting = False
         self.message_view.pending = None
+        self.message_view.hide_open_blocks = False
         if isinstance(result, UndoNotice):
             self.notice_label.setText(result.text)
         self.refresh()

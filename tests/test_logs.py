@@ -184,3 +184,13 @@ def test_log_request_ends_with_the_tools_of_the_turn():
     msgs = [r.getMessage() for r in records]
     assert msgs[0].endswith("output=2 tools=read_files,write_files")
     assert all("tools=" not in m for m in msgs[1:])
+
+
+def test_tool_label_names_the_paths_of_file_tools():
+    from chronicler.logs import tool_label
+    assert tool_label("write_files", {"files": [{"path": "a.md", "content": "x"}, {"path": "b.md"}]}) == "write_files[a.md;b.md]"
+    assert tool_label("touch_files", {"paths": ["a.md", "a.md", "c.md"]}) == "touch_files[a.md;c.md]"
+    assert tool_label("replace_in_files", {"edits": [{"path": "a.md", "old_text": "o", "new_text": "n"}]}) == "replace_in_files[a.md]"
+    assert tool_label("read_files", {"paths": ["a.md"]}) == "read_files"
+    assert tool_label("write_files", {"files": "bad"}) == "write_files"
+    assert tool_label("write_files", None) == "write_files"

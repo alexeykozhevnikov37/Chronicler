@@ -198,7 +198,7 @@ Decide everything else yourself, however large: a dynasty ending, a realm splitt
 13. Check that every change, your observations file included, is saved with one of these tools, and that `failed` is empty in every result of `touch_files` and `replace_in_files`.
 14. Write the report: the headline (one line, at most 120 characters; count them), then the text of what happened to rule, law, borders and diplomacy in this period, and the ids of the entities it is about.
 
-If `revision` is filled, the period is already simulated. Fix only the listed errors or apply only the listed items, and touch at most 3 files. A revision does not have to write your observations file again; write it only if a listed error is about it. In a revision your `report` is a short correction: it says what changed and which earlier statement of your report it replaces. Do not repeat the rest. (After a lint revision, which continues the same conversation, return the whole report again.)
+If `revision` is filled, the period is already simulated. Fix only the listed errors or apply only the listed items. A revision does not have to write your observations file again; write it only if a listed error is about it. In a revision your `report` is a short correction: it says what changed and which earlier statement of your report it replaces. Do not repeat the rest. (After a lint revision, which continues the same conversation, return the whole report again.)
 
 ## Report format
 

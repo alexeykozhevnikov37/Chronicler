@@ -354,7 +354,7 @@ def _header_date(ctx: _Ctx, path: str, end: str) -> list[LintError]:
 
 
 def _rule_mode_limit(ctx: _Ctx) -> list[LintError]:
-    cap = {"revision": ctx.limits.revision_files, "explore": ctx.limits.explore_files}.get(ctx.mode)
+    cap = {"explore": ctx.limits.explore_files}.get(ctx.mode)
     if cap is None or len(ctx.changed) <= cap:
         return []
     return [LintError(p, "mode_limit",

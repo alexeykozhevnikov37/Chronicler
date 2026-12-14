@@ -51,6 +51,16 @@ def test_choice_block_validation(qtbot):
     assert got == [Choice(4, "C.")]
 
 
+def test_choice_block_long_option_wraps(qtbot):
+    w = ChoiceBlockWidget(ChoiceBlock("inquiry", "Who rules?", ["Word " * 80, "B.", "C."]))
+    qtbot.addWidget(w)
+    w.resize(400, 300); w.show()
+    qtbot.waitExposed(w)
+    assert w.minimumSizeHint().width() <= 400
+    assert w.option_buttons[1].height() > w.option_buttons[2].height()
+    assert w.option_buttons[1].geometry().right() <= w.width()
+
+
 def test_choice_block_read_only(qtbot):
     w = ChoiceBlockWidget(ChoiceBlock("inquiry", "Who rules?", ["A.", "B.", "C."]))
     qtbot.addWidget(w)
@@ -139,6 +149,19 @@ def test_paused_block_answers_inquiry(qtbot, world_view, fake_session):
     w.option_buttons[1].click()
     w.proceed_button.click()
     qtbot.waitUntil(lambda: ("answer_inquiry", Choice(2, "A.")) in fake_session.calls)
+
+
+def test_paused_block_disappears_while_the_answer_is_processed(qtbot, world_view, fake_session):
+    from chronicler.messages import Part
+    m = fake_session.messages.items[-1]
+    m.state = "paused"
+    m.parts.append(Part("block", None, block=ChoiceBlock("inquiry", "Who?", ["A.", "B.", "C."], "Old error.").to_dict()))
+    fake_session.status_value = Status("V Year 1", [], True, True, False)
+    world_view.refresh()
+    w = world_view.block_widget
+    w.option_buttons[1].click()
+    w.proceed_button.click()
+    assert world_view.message_view.open_block() is None
 
 
 def test_intervene_text_cleared_after_success(qtbot, world_view, actions, fake_session):

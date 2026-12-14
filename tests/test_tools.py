@@ -89,13 +89,12 @@ def test_write_files_rejects_duplicate_path_and_non_string_content(world):
         b.write_files({"path": "factions/a.md", "content": "x"})
     assert b.written == []
 
-def test_write_files_revision_cap_counts_whole_batch(world):
-    b = box(world, mode="revision")
-    with pytest.raises(ToolError, match="3"):
-        b.write_files(files(*[f"factions/n{i}.md" for i in range(4)]))
+def test_write_files_explore_cap_counts_whole_batch(world):
+    b = box(world, mode="explore")
+    with pytest.raises(ToolError, match="5"):
+        b.write_files(files(*[f"factions/n{i}.md" for i in range(6)]))
     assert b.written == []
-    assert b.write_files(files(*[f"factions/n{i}.md" for i in range(3)])) == \
-        ["factions/n0.md", "factions/n1.md", "factions/n2.md"]
+    assert len(b.write_files(files(*[f"factions/n{i}.md" for i in range(5)]))) == 5
     b.write_files(files("factions/n0.md", content="again\n"))
     with pytest.raises(ToolError):
         b.write_files(files("factions/n9.md"))
@@ -158,14 +157,13 @@ def test_read_necessary_skips_bad_minimal_paths(world):
     assert out["../x"] == "" and out["factions/CON.md"] == "" and "Karth" in out["factions/karth.md"]
 
 
-def test_begin_revision_resets_cap_only(world):
+def test_revision_mode_has_no_file_cap(world):
     b = ToolBox("factions", world, [], "tick", Limits())
     b.write_files(files(*[f"factions/x{n}.md" for n in range(4)]))
     b.begin_revision()
     b.write_files(files(*[f"factions/y{n}.md" for n in range(3)]))
-    with pytest.raises(ToolError):
-        b.write_files(files("factions/y3.md"))
-    assert len(b.written) == 7
+    b.write_files(files("factions/y3.md"))
+    assert len(b.written) == 8
 
 
 def test_render_minimal():
@@ -274,10 +272,10 @@ def test_touch_files_refuses_a_file_that_is_not_an_entity_and_without_a_date(wor
         tbox(world, mode="preflight").touch_files(["factions/karth.md"])
 
 
-def test_touch_files_counts_toward_the_revision_cap(world):
-    b = tbox(world, mode="revision")
+def test_touch_files_counts_toward_the_explore_cap(world):
+    b = tbox(world, mode="explore")
     names = ["factions/karth.md", "factions/velm.md"]
-    for i in range(Limits().revision_files - 2):
+    for i in range(Limits().explore_files - 2):
         b.write_files(files(f"factions/n{i}.md"))
     assert b.touch_files(names)["failed"] == {}
     b.write_files(files(*names, content="again\n"))

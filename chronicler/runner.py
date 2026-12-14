@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 import anthropic
 
 from .config import PROMPT_CACHE_TTL, Limits
-from .logs import log_request, log_tool_error
+from .logs import log_request, log_tool_error, tool_label
 from .roles import DOMAIN_ROLES
 from .schemas import api_schema
 from .tools import (ROLL_TOOL_SCHEMA, STABLE_FILES, RollTool, ToolBox, ToolError, render_minimal,
@@ -136,7 +136,7 @@ class _Session:
             self.turns += 1
             self.usage.add(response.usage)
             uses = [b for b in response.content if b.type == "tool_use"]
-            log_request(self.label, self.turns, response.usage, [b.name for b in uses])
+            log_request(self.label, self.turns, response.usage, [tool_label(b.name, b.input) for b in uses])
             if response.stop_reason == "refusal":
                 raise CallFailed("refusal", "the model declined to answer")
             cut = response.stop_reason == "max_tokens"

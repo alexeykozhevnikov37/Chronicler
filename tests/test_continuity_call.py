@@ -69,7 +69,7 @@ def test_retry_then_success_and_double_failure(ctx):
     assert (e.value.role, e.value.reason) == ("economy", "api")
 
 
-def test_revision_mode_caps_own_files(ctx):
+def test_revision_mode_has_no_file_cap(ctx):
     ctx.client = FakeClient(scripted_agent({"factions": lambda f, kw: [
         response(tool("write_files", {"files": [{"path": f"factions/f{i}.md", "content": "x\n"}
                                                 for i in range(4)]}, "w"), stop="tool_use"),
@@ -77,5 +77,4 @@ def test_revision_mode_caps_own_files(ctx):
     with pytest.raises(CallFailed):
         run_agent_call(ctx, "factions", {"mode": "revision"}, [], [], "revision")
     results = ctx.client.calls[1]["messages"][-1]["content"]
-    assert [bool(r.get("is_error")) for r in results] == [True]
-    assert "at most 3 distinct files" in results[0]["content"] and "Nothing was written" in results[0]["content"]
+    assert [bool(r.get("is_error")) for r in results] == [False]

@@ -208,7 +208,7 @@ class ToolBox:
             if p not in self._capped:
                 new_paths.append(p)
             planned.append((p, full, entry["content"]))
-        cap = {"revision": self.limits.revision_files, "explore": self.limits.explore_files}.get(self.mode)
+        cap = {"explore": self.limits.explore_files}.get(self.mode)
         if cap is not None and len(self._capped) + len(new_paths) > cap:
             problems.append(f"at most {cap} distinct files may be written in {self.mode} mode "
                             f"({len(self._capped)} already written, {len(new_paths)} new in this batch)")
@@ -240,7 +240,7 @@ class ToolBox:
 
     def _cap_problem(self, path: str) -> str | None:
         """Why the distinct-file cap of a revision or Explore call forbids writing `path`, or None."""
-        cap = {"revision": self.limits.revision_files, "explore": self.limits.explore_files}.get(self.mode)
+        cap = {"explore": self.limits.explore_files}.get(self.mode)
         if cap is not None and path not in self._capped and len(self._capped) >= cap:
             return (f"at most {cap} distinct files may be written in {self.mode} mode "
                     f"({len(self._capped)} already written)")

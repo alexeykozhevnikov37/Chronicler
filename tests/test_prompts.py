@@ -105,7 +105,7 @@ def test_domain_prompt_caps_match_limits(role):
     for n in re.findall(r"(\d+) characters", text):
         assert int(n) in (lim.summary_chars, lim.observation_chars, lim.headline_prompt_chars), n
     for n in re.findall(r"at most (\d+) files", text):
-        assert int(n) in (lim.revision_files, lim.explore_files)
+        assert int(n) in (lim.explore_files,)
     assert re.search(rf"{lim.body_words} words", text), "the body cap is stated"
     assert re.search(rf"{lim.report_words} words", text), "the report cap is stated"
 

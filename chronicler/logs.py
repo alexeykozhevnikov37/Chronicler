@@ -120,9 +120,24 @@ def log_call(entry: dict) -> None:
         _logger.log(level, "%s", text)
 
 
+_PATH_TOOLS = {"write_files": ("files", "path"), "replace_in_files": ("edits", "path"), "touch_files": ("paths", None)}
+
+
+def tool_label(name: str, args) -> str:
+    """The name of a tool use for the request line; a tool that writes files gets the paths it was asked to
+    touch, as `write_files[a.md;b.md]`, in the order given and without repeats."""
+    spec = _PATH_TOOLS.get(name)
+    items = args.get(spec[0]) if spec and isinstance(args, dict) else None
+    if not isinstance(items, list):
+        return name
+    paths = [i.get(spec[1]) if spec[1] else i for i in items if isinstance(i, (dict, str))]
+    paths = list(dict.fromkeys(p for p in paths if isinstance(p, str)))
+    return f"{name}[{';'.join(paths)}]" if paths else name
+
+
 def log_request(label: str, turn: int, usage, tools: list[str] | None = None) -> None:
     """The line of one request of a call: its fresh, cache-read and cache-written input tokens, and the output,
-    then, when the model asked for tools in this turn, their names in the order asked."""
+    then, when the model asked for tools in this turn, their labels (`tool_label`) in the order asked."""
     def get(name):
         return getattr(usage, name, None) or 0
     fresh, read, write = get("input_tokens"), get("cache_read_input_tokens"), get("cache_creation_input_tokens")

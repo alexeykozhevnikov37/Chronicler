@@ -58,10 +58,10 @@ def test_deletion_and_mode_limit(world, tmp_path):
     after = setup(world, tmp_path); (after / "factions" / "velm.md").unlink()
     assert "deleted" in rules(run(world, after, ["factions/velm.md"]))
     after2 = setup(world, tmp_path / "2")
-    names = [f"factions/n{i}.md" for i in range(4)]
+    names = [f"factions/n{i}.md" for i in range(6)]
     for i, n in enumerate(names):
         shutil.copy(after2 / "factions" / "velm.md", after2 / n); edit(after2, n, id=f"n{i}", name=f"N{i}", aliases=[])
-    assert "mode_limit" in rules(run(world, after2, names, mode="revision"))
+    assert "mode_limit" in rules(run(world, after2, names, mode="explore"))
 
 def test_explore_adds_description_only(world, tmp_path):
     after = setup(world, tmp_path)
